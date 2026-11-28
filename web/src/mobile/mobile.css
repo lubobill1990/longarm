@@ -9,7 +9,7 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  padding: 0 0 env(safe-area-inset-bottom);
   box-sizing: border-box;
   background: var(--bg);
   color: var(--text);
@@ -22,7 +22,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
+  /* under the status bar and the notch (index.html: viewport-fit=cover) */
+  padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left));
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
@@ -159,7 +160,6 @@
   top: 0;
   left: 0;
   right: 0;
-  padding-top: env(safe-area-inset-top);
   box-sizing: border-box;
   background: var(--bg);
   overflow: hidden; /* the terminal scrolls inside; nothing sideways */
@@ -194,12 +194,27 @@
   background: var(--card);
   padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
 }
+/* the phone keyboard's target: there, focusable, not seen (16 px: no zoom on focus) */
+.m-ime {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  font-size: 16px;
+  border: 0;
+  padding: 0;
+  caret-color: transparent;
+}
 .m-keys {
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 6px;
   scrollbar-width: none;
+}
+.m-keys::-webkit-scrollbar {
+  display: none;
 }
 .m-key {
   flex: none;
@@ -210,19 +225,76 @@
   background: var(--bg);
   color: var(--text);
   font: 13px var(--mono, monospace);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .m-key.on {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink, #fff);
 }
-.m-type {
-  width: 100%;
-  box-sizing: border-box;
-  font-size: 16px;
-  padding: 9px 10px;
+.m-key:active {
+  filter: brightness(1.3);
+}
+/* the app's keyboard: pages side by side, a swipe goes to the next */
+.m-kpages {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  margin-top: 6px;
+}
+.m-kpages::-webkit-scrollbar {
+  display: none;
+}
+.m-kpage {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  display: grid;
+  gap: 5px;
+}
+.m-krow {
+  display: flex;
+  gap: 4px;
+}
+.m-krow .m-key {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  text-align: center;
+}
+.m-krow .m-key.ch {
+  font-size: 15px;
+}
+.m-lock {
+  flex: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.m-kdots {
+  text-align: center;
+  margin-top: 4px;
+}
+/* compose: a text typed or pasted whole, then sent */
+.m-compose {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.m-compose textarea {
+  font: 16px var(--mono, monospace);
+  padding: 8px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
+  resize: none;
+}
+.m-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

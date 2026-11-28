@@ -14,6 +14,8 @@ export interface Term {
   fit(): { cols: number; rows: number }
   size(): { cols: number; rows: number }
   focus(): void
+  /** the program asked for bracketed paste (a paste goes between marks) */
+  bracketedPaste?(): boolean
   dispose(): void
 }
 
@@ -147,6 +149,7 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
     },
     size: () => ({ cols: term.cols, rows: term.rows }),
     focus: () => term.focus(),
+    bracketedPaste: () => term.modes.bracketedPasteMode,
     dispose: () => term.dispose(),
   }
 }
