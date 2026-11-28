@@ -28,9 +28,14 @@ public class LongarmCorePlugin: CAPPlugin, CAPBridgedPlugin {
             NSLog("LongarmCore: working directory %@: back to /", cwd)
             FileManager.default.changeCurrentDirectoryPath("/")
         }
-        // iOS ends an app's connections while it is away: dial again on return
+        // iOS ends an app's connections (and the page server's listening
+        // socket) while it is away: dial again, listen again, on return
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in
             DispatchQueue.global(qos: .utility).async { CoreReconnect() }
+        }
+        // the page's routes are its history (#/w/...): the edge swipe goes back
+        DispatchQueue.main.async { [weak self] in
+            self?.bridge?.webView?.allowsBackForwardNavigationGestures = true
         }
     }
 

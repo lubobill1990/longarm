@@ -75,9 +75,15 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   sample buffers for an AVSampleBufferDisplayLayer). Both use
   `core.OpenDesktop` (internal/mobile/desktop.go: RemoteDesktop.Stream,
   H.264 only, acks for flow control, a new stream after a session
-  switch). The phone is a trackpad: drag moves the pointer, tap clicks,
-  two-finger tap right-clicks, two-finger drag scrolls, long press then
-  drag drags, pinch zooms (the view follows the pointer). The keyboard
+  switch; a new stream by itself when the connection goes - the phone
+  locked, another network). Two touch modes, the bar's mode button (kept):
+  the trackpad - drag moves the pointer, tap clicks, two-finger tap
+  right-clicks, hold then drag drags (selects), the zoomed view follows the
+  pointer - and direct touch - tap clicks where you touch, drag drags
+  (selects), hold right-clicks, two fingers move a zoomed view; both: two
+  fingers scroll, pinch zooms, the bar's Right-click button. While the
+  finger moves the pointer, the worker's (late) cursor positions are
+  ignored - taking them made the pointer jump back. The keyboard
   button opens the soft keyboard: text goes as Unicode, the IME's
   composing text as it changes (Backspace over what changed), Backspace /
   Enter / arrows as keys; the bar has Esc, the Windows key,

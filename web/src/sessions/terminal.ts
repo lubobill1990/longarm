@@ -56,6 +56,58 @@ export function clipboardKey(term: ClipboardTerm, e: KeyboardEvent, clip: Clipbo
   return true
 }
 
+/**
+ * One finger scrolls (the phone app): the scrollback on the normal screen;
+ * a full-screen program (the alternate screen: vim, less, Claude Code)
+ * gets wheel reports when it asked for the mouse, else arrow keys - what a
+ * mouse wheel does in a desktop terminal.
+ */
+export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) => void) {
+  el.style.touchAction = 'none' // the page doesn't scroll under it
+  let lastY: number | undefined
+  let acc = 0
+  el.addEventListener(
+    'touchstart',
+    (e) => {
+      lastY = e.touches.length === 1 ? e.touches[0].clientY : undefined
+      acc = 0
+    },
+    { passive: true },
+  )
+  el.addEventListener(
+    'touchmove',
+    (e) => {
+      if (lastY === undefined || e.touches.length !== 1) return
+      e.preventDefault()
+      const y = e.touches[0].clientY
+      acc += y - lastY
+      lastY = y
+      const cell = (term.element?.clientHeight ?? 0) / Math.max(term.rows, 1) || 16
+      const lines = Math.trunc(acc / cell) // > 0: the finger went down - back in time
+      if (lines === 0) return
+      acc -= lines * cell
+      scrollBy(term, lines, send)
+    },
+    { passive: false },
+  )
+  el.addEventListener('touchend', () => (lastY = undefined), { passive: true })
+}
+
+/** scrollBy: lines > 0 up (older), < 0 down. */
+export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'>, lines: number, send: (s: string) => void) {
+  if (term.buffer.active.type === 'normal') {
+    term.scrollLines(-lines)
+    return
+  }
+  const n = Math.abs(lines)
+  if (term.modes.mouseTrackingMode !== 'none') {
+    send(`\x1b[<${lines > 0 ? 64 : 65};1;1M`.repeat(n)) // SGR wheel up / down
+    return
+  }
+  const app = term.modes.applicationCursorKeysMode
+  send((lines > 0 ? (app ? '\x1bOA' : '\x1b[A') : app ? '\x1bOB' : '\x1b[B').repeat(n))
+}
+
 export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}): Term {
   const term = new Terminal({
     fontFamily: token(el, '--mono', 'monospace'),
@@ -78,10 +130,13 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
   term.open(el)
   term.attachCustomKeyEventHandler((e) => clipboardKey(term, e))
   const utf8 = new TextEncoder()
+  const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
+  if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))))
   return {
     write: (d) => term.write(d),
     reset: () => term.reset(),
     onInput: (fn) => {
+      inputs.push(fn)
       term.onData((s) => fn(utf8.encode(s)))
       // onBinary: one byte per char (mouse reports in X10 mode)
       term.onBinary((s) => fn(Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff)))

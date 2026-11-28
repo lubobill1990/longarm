@@ -1,9 +1,14 @@
 /* The phone app's shell (MobileApp): the tray's tokens and cards, full width,
    room for the notch and the home indicator. */
 
+/* the page itself doesn't scroll (tray.css: body overflow hidden): the
+   app does, under its sticky header */
 .m-app {
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   box-sizing: border-box;
   background: var(--bg);
@@ -145,6 +150,7 @@
 /* the terminal page: header, terminal, key bar in the visible height */
 .m-app[data-route='terminal'] {
   padding-bottom: 0;
+  overflow: hidden;
 }
 .m-termpage {
   display: flex;
@@ -156,6 +162,7 @@
   padding-top: env(safe-area-inset-top);
   box-sizing: border-box;
   background: var(--bg);
+  overflow: hidden; /* the terminal scrolls inside; nothing sideways */
 }
 .m-term {
   flex: 1;
@@ -168,6 +175,16 @@
   border: none;
   border-radius: 0;
   padding: 4px;
+  overflow: hidden;
+  min-width: 0;
+}
+/* xterm's own scrollbar: one finger scrolls (terminal.ts touchScroll) */
+.m-term .xterm-viewport {
+  scrollbar-width: none;
+  overflow-x: hidden;
+}
+.m-term .xterm-viewport::-webkit-scrollbar {
+  display: none;
 }
 .m-back {
   min-width: 36px;

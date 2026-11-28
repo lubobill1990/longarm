@@ -316,17 +316,23 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
 
 function Terminal({ worker, session }: { worker: string; session: string }) {
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
-  // the visible height: the soft keyboard takes the rest (visualViewport)
-  const [h, setH] = useState<number>(() => window.visualViewport?.height ?? window.innerHeight)
+  // the visible part: the soft keyboard takes the rest, and iOS scrolls the
+  // page to the focused input - the terminal page follows (visualViewport)
+  const vp = () => ({ h: window.visualViewport?.height ?? window.innerHeight, top: window.visualViewport?.offsetTop ?? 0 })
+  const [v, setV] = useState(vp)
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
-    const on = () => setH(vv.height)
+    const on = () => setV(vp())
     vv.addEventListener('resize', on)
-    return () => vv.removeEventListener('resize', on)
+    vv.addEventListener('scroll', on)
+    return () => {
+      vv.removeEventListener('resize', on)
+      vv.removeEventListener('scroll', on)
+    }
   }, [])
   return (
-    <div className="m-termpage" style={{ height: h }}>
+    <div className="m-termpage" style={{ height: v.h, top: v.top }}>
       <Header title={session} sub={worker} back />
       <div className="m-term">
         <TerminalView worker={worker} session={session} visible touch send={send} />

@@ -1,11 +1,11 @@
 # The phone app (docs/mobile.md)
 
-## The desktop: clipboard, sound, displays, direct touch
+## The desktop: clipboard, sound, displays
 
-The phone viewer has no clipboard sync, no sound, no display switch (the
-stream starts on display 0; `Started` reports how many there are) and only
-the trackpad touch mode - a "direct" mode (tap where you touch) suits
-tablets. Start from internal/mobile/desktop.go (the stream's other
+The phone viewer has no clipboard sync, no sound and no display switch (the
+stream starts on display 0; `Started` reports how many there are). On
+Android, opening the app from its icon while the viewer is open closes
+the viewer (MainActivity is singleTask). Start from internal/mobile/desktop.go (the stream's other
 messages are dropped there) and the two viewers (DesktopActivity.java,
 DesktopViewController.swift).
 

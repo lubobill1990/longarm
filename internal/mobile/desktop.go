@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"longarm/internal/rdesk/quality"
 	pb "longarm/proto/longarm/v1"
@@ -61,10 +63,6 @@ type Desktop struct {
 
 // OpenDesktop opens a worker's desktop (one of the user's own).
 func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*Desktop, error) {
-	cn, err := c.conn(context.Background(), worker)
-	if err != nil {
-		return nil, err
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if o.MaxFPS <= 0 {
 		o.MaxFPS = 30
@@ -82,6 +80,10 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 			start.Quality = &pb.DesktopQuality{Preset: d.preset}
 		}
 		d.mu.Unlock()
+		cn, err := c.conn(ctx, worker) // a new one after Reconnect or a lost link
+		if err != nil {
+			return nil, err
+		}
 		st, err := cn.RemoteDesktop().Stream(ctx, grpc.WaitForReady(true))
 		if err == nil {
 			err = st.Send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Start{Start: start}})
@@ -102,17 +104,27 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 			cur := d.st
 			d.mu.Unlock()
 			m, err := cur.Recv()
-			if err != nil && switching && ctx.Err() == nil {
-				// the agent comes up in the new session: a new stream
+			if err != nil && ctx.Err() == nil && (switching || lost(err)) {
+				// A session switch (the agent comes up in the new session),
+				// or the connection went (the phone locked, another network,
+				// Reconnect): a new stream, for a couple of minutes.
+				if !switching {
+					ev.Note("reconnecting to " + worker + "…")
+				}
+				c.forget(worker, err)
 				ok := false
-				for i := 0; i < 30 && ctx.Err() == nil && !ok; i++ {
-					time.Sleep(time.Second)
-					if ns, err := open(); err == nil {
-						d.mu.Lock()
-						d.st = ns
-						d.mu.Unlock()
-						ok = true
+				for i := 0; i < 60 && ctx.Err() == nil && !ok; i++ {
+					time.Sleep(min(time.Duration(i+1)*time.Second, 3*time.Second))
+					ns, oerr := open()
+					if oerr != nil {
+						err = oerr
+						c.forget(worker, oerr)
+						continue
 					}
+					d.mu.Lock()
+					d.st = ns
+					d.mu.Unlock()
+					ok = true
 				}
 				switching = false
 				if ok {
@@ -158,6 +170,16 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		}
 	}()
 	return d, nil
+}
+
+// lost: the stream ended with its connection (not refused, not ended by
+// the worker): worth a new one.
+func lost(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.Canceled, codes.DeadlineExceeded, codes.Aborted, codes.Unknown, codes.Internal:
+		return true
+	}
+	return false
 }
 
 func (d *Desktop) send(m *pb.DesktopClientMessage) {

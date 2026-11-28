@@ -5,6 +5,7 @@ import (
 	"net/http/cookiejar"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The API answers only with the token: other apps on the phone reach
@@ -15,7 +16,7 @@ func TestTokenGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Stop()
-	base := "http://" + c.ln.Addr().String()
+	base := "http://" + c.addr
 
 	get := func(cl *http.Client, url string, hdr ...string) int {
 		t.Helper()
@@ -56,5 +57,34 @@ func TestTokenGate(t *testing.T) {
 	get(other, base+"/m?t=wrong")
 	if code := get(other, base+"/mapi/status"); code != http.StatusForbidden {
 		t.Errorf("a wrong page token got a cookie: %d", code)
+	}
+}
+
+// iOS reclaims a suspended app's listening sockets: the server listens
+// again on the same port (the page's URL has it).
+func TestListensAgain(t *testing.T) {
+	c, err := Start(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Stop()
+	c.lnMu.Lock()
+	c.ln.Close() // what the system does to it
+	c.lnMu.Unlock()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		req, _ := http.NewRequest("GET", "http://"+c.addr+"/mapi/status", nil)
+		req.Header.Set("X-Longarm-Token", c.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusForbidden {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the server did not come back on %s: %v", c.addr, err)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
