@@ -32,6 +32,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -53,9 +54,13 @@ import (
 type Core struct {
 	dir   string // longarm's config dir in the app's storage
 	token string
-	ln    net.Listener
+	addr  string // 127.0.0.1:port, for good: the page's URL has it
 	srv   *http.Server
 	log   *slog.Logger
+
+	lnMu    sync.Mutex
+	ln      net.Listener // the one served now (serve listens again)
+	stopped atomic.Bool
 
 	mu      sync.Mutex
 	dialer  *client.Dialer
@@ -81,17 +86,59 @@ func Start(dir string) (*Core, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.ln = ln
+	c.ln, c.addr = ln, ln.Addr().String()
 	c.srv = &http.Server{Handler: c.routes(), ReadHeaderTimeout: 10 * time.Second}
-	go c.srv.Serve(ln)
+	go c.serve(ln)
 	return c, nil
 }
 
+// serve serves until Stop. iOS reclaims a suspended app's listening
+// sockets: the page's requests then fail ("Load failed") although the app
+// runs on. When the listener ends (or Reconnect finds it deaf) it listens
+// again on the same port - the page's URL has it.
+func (c *Core) serve(ln net.Listener) {
+	for {
+		err := c.srv.Serve(ln)
+		if c.stopped.Load() || errors.Is(err, http.ErrServerClosed) {
+			return
+		}
+		c.log.Info("mobile: the listener ended: listening again", "addr", c.addr, "err", err)
+		for {
+			if c.stopped.Load() {
+				return
+			}
+			nl, err := net.Listen("tcp", c.addr)
+			if err == nil {
+				c.lnMu.Lock()
+				c.ln, ln = nl, nl
+				c.lnMu.Unlock()
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+}
+
+// listening: the server answers (a connection to it is accepted); if not,
+// its listener is closed so serve opens a new one.
+func (c *Core) listening() {
+	cn, err := net.DialTimeout("tcp", c.addr, time.Second)
+	if err == nil {
+		cn.Close()
+		return
+	}
+	c.lnMu.Lock()
+	ln := c.ln
+	c.lnMu.Unlock()
+	ln.Close()
+}
+
 // URL is the app's page, token included.
-func (c *Core) URL() string { return "http://" + c.ln.Addr().String() + "/m?t=" + c.token }
+func (c *Core) URL() string { return "http://" + c.addr + "/m?t=" + c.token }
 
 // Stop ends the server and the connections.
 func (c *Core) Stop() {
+	c.stopped.Store(true)
 	c.srv.Close()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -99,8 +146,10 @@ func (c *Core) Stop() {
 }
 
 // Reconnect drops the connections (the app came back to the front: iOS
-// ended them while it was away); the next request dials again.
+// ended them while it was away); the next request dials again. The page's
+// server is checked too (serve).
 func (c *Core) Reconnect() {
+	c.listening()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.dropLocked()

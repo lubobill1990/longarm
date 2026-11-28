@@ -5,12 +5,14 @@ import UIKit
 /// Longarm's remote desktop on iOS (docs/mobile.md): the Go core's stream
 /// (CoreOpenDesktop) - H.264 access units, Annex B - rewritten as AVCC
 /// sample buffers for an AVSampleBufferDisplayLayer (hardware decoding,
-/// shown as it comes). The phone is a trackpad: drag moves the pointer,
-/// tap clicks, two-finger tap right-clicks, two-finger drag scrolls, long
-/// press then drag drags; pinch zooms. The keyboard button types (text as
-/// Unicode; Backspace, Enter, arrows as keys); the bar has Esc, the Windows
-/// key and Ctrl+Alt+Del.
-final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol {
+/// shown as it comes). Two touch modes (the bar's mode button): the
+/// trackpad - drag moves the pointer, tap clicks, two-finger tap
+/// right-clicks, hold then drag drags - and direct touch - tap clicks where
+/// you touch, drag drags (selects), hold right-clicks; both: two fingers
+/// scroll, pinch zooms. The keyboard button types (text as Unicode;
+/// Backspace, Enter, arrows as keys); the bar has Esc, the Windows key,
+/// Ctrl+Alt+Del, a right-click and the picture quality.
+final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol, UIGestureRecognizerDelegate {
     // PC/AT set-1 scan codes (DesktopKey)
     static let scEsc = 0x01, scBackspace = 0x0E, scTab = 0x0F, scEnter = 0x1C, scWin = 0xE05B
     static let scUp = 0xE048, scDown = 0xE050, scLeft = 0xE04B, scRight = 0xE04D, scDelete = 0xE053
@@ -31,6 +33,11 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     private let qualityButton = UIButton(type: .system)
     // the quality asked for (internal/rdesk/quality): saved for next time
     private var preset = UserDefaults.standard.string(forKey: "desktopQuality") ?? "auto"
+    // direct touch (tap where you touch) rather than the trackpad: saved too
+    private var direct = UserDefaults.standard.string(forKey: "desktopTouch") == "direct"
+    private let modeButton = UIButton(type: .system)
+    private var lastLocal: CFTimeInterval = 0 // when the pointer last moved here
+    private var shownHint = false
 
     init(worker: String) {
         self.worker = worker
@@ -80,12 +87,13 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         desktop?.close()
     }
 
-    private func bar() -> UIStackView {
+    private func bar() -> UIScrollView {
         let items: [(String, () -> Void)] = [
             ("✕", { [weak self] in self?.dismiss(animated: true) }),
             ("⌨", { [weak self] in self?.toggleKeyboard() }),
             ("Esc", { [weak self] in self?.tap(Self.scEsc) }),
             ("Win", { [weak self] in self?.tap(Self.scWin) }),
+            ("Right-click", { [weak self] in self?.click(3) }),
             ("Ctrl+Alt+Del", { [weak self] in self?.desktop?.secureAttention() }),
         ]
         let stack = UIStackView()
@@ -101,19 +109,41 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
             b.addAction(UIAction { _ in action() }, for: .touchUpInside)
             stack.addArrangedSubview(b)
         }
+        modeButton.setTitle(direct ? "Touch" : "Trackpad", for: .normal)
+        modeButton.setTitleColor(.white, for: .normal)
+        modeButton.addAction(UIAction { [weak self] _ in self?.toggleMode() }, for: .touchUpInside)
+        stack.insertArrangedSubview(modeButton, at: 2)
         qualityButton.setTitle(Self.qualityLabel(preset, ""), for: .normal)
         qualityButton.setTitleColor(.white, for: .normal)
         qualityButton.addAction(UIAction { [weak self] _ in self?.chooseQuality() }, for: .touchUpInside)
         stack.addArrangedSubview(qualityButton)
+        // a narrow screen: the bar scrolls sideways
+        let scroller = UIScrollView()
+        scroller.showsHorizontalScrollIndicator = false
+        scroller.translatesAutoresizingMaskIntoConstraints = false
         stack.translatesAutoresizingMaskIntoConstraints = false
+        scroller.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: scroller.contentLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: scroller.contentLayoutGuide.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: scroller.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scroller.contentLayoutGuide.bottomAnchor),
+            stack.heightAnchor.constraint(equalTo: scroller.frameLayoutGuide.heightAnchor),
+        ])
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             NSLayoutConstraint.activate([
-                stack.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
-                stack.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor),
+                scroller.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
+                scroller.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor),
+                scroller.trailingAnchor.constraint(lessThanOrEqualTo: self.view.safeAreaLayoutGuide.trailingAnchor),
+                scroller.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
+                scroller.heightAnchor.constraint(equalTo: stack.heightAnchor),
             ])
+            let fill = scroller.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            fill.priority = .defaultHigh
+            fill.isActive = true
         }
-        return stack
+        return scroller
     }
 
     private func show(_ text: String) {
@@ -131,7 +161,23 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
             self.display.flush()
             self.note.isHidden = true
             self.layout()
+            if !self.shownHint {
+                self.shownHint = true
+                self.hint()
+            }
         }
+    }
+
+    // the trackpad's hold-then-drag and its moves, and two-finger scroll and
+    // pinch, go together
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        let pair: Set<ObjectIdentifier> = [ObjectIdentifier(g), ObjectIdentifier(other)]
+        return pair == [ObjectIdentifier(move), ObjectIdentifier(press)] || pair == [ObjectIdentifier(scroll), ObjectIdentifier(pinch)]
+    }
+
+    // a touch on the bar is the bar's
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(touch.view is UIControl)
     }
 
     func frame(_ data: Data?, key: Bool, seq: Int64) {
@@ -145,7 +191,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     func cursor(_ x: Int, y: Int, visible: Bool, shapeID: Int64, w: Int, h: Int, hotX: Int, hotY: Int, bgra: Data?) {
         let image = bgra.flatMap { Self.image(bgra: $0, w: w, h: h) }
         DispatchQueue.main.async {
-            if !self.dragging { self.pointer = CGPoint(x: x, y: y) }
+            // the worker's position, unless the pointer moved here a moment
+            // ago: its reports lag behind ours, and taking them made it jump back
+            if !self.dragging && CACurrentMediaTime() - self.lastLocal > 1 { self.pointer = CGPoint(x: x, y: y) }
             if let image {
                 self.cursor.image = image
                 self.cursor.frame.size = image.size
@@ -309,18 +357,25 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     private var origin = CGPoint.zero
 
+    /// Places the picture: centred at zoom 1; zoomed, the trackpad follows
+    /// the pointer, direct touch keeps where two fingers moved it (origin).
     private func layout() {
         guard size.width > 0 else { return }
         let s = fit * zoom
         let w = size.width * s, h = size.height * s
         let b = view.bounds
-        // follow the pointer when zoomed; centered otherwise
-        let ox = zoom > 1 ? clamp(b.width / 2 - pointer.x * s, b.width - w, 0) : (b.width - w) / 2
-        let oy = zoom > 1 ? clamp(b.height / 2 - pointer.y * s, b.height - h, 0) : (b.height - h) / 2
-        origin = CGPoint(x: ox, y: oy)
+        var o: CGPoint
+        if zoom <= 1 {
+            o = CGPoint(x: (b.width - w) / 2, y: (b.height - h) / 2)
+        } else if direct {
+            o = CGPoint(x: clamp(origin.x, b.width - w, 0), y: clamp(origin.y, b.height - h, 0))
+        } else {
+            o = CGPoint(x: clamp(b.width / 2 - pointer.x * s, b.width - w, 0), y: clamp(b.height / 2 - pointer.y * s, b.height - h, 0))
+        }
+        origin = o
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        display.frame = CGRect(x: ox, y: oy, width: w, height: h)
+        display.frame = CGRect(x: o.x, y: o.y, width: w, height: h)
         CATransaction.commit()
         placeCursor()
     }
@@ -334,75 +389,173 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     private func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { max(lo, min(hi, v)) }
 
+    /// the pointer moved here: the worker's cursor reports lag behind it, so
+    /// they're ignored a moment (cursor)
+    private func movedLocally() {
+        lastLocal = CACurrentMediaTime()
+        desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: 0, down: false)
+    }
+
+    /// trackpad: the pointer moves by the finger's way, a little faster
     private func moveBy(_ d: CGPoint) {
         let s = fit * zoom
         pointer.x = clamp(pointer.x + d.x / s * 1.4, 0, max(size.width - 1, 0))
         pointer.y = clamp(pointer.y + d.y / s * 1.4, 0, max(size.height - 1, 0))
-        desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: 0, down: false)
+        movedLocally()
         if zoom > 1 { layout() } else { placeCursor() }
     }
 
-    private func click(_ button: Int) {
-        desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: button, down: true)
-        desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: button, down: false)
+    /// direct touch: the pointer goes under the finger
+    private func moveTo(_ p: CGPoint) {
+        let s = fit * zoom
+        pointer.x = clamp((p.x - origin.x) / s, 0, max(size.width - 1, 0))
+        pointer.y = clamp((p.y - origin.y) / s, 0, max(size.height - 1, 0))
+        movedLocally()
+        placeCursor()
     }
 
+    private func button(_ b: Int, _ down: Bool) {
+        lastLocal = CACurrentMediaTime()
+        desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: b, down: down)
+    }
+
+    func click(_ b: Int) {
+        button(b, true)
+        button(b, false)
+    }
+
+    /// the bar's mode button: trackpad (the pointer moves by the finger) or
+    /// direct touch (it goes where you touch)
+    private func toggleMode() {
+        direct.toggle()
+        UserDefaults.standard.set(direct ? "direct" : "trackpad", forKey: "desktopTouch")
+        modeButton.setTitle(direct ? "Touch" : "Trackpad", for: .normal)
+        layout()
+        hint()
+    }
+
+    /// what the fingers do, for a few seconds
+    private func hint() {
+        note(direct
+            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · two fingers: scroll, pinch: zoom (zoomed: two fingers move the view)"
+            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · two fingers: scroll, pinch: zoom")
+    }
+
+    private var move: UIPanGestureRecognizer!, press: UILongPressGestureRecognizer!
+    private var scroll: UIPanGestureRecognizer!, pinch: UIPinchGestureRecognizer!
+
     private func gestures() {
-        let move = UIPanGestureRecognizer(target: self, action: #selector(onMove(_:)))
+        move = UIPanGestureRecognizer(target: self, action: #selector(onMove(_:)))
         move.maximumNumberOfTouches = 1
-        let scroll = UIPanGestureRecognizer(target: self, action: #selector(onScroll(_:)))
+        scroll = UIPanGestureRecognizer(target: self, action: #selector(onScroll(_:)))
         scroll.minimumNumberOfTouches = 2
         scroll.maximumNumberOfTouches = 2
-        let tap = UITapGestureRecognizer(target: self, action: #selector(onTap))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(onTap(_:)))
         let tap2 = UITapGestureRecognizer(target: self, action: #selector(onTwoFingerTap))
         tap2.numberOfTouchesRequired = 2
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(onPress(_:)))
+        pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
+        press = UILongPressGestureRecognizer(target: self, action: #selector(onPress(_:)))
         press.minimumPressDuration = 0.45
-        for g in [move, scroll, tap, tap2, pinch, press] as [UIGestureRecognizer] { view.addGestureRecognizer(g) }
+        for g in [move, scroll, tap, tap2, pinch, press] as [UIGestureRecognizer] {
+            g.delegate = self
+            view.addGestureRecognizer(g)
+        }
     }
 
     @objc private func onMove(_ g: UIPanGestureRecognizer) {
+        let p = g.location(in: view)
+        if direct {
+            // drag: press where it began, follow the finger, let go at the end
+            switch g.state {
+            case .began:
+                let t = g.translation(in: view)
+                moveTo(CGPoint(x: p.x - t.x, y: p.y - t.y))
+                button(1, true)
+                dragging = true
+                moveTo(p)
+            case .changed:
+                moveTo(p)
+            default:
+                if dragging {
+                    moveTo(p)
+                    button(1, false)
+                    dragging = false
+                }
+            }
+            return
+        }
+        if dragging { return } // hold, then drag: onPress moves it
         moveBy(g.translation(in: view))
         g.setTranslation(.zero, in: view)
     }
 
     private var wheel: CGFloat = 0
 
+    /// two fingers: they scroll, or move a zoomed picture in direct touch
     @objc private func onScroll(_ g: UIPanGestureRecognizer) {
-        wheel += g.translation(in: view).y
+        let t = g.translation(in: view)
         g.setTranslation(.zero, in: view)
+        if pinch.state == .changed { return } // a pinch: zoom only
+        if direct && zoom > 1 {
+            origin.x += t.x
+            origin.y += t.y
+            layout()
+            return
+        }
+        wheel += t.y
         while abs(wheel) > 24 {
             desktop?.wheel(0, dy: wheel > 0 ? 120 : -120)
             wheel -= wheel > 0 ? 24 : -24
         }
     }
 
-    @objc private func onTap() { click(1) }
+    @objc private func onTap(_ g: UITapGestureRecognizer) {
+        if direct { moveTo(g.location(in: view)) }
+        click(1)
+    }
+
     @objc private func onTwoFingerTap() { click(3) }
 
     @objc private func onPinch(_ g: UIPinchGestureRecognizer) {
+        let before = zoom
         zoom = clamp(zoom * g.scale, 1, 5)
         g.scale = 1
+        if direct && zoom != before { // keep the point between the fingers where it is
+            let c = g.location(in: view), k = zoom / before
+            origin = CGPoint(x: c.x - (c.x - origin.x) * k, y: c.y - (c.y - origin.y) * k)
+        }
         layout()
     }
 
     private var pressAt = CGPoint.zero
 
+    /// hold: direct touch right-clicks there; the trackpad presses the button
+    /// and drags with the finger
     @objc private func onPress(_ g: UILongPressGestureRecognizer) {
         let p = g.location(in: view)
+        if direct {
+            if g.state == .began {
+                if dragging { button(1, false); dragging = false } // the drag that began: not one
+                moveTo(p)
+                click(3)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+            return
+        }
         switch g.state {
         case .began:
             dragging = true
             pressAt = p
-            desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: 1, down: true)
+            button(1, true)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .changed:
             moveBy(CGPoint(x: p.x - pressAt.x, y: p.y - pressAt.y))
             pressAt = p
         default:
-            dragging = false
-            desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: 1, down: false)
+            if dragging {
+                dragging = false
+                button(1, false)
+            }
         }
     }
 

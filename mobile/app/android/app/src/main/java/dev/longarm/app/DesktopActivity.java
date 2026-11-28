@@ -67,6 +67,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private String worker;
     private Button qualityButton;
     private String preset; // the quality asked for (internal/rdesk/quality): saved for next time
+    private boolean direct; // direct touch (tap where you touch) rather than the trackpad: saved too
+    private Button modeButton;
+    private volatile long lastLocal; // when the pointer last moved here (uptime ms)
 
     @Override
     protected void onCreate(Bundle state) {
@@ -74,6 +77,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         worker = getIntent().getStringExtra(EXTRA_WORKER);
         preset = getSharedPreferences("desktop", MODE_PRIVATE).getString("quality", "auto");
+        direct = "direct".equals(getSharedPreferences("desktop", MODE_PRIVATE).getString("touch", "trackpad"));
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         view = new TextureView(this);
@@ -113,6 +117,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         bar.addView(button("⌨", v -> toggleKeyboard()));
         bar.addView(button("Esc", v -> tap(SC_ESC)));
         bar.addView(button("Win", v -> tap(SC_WIN)));
+        modeButton = button(direct ? "Touch" : "Trackpad", v -> toggleMode());
+        bar.addView(modeButton);
+        bar.addView(button("Right-click", v -> click(3)));
         bar.addView(button("Ctrl+Alt+Del", v -> { if (desktop != null) desktop.secureAttention(); }));
         qualityButton = button(qualityLabel(preset, ""), v -> chooseQuality());
         bar.addView(qualityButton);
@@ -163,8 +170,12 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             ui.post(() -> note.setText("No H.264 decoder: " + e));
             return;
         }
-        ui.post(() -> { note.setVisibility(View.GONE); layout(); });
+        boolean first = !shownHint;
+        shownHint = true;
+        ui.post(() -> { note.setVisibility(View.GONE); layout(); if (first) hint(); });
     }
+
+    private boolean shownHint;
 
     @Override public void frame(byte[] data, boolean key, long seq) {
         MediaCodec c = codec;
@@ -208,7 +219,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     }
 
     @Override public void cursor(long x, long y, boolean visible, long shapeID, long w, long h, long hx, long hy, byte[] bgra) {
-        if (!dragging) { cx = x; cy = y; }
+        // The worker's position, unless the pointer moved here a moment ago:
+        // its reports lag behind ours, and taking them made it jump back.
+        if (!dragging && android.os.SystemClock.uptimeMillis() - lastLocal > 1000) { cx = x; cy = y; }
         Bitmap bmp = null;
         if (bgra != null && w > 0 && h > 0 && bgra.length >= w * h * 4) {
             int[] px = new int[(int) (w * h)];
@@ -281,13 +294,25 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         return Math.min(view.getWidth() / (float) width, view.getHeight() / (float) height);
     }
 
+    /**
+     * Places the picture: centred at zoom 1; zoomed, the trackpad follows the
+     * pointer, direct touch keeps where two fingers moved it (panX, panY).
+     */
     private void layout() {
         if (width == 0 || view.getWidth() == 0) return;
         float s = fit() * zoom;
         float w = width * s, h = height * s;
-        // follow the pointer when zoomed; centered otherwise
-        float ox = zoom > 1 ? clamp(view.getWidth() / 2f - cx * s, view.getWidth() - w, 0) : (view.getWidth() - w) / 2;
-        float oy = zoom > 1 ? clamp(view.getHeight() / 2f - cy * s, view.getHeight() - h, 0) : (view.getHeight() - h) / 2;
+        float ox, oy;
+        if (zoom <= 1) {
+            ox = (view.getWidth() - w) / 2;
+            oy = (view.getHeight() - h) / 2;
+        } else if (direct) {
+            ox = clamp(panX, view.getWidth() - w, 0);
+            oy = clamp(panY, view.getHeight() - h, 0);
+        } else {
+            ox = clamp(view.getWidth() / 2f - cx * s, view.getWidth() - w, 0);
+            oy = clamp(view.getHeight() / 2f - cy * s, view.getHeight() - h, 0);
+        }
         panX = ox;
         panY = oy;
         Matrix m = new Matrix();
@@ -310,92 +335,190 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
 
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
 
+    /** the pointer moved here: the worker's cursor reports lag behind it, so they're ignored a moment (cursor) */
+    private void movedLocally() {
+        lastLocal = android.os.SystemClock.uptimeMillis();
+        if (desktop != null) desktop.mouse((long) cx, (long) cy, 0, false);
+    }
+
+    /** trackpad: the pointer moves by the finger's way, a little faster */
     private void moveBy(float dx, float dy) {
         float s = fit() * zoom;
         cx = clamp(cx + dx / s * 1.4f, 0, width - 1);
         cy = clamp(cy + dy / s * 1.4f, 0, height - 1);
-        if (desktop != null) desktop.mouse((long) cx, (long) cy, 0, false);
+        movedLocally();
         if (zoom > 1) layout(); else placeCursor();
     }
 
+    /** direct touch: the pointer goes under the finger */
+    private void moveTo(float vx, float vy) {
+        float s = fit() * zoom;
+        cx = clamp((vx - panX) / s, 0, width - 1);
+        cy = clamp((vy - panY) / s, 0, height - 1);
+        movedLocally();
+        placeCursor();
+    }
+
+    private void button(int button, boolean down) {
+        lastLocal = android.os.SystemClock.uptimeMillis();
+        if (desktop != null) desktop.mouse((long) cx, (long) cy, button, down);
+    }
+
     private void click(int button) {
-        if (desktop == null) return;
-        desktop.mouse((long) cx, (long) cy, button, true);
-        desktop.mouse((long) cx, (long) cy, button, false);
+        button(button, true);
+        button(button, false);
+    }
+
+    /** the bar's mode button: trackpad (the pointer moves by the finger) or direct touch (it goes where you touch) */
+    private void toggleMode() {
+        direct = !direct;
+        getSharedPreferences("desktop", MODE_PRIVATE).edit().putString("touch", direct ? "direct" : "trackpad").apply();
+        modeButton.setText(direct ? "Touch" : "Trackpad");
+        layout();
+        hint();
+    }
+
+    /** what the fingers do, for a few seconds */
+    private void hint() {
+        note(direct
+                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · two fingers: scroll, pinch: zoom (zoomed: two fingers move the view)"
+                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · two fingers: scroll, pinch: zoom");
     }
 
     private void gestures(View root) {
-        ScaleGestureDetector scale = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            @Override public boolean onScale(ScaleGestureDetector d) {
-                zoom = clamp(zoom * d.getScaleFactor(), 1f, 5f);
-                layout();
+        final float slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        GestureDetector g = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (direct) moveTo(e.getX(), e.getY());
+                click(1);
                 return true;
             }
-        });
-        GestureDetector g = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onSingleTapConfirmed(MotionEvent e) { click(1); return true; }
-            @Override public boolean onDoubleTap(MotionEvent e) { click(1); click(1); return true; }
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                if (direct) moveTo(e.getX(), e.getY());
+                click(1);
+                click(1);
+                return true;
+            }
             @Override public void onLongPress(MotionEvent e) {
                 if (desktop == null) return;
-                dragging = true;
-                desktop.mouse((long) cx, (long) cy, 1, true);
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                if (direct) { // hold: a right-click there
+                    moveTo(e.getX(), e.getY());
+                    click(3);
+                    return;
+                }
+                dragging = true; // trackpad: hold, then drag
+                button(1, true);
             }
         });
         root.setOnTouchListener(new View.OnTouchListener() {
-            float lx, ly; // the last position: one finger moves, two scroll
+            float lx, ly, downX, downY; // one finger: the last and first positions
+            boolean moved;              // past the touch slop
             int fingers;
             long twoDown;
-            boolean twoMoved;
+            float span0, ty, tx;        // two fingers: the first span, the last centre
+            int two;                    // what two fingers do: 0 not yet known, 1 scroll / move the view, 2 zoom
             float wheel;
 
             @Override public boolean onTouch(View v, MotionEvent e) {
-                scale.onTouchEvent(e);
-                g.onTouchEvent(e);
+                if (fingers < 2) g.onTouchEvent(e);
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         fingers = 1;
-                        lx = e.getX();
-                        ly = e.getY();
+                        lx = downX = e.getX();
+                        ly = downY = e.getY();
+                        moved = false;
                         break;
                     case MotionEvent.ACTION_POINTER_DOWN:
                         fingers = e.getPointerCount();
-                        if (fingers == 2) { twoDown = e.getEventTime(); twoMoved = false; ly = avgY(e); wheel = 0; }
+                        if (dragging) { button(1, false); dragging = false; }
+                        if (fingers == 2) {
+                            twoDown = e.getEventTime();
+                            two = 0;
+                            span0 = span(e);
+                            tx = avg(e, true);
+                            ty = avg(e, false);
+                            wheel = 0;
+                            g.onTouchEvent(MotionEvent.obtain(e.getDownTime(), e.getEventTime(), MotionEvent.ACTION_CANCEL, 0, 0, 0));
+                        }
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (scale.isInProgress() && Math.abs(scale.getScaleFactor() - 1) > 0.01) { twoMoved = true; break; }
-                        if (e.getPointerCount() >= 2) {
-                            float y = avgY(e);
-                            wheel += (y - ly);
-                            ly = y;
-                            if (Math.abs(wheel) > 30) {
-                                twoMoved = true;
-                                if (desktop != null) desktop.wheel(0, wheel > 0 ? 120 : -120);
-                                wheel = 0;
-                            }
+                        if (e.getPointerCount() >= 2 && fingers >= 2) {
+                            twoFingers(e);
                         } else if (fingers == 1) {
-                            moveBy(e.getX() - lx, e.getY() - ly);
-                            lx = e.getX();
-                            ly = e.getY();
+                            float x = e.getX(), y = e.getY();
+                            if (!moved && Math.hypot(x - downX, y - downY) < slop) break;
+                            if (direct) {
+                                if (!moved) { // drag: press where it began, follow the finger
+                                    moveTo(downX, downY);
+                                    button(1, true);
+                                    dragging = true;
+                                }
+                                moveTo(x, y);
+                            } else {
+                                moveBy(x - lx, y - ly);
+                            }
+                            moved = true;
+                            lx = x;
+                            ly = y;
                         }
                         break;
                     case MotionEvent.ACTION_POINTER_UP:
-                        if (fingers == 2 && !twoMoved && e.getEventTime() - twoDown < 300) click(3); // two-finger tap
-                        fingers = 0; // until all are up: no more moves
+                        if (fingers == 2 && two == 0 && e.getEventTime() - twoDown < 300) click(3); // two-finger tap
+                        fingers = 3; // until all are up: no more moves
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        if (dragging && desktop != null) desktop.mouse((long) cx, (long) cy, 1, false);
+                        if (dragging) button(1, false);
                         dragging = false;
+                        fingers = 0;
                         break;
                 }
                 return true;
             }
 
-            float avgY(MotionEvent e) {
+            /** two fingers: a pinch zooms; otherwise they scroll, or move a zoomed picture in direct touch */
+            void twoFingers(MotionEvent e) {
+                float sp = span(e), x = avg(e, true), y = avg(e, false);
+                if (two == 0) {
+                    if (Math.abs(sp - span0) > 3 * slop) two = 2;
+                    else if (Math.hypot(x - tx, y - ty) > slop) two = 1;
+                    else return;
+                }
+                if (two == 2) {
+                    float f = sp / Math.max(span0, 1);
+                    span0 = sp;
+                    float before = zoom;
+                    zoom = clamp(zoom * f, 1f, 5f);
+                    if (direct && zoom != before) { // keep the point between the fingers where it is
+                        float k = zoom / before;
+                        panX = x - (x - panX) * k;
+                        panY = y - (y - panY) * k;
+                    }
+                    layout();
+                } else if (direct && zoom > 1) {
+                    panX += x - tx;
+                    panY += y - ty;
+                    layout();
+                } else {
+                    wheel += y - ty;
+                    while (Math.abs(wheel) > 40) {
+                        if (desktop != null) desktop.wheel(0, wheel > 0 ? 120 : -120);
+                        wheel -= Math.signum(wheel) * 40;
+                    }
+                }
+                tx = x;
+                ty = y;
+            }
+
+            float avg(MotionEvent e, boolean xs) {
                 float s = 0;
-                for (int i = 0; i < e.getPointerCount(); i++) s += e.getY(i);
+                for (int i = 0; i < e.getPointerCount(); i++) s += xs ? e.getX(i) : e.getY(i);
                 return s / e.getPointerCount();
+            }
+
+            float span(MotionEvent e) {
+                return (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
             }
         });
     }
