@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LongarmSession } from '../api/sessions'
 import type { MetricsPoint, NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
@@ -9,6 +9,7 @@ import { TerminalView } from '../sessions/TerminalView'
 import { Skeleton } from '../tray/ui'
 import { hasNativeDesktop, mobileApi, nativeURL, type MobileStatus, type SignInState } from './api'
 import { KeyBar } from './KeyBar'
+import { pasteText } from './keys'
 import '../tray/tokens.css'
 import '../tray/tray.css'
 import '../sessions/sessions.css'
@@ -316,6 +317,10 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
 
 function Terminal({ worker, session }: { worker: string; session: string }) {
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
+  const bracketed = useRef<() => boolean>(undefined)
+  const ime = useRef<HTMLInputElement>(null)
+  const sendText = useCallback((s: string) => send.current?.(new TextEncoder().encode(s)), [])
+  const paste = useCallback((t: string) => sendText(pasteText(t, !!bracketed.current?.())), [sendText])
   // the visible part: the soft keyboard takes the rest, and iOS scrolls the
   // page to the focused input - the terminal page follows (visualViewport)
   const vp = () => ({ h: window.visualViewport?.height ?? window.innerHeight, top: window.visualViewport?.offsetTop ?? 0 })
@@ -334,10 +339,11 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
   return (
     <div className="m-termpage" style={{ height: v.h, top: v.top }}>
       <Header title={session} sub={worker} back />
-      <div className="m-term">
-        <TerminalView worker={worker} session={session} visible touch send={send} />
+      {/* a tap on the terminal brings up the phone's keyboard (a drag scrolls) */}
+      <div className="m-term" onClick={() => ime.current?.focus()}>
+        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />
       </div>
-      <KeyBar send={(s) => send.current?.(new TextEncoder().encode(s))} />
+      <KeyBar send={sendText} paste={paste} ime={ime} />
     </div>
   )
 }

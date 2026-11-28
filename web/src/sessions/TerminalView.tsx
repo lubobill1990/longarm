@@ -22,6 +22,7 @@ export function TerminalView({
   onExit,
   touch,
   send,
+  bracketed,
 }: {
   worker: string
   session: string
@@ -35,6 +36,8 @@ export function TerminalView({
   touch?: boolean
   /** set to a function that types into the session (the phone's key bar and input) */
   send?: MutableRefObject<((b: Uint8Array<ArrayBuffer>) => void) | undefined>
+  /** set to a function that says whether the program wants bracketed paste (the phone's paste) */
+  bracketed?: MutableRefObject<(() => boolean) | undefined>
 }) {
   const el = useRef<HTMLDivElement>(null)
   const term = useRef<Term>(undefined)
@@ -51,6 +54,7 @@ export function TerminalView({
     let timer: ReturnType<typeof setTimeout> | undefined
     t.onInput((b) => conn.current?.input(b))
     if (send) send.current = (b) => conn.current?.input(b)
+    if (bracketed) bracketed.current = () => !!t.bracketedPaste?.()
     const connect = () => {
       const { cols, rows } = t.size()
       setStatus({ kind: 'connecting' })

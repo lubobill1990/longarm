@@ -1,124 +1,329 @@
-import { useRef, useState } from 'react'
-import { KEYS, modify } from './keys'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { encodeChar, encodeKey, modify, type Mods } from './keys'
 
-// The terminal's keyboard on a phone: a row of keys a soft keyboard lacks
-// (Esc, Tab, Ctrl and Alt for the next key, arrows ...) and an input the
-// soft keyboard types into. The input sends as it goes - each character,
-// Backspace, Enter - and keeps itself empty; an IME's composition (Chinese,
-// Japanese ...) goes when it is committed.
+// The terminal's keyboard on a phone (docs/mobile.md):
+//
+// - the phone's own keyboard types straight into the terminal: tapping the
+//   terminal focuses an invisible input that sends what is typed as it
+//   goes (an IME's composition - pinyin - when it is committed) and keeps
+//   itself empty;
+// - a toolbar over it: Esc, Tab, Ctrl for the next key, arrows, Ctrl+C,
+//   paste, a compose box (type or paste a whole text, send it at once), the
+//   app's own keyboard, hide;
+// - the app's own keyboard, two pages to swipe between - signs, digits and
+//   letters; Esc, F1-F12, Ins / Del, Home / End, PgUp / PgDn, arrows - with
+//   Ctrl, Shift and Alt for the next key (Lock: until tapped again).
 
-export function KeyBar({ send }: { send: (s: string) => void }) {
-  const [ctrl, setCtrl] = useState(false)
-  const [alt, setAlt] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
-  const composing = useRef(false)
-  const typed = (text: string) => {
-    send(modify(text, ctrl, alt))
-    setCtrl(false)
-    setAlt(false)
+type Mode = 'none' | 'system' | 'keys' | 'compose'
+
+// a sentinel in the input: Backspace on an empty input sends no event on
+// some Android keyboards
+const SENTINEL = ' '
+
+export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste: (text: string) => void; ime: MutableRefObject<HTMLInputElement | null> }) {
+  const [mode, setMode] = useState<Mode>('none')
+  const [mods, setMods] = useState<Mods>({})
+  const [lock, setLock] = useState(false)
+  const [caps, setCaps] = useState(false)
+  const [text, setText] = useState('')
+  const modsRef = useRef(mods)
+  modsRef.current = mods
+  const lockRef = useRef(lock)
+  lockRef.current = lock
+  const modeRef = useRef(mode)
+  modeRef.current = mode
+
+  /** the modifiers for this key; without Lock they last one key */
+  const take = (): Mods => {
+    const m = modsRef.current
+    if (!lockRef.current && (m.ctrl || m.alt || m.shift)) setMods({})
+    return m
   }
-  const key = (k: string) => () => {
-    send((alt ? '\x1b' : '') + KEYS[k])
-    setAlt(false)
-    setCtrl(false)
-    input.current?.focus()
+  const toggle = (k: keyof Mods) => setMods((m) => ({ ...m, [k]: !m[k] }))
+
+  // the invisible input: what the phone's keyboard types
+  useEffect(() => {
+    const el = ime.current
+    if (!el) return
+    let composing = false
+    const reset = () => {
+      el.value = SENTINEL
+      el.setSelectionRange(1, 1)
+    }
+    const typed = (s: string) => {
+      const m = take()
+      send(modify(s, !!m.ctrl, !!m.alt))
+    }
+    const onBefore = (e: InputEvent) => {
+      if (composing || e.isComposing) return
+      switch (e.inputType) {
+        case 'insertText':
+        case 'insertReplacementText':
+          if (e.data) typed(e.data)
+          break
+        case 'insertLineBreak':
+        case 'insertParagraph':
+          send('\r')
+          break
+        case 'deleteContentBackward':
+          send(encodeKey('backspace', take()))
+          break
+        case 'insertFromPaste':
+        case 'insertFromDrop':
+          return // the paste event
+        default:
+          return
+      }
+      e.preventDefault()
+      reset()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (composing || e.isComposing) return
+      const named: Record<string, string> = { Enter: 'enter', Escape: 'esc', Tab: 'tab', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn', Delete: 'del' }
+      const k = named[e.key]
+      if (!k) return
+      send(encodeKey(k, { ...take(), ctrl: e.ctrlKey || undefined, alt: e.altKey || undefined, shift: e.shiftKey || undefined }))
+      e.preventDefault()
+    }
+    const onCompStart = () => (composing = true)
+    const onCompEnd = (e: CompositionEvent) => {
+      composing = false
+      if (e.data) typed(e.data)
+      setTimeout(reset, 0) // after the keyboard committed it
+    }
+    const onInput = () => {
+      // what beforeinput didn't take (older WebViews): send it, empty the field
+      if (composing) return
+      const v = el.value.startsWith(SENTINEL) ? el.value.slice(SENTINEL.length) : el.value
+      if (v) typed(v)
+      else if (el.value === '') send(encodeKey('backspace', take())) // the sentinel went: a Backspace
+      reset()
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.clipboardData?.getData('text')
+      if (t) paste(t)
+      e.preventDefault()
+    }
+    const onFocus = () => {
+      reset()
+      setMode('system')
+    }
+    const onBlur = () => {
+      if (modeRef.current === 'system') setMode('none')
+    }
+    el.addEventListener('beforeinput', onBefore)
+    el.addEventListener('keydown', onKey)
+    el.addEventListener('compositionstart', onCompStart)
+    el.addEventListener('compositionend', onCompEnd)
+    el.addEventListener('input', onInput)
+    el.addEventListener('paste', onPaste)
+    el.addEventListener('focus', onFocus)
+    el.addEventListener('blur', onBlur)
+    return () => {
+      el.removeEventListener('beforeinput', onBefore)
+      el.removeEventListener('keydown', onKey)
+      el.removeEventListener('compositionstart', onCompStart)
+      el.removeEventListener('compositionend', onCompEnd)
+      el.removeEventListener('input', onInput)
+      el.removeEventListener('paste', onPaste)
+      el.removeEventListener('focus', onFocus)
+      el.removeEventListener('blur', onBlur)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ime, send, paste])
+
+  const key = (name: string) => () => send(encodeKey(name, take()))
+  const char = (lower: string, upper: string) => () => {
+    const m = take()
+    const shifted = !!m.shift !== (caps && /^[a-z]$/.test(lower))
+    send(encodeChar(lower, upper, { ...m, shift: shifted }))
   }
-  const btn = (label: string, onClick: () => void, on?: boolean) => (
+  const systemKeyboard = () => {
+    setMode('system')
+    ime.current?.focus()
+  }
+  const appKeyboard = () => {
+    ime.current?.blur()
+    setMode('keys')
+  }
+  const hide = () => {
+    ime.current?.blur()
+    setMode('none')
+  }
+  const pasteClipboard = async () => {
+    try {
+      const t = await navigator.clipboard.readText()
+      if (t) paste(t)
+    } catch {
+      setMode('compose') // no clipboard access here: paste into the box
+    }
+  }
+
+  // a button that doesn't take the focus (the phone's keyboard stays up)
+  const btn = (label: string, onClick: () => void, opts: { on?: boolean; wide?: number; cls?: string; title?: string } = {}) => (
     <button
-      key={label}
-      className={`m-key${on ? ' on' : ''}`}
-      // keep the soft keyboard up: the input keeps the focus
+      key={label + (opts.cls ?? '')}
+      className={`m-key${opts.on ? ' on' : ''}${opts.cls ? ' ' + opts.cls : ''}`}
+      style={opts.wide ? { flex: opts.wide } : undefined}
+      title={opts.title}
       onPointerDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
       {label}
     </button>
   )
+  const modsRow = (
+    <div className="m-krow">
+      <label className="m-lock" onPointerDown={(e) => e.preventDefault()}>
+        <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} /> Lock
+      </label>
+      {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
+      {btn('Shift', () => toggle('shift'), { on: mods.shift })}
+      {btn('Alt', () => toggle('alt'), { on: mods.alt })}
+    </div>
+  )
+  const up = mods.shift
+  const signs: [string, string][] = [
+    ['-', '_'],
+    ['=', '+'],
+    ['[', '{'],
+    [']', '}'],
+    ['\\', '|'],
+    [';', ':'],
+    ["'", '"'],
+    [',', '<'],
+    ['.', '>'],
+    ['/', '?'],
+  ]
+  const digits: [string, string][] = [
+    ['1', '!'],
+    ['2', '@'],
+    ['3', '#'],
+    ['4', '$'],
+    ['5', '%'],
+    ['6', '^'],
+    ['7', '&'],
+    ['8', '*'],
+    ['9', '('],
+    ['0', ')'],
+  ]
+  const letters = (row: string) =>
+    row.split('').map((c) => {
+      const big = !!up !== caps
+      return btn(big ? c.toUpperCase() : c, char(c, c.toUpperCase()), { cls: 'ch' })
+    })
+  const dual = (pairs: [string, string][]) => pairs.map(([l, u]) => btn(up ? u : l, char(l, u), { cls: 'ch' }))
+
   return (
     <div className="m-keybar">
-      <div className="m-keys">
-        {btn('Esc', key('esc'))}
-        {btn('Tab', key('tab'))}
-        {btn('Ctrl', () => setCtrl((v) => !v), ctrl)}
-        {btn('Alt', () => setAlt((v) => !v), alt)}
-        {btn('←', key('left'))}
-        {btn('↓', key('down'))}
-        {btn('↑', key('up'))}
-        {btn('→', key('right'))}
-        {btn('|', () => typed('|'))}
-        {btn('~', () => typed('~'))}
-        {btn('/', () => typed('/'))}
-        {btn('-', () => typed('-'))}
-        {btn('Home', key('home'))}
-        {btn('End', key('end'))}
-        {btn('PgUp', key('pgup'))}
-        {btn('PgDn', key('pgdn'))}
-      </div>
       <input
-        ref={input}
-        className="m-type"
-        placeholder={ctrl ? 'Ctrl + key…' : alt ? 'Alt + key…' : 'Type here'}
+        ref={ime}
+        className="m-ime"
+        aria-label="terminal input"
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
         spellCheck={false}
-        enterKeyHint="send"
-        onBeforeInput={(e) => {
-          const ev = e.nativeEvent as InputEvent
-          if (composing.current || ev.isComposing) return
-          switch (ev.inputType) {
-            case 'insertText':
-            case 'insertReplacementText':
-              if (ev.data) typed(ev.data)
-              break
-            case 'insertLineBreak':
-            case 'insertParagraph':
-              send('\r')
-              break
-            case 'deleteContentBackward':
-              send('\x7f')
-              break
-            case 'insertFromPaste':
-              if (ev.data) send(ev.data)
-              break
-            default:
-              return
-          }
-          e.preventDefault()
-        }}
-        onKeyDown={(e) => {
-          // a hardware keyboard (iPad, Bluetooth): Enter and Backspace on an empty input
-          if (composing.current) return
-          if (e.key === 'Enter') {
-            send('\r')
-            e.preventDefault()
-          } else if (e.key === 'Backspace' && !e.currentTarget.value) {
-            send('\x7f')
-            e.preventDefault()
-          } else if (e.key.length > 1 && KEYS[e.key.replace('Arrow', '').toLowerCase()]) {
-            send(KEYS[e.key.replace('Arrow', '').toLowerCase()])
-            e.preventDefault()
-          }
-        }}
-        onPaste={(e) => {
-          const t = e.clipboardData.getData('text')
-          if (t) send(t)
-          e.preventDefault()
-        }}
-        onCompositionStart={() => (composing.current = true)}
-        onCompositionEnd={(e) => {
-          composing.current = false
-          if (e.data) typed(e.data)
-          e.currentTarget.value = ''
-        }}
-        onChange={(e) => {
-          // what beforeinput didn't take (old WebViews): send it, empty the field
-          if (composing.current) return
-          const v = e.target.value
-          if (v) typed(v)
-          e.target.value = ''
-        }}
+        enterKeyHint="enter"
+        defaultValue={SENTINEL}
       />
+      {mode === 'compose' && (
+        <div className="m-compose">
+          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste, then send it to the terminal" rows={3} />
+          <div className="m-compose-actions">
+            <button className="m-btn small" onClick={() => setMode('none')}>
+              ✕
+            </button>
+            <button
+              className="m-btn small primary"
+              disabled={!text}
+              onClick={() => {
+                paste(text)
+                setText('')
+                systemKeyboard() // on typing (Enter runs it)
+              }}
+            >
+              Send
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="m-keys">
+        {btn('Esc', key('esc'))}
+        {btn('Tab', key('tab'))}
+        {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
+        {btn('↑', key('up'))}
+        {btn('↓', key('down'))}
+        {btn('←', key('left'))}
+        {btn('→', key('right'))}
+        {btn('Ctrl+C', () => send('\x03'))}
+        {btn('Paste', pasteClipboard)}
+        {btn('✎', () => setMode(mode === 'compose' ? 'none' : 'compose'), { on: mode === 'compose', title: 'Compose: type or paste a text, send it at once' })}
+        {btn(mode === 'keys' ? 'abc' : '⌨', mode === 'keys' ? systemKeyboard : appKeyboard, { on: mode === 'keys', title: 'The phone keyboard / function keys' })}
+        {mode !== 'none' ? btn('⌄', hide, { title: 'Hide the keyboard' }) : btn('⌃', systemKeyboard, { title: 'Show the keyboard' })}
+      </div>
+      {mode === 'keys' && (
+        <div className="m-kpages">
+          <div className="m-kpage">
+            {modsRow}
+            <div className="m-krow">{dual(signs)}</div>
+            <div className="m-krow">{dual(digits)}</div>
+            <div className="m-krow">{letters('qwertyuiop')}</div>
+            <div className="m-krow">
+              {letters('asdfghjkl')}
+              {btn('⌫', key('backspace'), { wide: 1.4 })}
+            </div>
+            <div className="m-krow">
+              {letters('zxcvbnm')}
+              {btn('Space', char(' ', ' '), { wide: 2 })}
+              {btn('Enter', key('enter'), { wide: 2 })}
+            </div>
+          </div>
+          <div className="m-kpage">
+            {modsRow}
+            <div className="m-krow">
+              {btn('Esc', key('esc'))}
+              {btn('Tab', key('tab'))}
+              {btn(up ? '~' : '`', char('`', '~'))}
+              {btn('Caps', () => setCaps((c) => !c), { on: caps })}
+              {btn('Ins', key('ins'))}
+              {btn('Del', key('del'))}
+            </div>
+            <div className="m-krow">
+              {btn('F1', key('f1'))}
+              {btn('F2', key('f2'))}
+              {btn('F3', key('f3'))}
+              {btn('Home', key('home'))}
+              {btn('↑', key('up'))}
+              {btn('End', key('end'))}
+            </div>
+            <div className="m-krow">
+              {btn('F4', key('f4'))}
+              {btn('F5', key('f5'))}
+              {btn('F6', key('f6'))}
+              {btn('←', key('left'))}
+              {btn('↓', key('down'))}
+              {btn('→', key('right'))}
+            </div>
+            <div className="m-krow">
+              {btn('F7', key('f7'))}
+              {btn('F8', key('f8'))}
+              {btn('F9', key('f9'))}
+              {btn('PgUp', key('pgup'))}
+              {btn('PgDn', key('pgdn'))}
+              {btn('⌫', key('backspace'))}
+            </div>
+            <div className="m-krow">
+              {btn('F10', key('f10'))}
+              {btn('F11', key('f11'))}
+              {btn('F12', key('f12'))}
+              {btn('Space', char(' ', ' '), { wide: 1 })}
+              {btn('Enter', key('enter'), { wide: 2 })}
+            </div>
+          </div>
+        </div>
+      )}
+      {mode === 'keys' && <div className="m-kdots muted small">swipe for the other page</div>}
     </div>
   )
 }
