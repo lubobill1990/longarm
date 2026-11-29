@@ -195,6 +195,7 @@ function SignIn({ status, onDone }: { status: MobileStatus; onDone: () => void }
     <div className="m-app">
       <Header title="Longarm" sub="Sign this phone in" />
       <div className="m-body">
+        <img className="m-logo" src="/favicon.png" alt="" width={64} height={64} />
         <ErrorBox error={error} />
         <label className="m-field">
           <span>Hub</span>

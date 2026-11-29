@@ -152,6 +152,10 @@
     margin-bottom: 10px;
   }
 
+  .m-logo {
+    display: block;
+    margin: 8px auto 20px;
+  }
   .m-field {
     display: grid;
     gap: 4px;

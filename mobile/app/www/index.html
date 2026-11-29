@@ -1,9 +1,11 @@
 <!doctype html>
 <!-- The loader: starts the Go core (the LongarmCore plugin) and opens its
-     page (docs/mobile.md). -->
+     page (docs/mobile.md). It looks like the splash screen before it: the
+     icon (logo.png, packaging/icons/mobile) on its colour. -->
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Longarm</title></head>
-<body style="font: 16px -apple-system, system-ui, sans-serif; display: flex; height: 100vh; margin: 0; align-items: center; justify-content: center; color: #555; padding: 0 24px; text-align: center">
+<body style="font: 16px -apple-system, system-ui, sans-serif; display: flex; flex-direction: column; gap: 20px; height: 100vh; margin: 0; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.9); background: #285AFD; padding: 0 24px; text-align: center; box-sizing: border-box">
+  <img src="logo.png" alt="" width="96" height="96">
   <div id="msg">Starting Longarm…</div>
   <script>
     window.Capacitor.Plugins.LongarmCore.start()

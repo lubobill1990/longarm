@@ -9,6 +9,8 @@ corner and holds the finished task.
 | `longarm-small.png` | its simplification for 16-32 px: the head and the long arm only, inside the tile (the full icon turns to mush below 40 px) |
 | `longarm.ico` | generated: 16, 20, 24, 32 from the small master, 40, 48, 64, 96, 128, 256 from the master |
 | `main.go` | the generator |
+| `longarm-app.png` | the phone app's master, 1024 px: the same drawing full-bleed (the gradient fills the square: the phones round the corners themselves) |
+| `mobile/main.go` | its generator: the iOS icon and splash, Android's launcher icons (square, round, adaptive), splash screens and the loader page's logo |
 
 Where the icon goes (one icon for the whole product, like Microsoft's apps: the
 CLI, the worker service and the updater carry the same one as the tray, so
@@ -35,7 +37,8 @@ Replace a master (PNG, square, transparent background; keep the small one a
 simplification of the big one) and regenerate:
 
 ```sh
-go run ./packaging/icons      # writes longarm.ico, the .syso files (gitignored) and web/public/favicon.png
+go run ./packaging/icons         # writes longarm.ico, the .syso files (gitignored) and web/public/favicon.png
+go run ./packaging/icons/mobile  # the phone app's icons and splash screens (from longarm-app.png)
 node web/build.mjs            # the embedded web UI (internal/webui/dist) picks up the favicon
 ```
 
