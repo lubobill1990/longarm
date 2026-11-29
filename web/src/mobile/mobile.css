@@ -298,3 +298,14 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* iOS zooms in on a focused field under 16 px - and stays zoomed: every
+   field of the app is 16 px (over tray.css's 13 px, a stronger selector),
+   and main.tsx turns the zoom off (maximum-scale=1) */
+:root[data-app='tray'] :is(.m-app input, .m-app textarea, .m-app select) {
+  font-size: 16px;
+}
+:root[data-app='tray'] .m-compose textarea {
+  font-family: var(--mono, monospace);
+  padding: 8px;
+}

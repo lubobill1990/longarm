@@ -55,14 +55,20 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   as internal/webui): the tray's machine cards (metrics, state, versions;
   charts from the samples the page has seen), a machine's sessions with
   "New terminal" (the worker's shell; Claude Code / Copilot CLI with the
-  worker's own sign-in), the terminal (TerminalView) with a key bar - Esc,
-  Tab, Ctrl / Alt for the next key, arrows, Home / End, PgUp / PgDn - and
-  an input the soft keyboard types into (xterm's own input doubles letters
-  with Android keyboards). Routes are the URL's hash: the back gesture
-  works.
+  worker's own sign-in), the terminal (TerminalView): one finger scrolls,
+  a tap is a click for a program that asked for the mouse (Claude Code,
+  Copilot CLI: SGR reports) and brings up the phone's keyboard, which
+  types straight into the terminal through an invisible input (xterm's own
+  input doubles letters with Android keyboards); a toolbar (Esc, Tab, Ctrl,
+  arrows, Ctrl+C, paste, compose a text and send it whole), the app's own
+  keyboard (F1-F12, Ins / Del, Home / End, PgUp / PgDn, Ctrl / Shift / Alt).
+  A theme switch (the phone's, light, dark) colours the terminal too; the
+  core keeps it (`/mapi/prefs`: the page's own storage has a new origin, a
+  new port, at every start). No zoom: iOS zooms in on a field under 16 px
+  and stays so. Routes are the URL's hash: the back gesture works.
 - **API** (`internal/mobile`, the token as a cookie the page's URL set):
   `GET /mapi/status`, `POST|GET /mapi/signin`, `POST /mapi/signout`,
-  `GET /mapi/machines` (the user's workers' NodeInfo), and the longarm
+  `GET /mapi/machines` (the user's workers' NodeInfo), `GET|PUT /mapi/prefs`, and the longarm
   daemon's session routes at the same paths -
   `/local/longarm/v1/workers/{w}/sessions` (list, start), `.../{name}`,
   `.../{name}/stop`, `.../{name}/attach` (WebSocket, internal/termws) - so

@@ -1,7 +1,7 @@
 // The phone core's API (internal/mobile): /mapi/... plus the daemon's
 // session routes (api/sessions.ts) at the same paths. The page got the
 // token as a cookie: plain same-origin requests.
-import { get, post } from '../api/http'
+import { get, post, put } from '../api/http'
 import type { LongarmSession, StartSession } from '../api/sessions'
 import type { NodeInfo } from '../api/types'
 
@@ -30,6 +30,9 @@ export const mobileApi = {
   signIn: (hub: string, name: string) => post<SignInState>('/mapi/signin', { hub, name }),
   signInState: () => get<SignInState>('/mapi/signin'),
   signOut: () => post('/mapi/signout'),
+  /** the app's preferences, kept by the core (the page's storage isn't: a new port at every start) */
+  prefs: () => get<Record<string, string>>('/mapi/prefs'),
+  setPrefs: (p: Record<string, string>) => put<Record<string, string>>('/mapi/prefs', p),
   machines: () => get<{ nodes?: NodeInfo[] }>('/mapi/machines').then((r) => r.nodes ?? []),
   sessions: (w: string) => get<{ sessions?: LongarmSession[] }>(sessions(w)).then((r) => r.sessions ?? []),
   start: (w: string, req: StartSession) => post<LongarmSession>(sessions(w), req),
