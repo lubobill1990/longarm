@@ -27,6 +27,7 @@ failing assertion.
 | `e2e TestSelfUpdate` | windows-latest (#199) | `timed out waiting for wa back on 2.0.0` (update_test.go:186) after `pushing 3.0.0 while 2.0.0 is ok` |
 | `e2e TestAgentHandoffHub` | windows-latest (#199) | `timed out waiting for aw1 online on the external relay, owned by alice` (handoff_hub_test.go:86) |
 | `e2e TestAgentHandoffHub` | macos-latest (#198) | `TempDir RemoveAll cleanup: unlinkat …/001: directory not empty`: something still wrote under the test's directory as it ended (a daemon or agent not yet stopped) |
+| `e2e TestTransportRace` | macos-latest (#202) | `timed out waiting for NAT types on the longnet path` (race_test.go:139) |
 | `e2e TestAgentAuth` | windows-latest (#197) | `a forwarded credential is on disk in …\agent-home\s-agent-…\token-cache.json` (agentauth_test.go:264, after `admin gc --keep 0s`): a session's agent home outlived gc - likely the session hadn't ended when gc ran |
 
 ## Seen on Windows workers under load (cpc, several jobs at once)
