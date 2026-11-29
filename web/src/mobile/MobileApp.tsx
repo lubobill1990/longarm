@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LongarmSession } from '../api/sessions'
 import type { MetricsPoint, NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
-import { IconPlus, IconTerminal } from '../components/icons'
+import { IconBack, IconPlus, IconTerminal, IconTheme } from '../components/icons'
 import { OfflineRow, WorkerCard, type CardActions } from '../components/WorkerCard'
 import { poolMachines } from '../lib/machines'
 import { TerminalView } from '../sessions/TerminalView'
@@ -64,14 +64,14 @@ function useMobileTheme(): [ThemePref, (p: ThemePref) => void] {
 }
 
 const NEXT_THEME: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' }
-const THEME_LABEL: Record<ThemePref, string> = { system: '◐ Auto', light: '☀ Light', dark: '☾ Dark' }
+const THEME_LABEL: Record<ThemePref, string> = { system: "Theme: the phone's", light: 'Theme: light', dark: 'Theme: dark' }
 
 /** ThemeButton: system → light → dark (the terminal's colours follow). */
 function ThemeButton({ theme }: { theme: [ThemePref, (p: ThemePref) => void] }) {
   const [pref, set] = theme
   return (
-    <button className="m-link small" title="Theme: the phone's, light or dark" onClick={() => set(NEXT_THEME[pref])}>
-      {THEME_LABEL[pref]}
+    <button className="m-icon" aria-label={THEME_LABEL[pref]} title={THEME_LABEL[pref]} onClick={() => set(NEXT_THEME[pref])}>
+      <IconTheme theme={pref} size={18} />
     </button>
   )
 }
@@ -79,8 +79,14 @@ function ThemeButton({ theme }: { theme: [ThemePref, (p: ThemePref) => void] }) 
 export function MobileApp() {
   const route = useRoute()
   const st = usePoll(mobileApi.status, 0)
+  const stFailing = useRetry(st)
   const theme = useMobileTheme()
-  if (!st.data) return <div className="m-app">{st.error ? <ErrorBox error={st.error} /> : <Skeleton lines={3} label="starting…" />}</div>
+  if (!st.data)
+    return (
+      <div className="m-app">
+        <div className="m-body">{st.error ? <Reconnecting since={stFailing} error={st.error} to="the app's core" /> : <Skeleton lines={3} label="starting…" />}</div>
+      </div>
+    )
   if (!st.data.signedIn) return <SignIn status={st.data} onDone={st.reload} />
   return (
     <div className="m-app" data-route={route.kind}>
@@ -91,12 +97,58 @@ export function MobileApp() {
   )
 }
 
+// ---------------------------------------------------------------- reconnecting
+
+const STILL = 30_000 // failing this long: the error shows too
+
+/**
+ * useRetry: a poll that failed tries again soon (1, 2, 4… up to 8 s) - back
+ * from another app the core dials the hub again, and the first requests
+ * fail. Returns since when it fails (undefined: it doesn't).
+ */
+function useRetry(p: { error?: string; reload: () => void }): number | undefined {
+  const [since, setSince] = useState<number>()
+  const tries = useRef(0)
+  useEffect(() => {
+    if (!p.error) {
+      tries.current = 0
+      setSince(undefined)
+      return
+    }
+    setSince((s) => s ?? Date.now())
+    const t = setTimeout(p.reload, Math.min(1000 * 2 ** tries.current++, 8000))
+    return () => clearTimeout(t)
+  }, [p.error, p.reload])
+  return since
+}
+
+/** Reconnecting: a quiet note while it tries again; the error only when it keeps failing. */
+function Reconnecting({ since, error, to }: { since?: number; error?: string; to: string }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (since === undefined) return
+    const t = setInterval(() => tick((n) => n + 1), 5000)
+    return () => clearInterval(t)
+  }, [since])
+  if (since === undefined) return null
+  const long = Date.now() - since > STILL
+  return (
+    <div className="m-reconnect" role="status">
+      <span className="m-spin" aria-hidden="true" />
+      <div>
+        <div>{long ? `Still trying to reach ${to}…` : `Reconnecting to ${to}…`}</div>
+        {long && error && <div className="muted small">{error}</div>}
+      </div>
+    </div>
+  )
+}
+
 function Header({ title, sub, back, right }: { title: string; sub?: string; back?: boolean; right?: React.ReactNode }) {
   return (
     <header className="m-head">
       {back && (
-        <button className="m-back" aria-label="back" onClick={() => history.back()}>
-          ‹
+        <button className="m-icon" aria-label="back" onClick={() => history.back()}>
+          <IconBack size={18} />
         </button>
       )}
       <div className="m-title">
@@ -143,6 +195,7 @@ function SignIn({ status, onDone }: { status: MobileStatus; onDone: () => void }
     <div className="m-app">
       <Header title="Longarm" sub="Sign this phone in" />
       <div className="m-body">
+        <img className="m-logo" src="/favicon.png" alt="" width={64} height={64} />
         <ErrorBox error={error} />
         <label className="m-field">
           <span>Hub</span>
@@ -208,6 +261,7 @@ function useHistory(nodes: NodeInfo[] | undefined): Map<string, MetricsPoint[]> 
 
 function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSignedOut: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
   const ms = usePoll(mobileApi.machines, 5000)
+  const failing = useRetry(ms)
   const hist = useHistory(ms.data)
   const now = Date.now()
   const desktop = hasNativeDesktop()
@@ -240,7 +294,7 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
         }
       />
       <div className="m-body">
-        <ErrorBox error={ms.error} />
+        <Reconnecting since={failing} error={ms.error} to="the hub" />
         {!ms.data && !ms.error && <Skeleton card lines={4} label="asking the hub…" />}
         {ms.data && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
         <div className="cards">
@@ -268,6 +322,7 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
 
 function Machine({ worker }: { worker: string }) {
   const ss = usePoll(() => mobileApi.sessions(worker), 5000, [worker])
+  const failing = useRetry(ss)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const desktop = hasNativeDesktop()
@@ -289,7 +344,8 @@ function Machine({ worker }: { worker: string }) {
     <>
       <Header title={worker} sub="Sessions" back />
       <div className="m-body">
-        <ErrorBox error={error ?? ss.error} />
+        <ErrorBox error={error} />
+        <Reconnecting since={failing} error={ss.error} to={worker} />
         <div className="m-actions">
           <button className="m-btn primary" disabled={busy} onClick={() => start()}>
             <IconPlus size={16} /> New terminal

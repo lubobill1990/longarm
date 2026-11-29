@@ -2,10 +2,13 @@ package dev.longarm.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.os.Bundle;
@@ -28,6 +31,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -112,9 +116,10 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private LinearLayout bar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setBackgroundColor(0x99000000);
-        bar.setPadding(8, 8, 8, 8);
-        bar.addView(button("✕", v -> finish()));
-        bar.addView(button("⌨", v -> toggleKeyboard()));
+        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(iconButton(R.drawable.ic_close, "Close", v -> finish()));
+        bar.addView(iconButton(R.drawable.ic_keyboard, "Keyboard", v -> toggleKeyboard()));
         bar.addView(button("Esc", v -> tap(SC_ESC)));
         bar.addView(button("Win", v -> tap(SC_WIN)));
         modeButton = button(direct ? "Touch" : "Trackpad", v -> toggleMode());
@@ -126,17 +131,53 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         return bar;
     }
 
+    // The bar's buttons: fills, no borders (a press ripples darker); an
+    // icon's round, a word's a rounded rectangle.
     private Button button(String label, View.OnClickListener on) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
         b.setSingleLine(true);
-        b.setTextSize(13);
+        b.setTextSize(14);
+        b.setTextColor(Color.WHITE);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(24, 0, 24, 0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setStateListAnimator(null); // no raised shadow
+        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setBackground(fill(dp(10)));
         b.setOnClickListener(on);
+        b.setLayoutParams(barItem(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return b;
+    }
+
+    private ImageButton iconButton(int icon, String label, View.OnClickListener on) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(icon);
+        b.setContentDescription(label);
+        b.setBackground(fill(dp(20)));
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setOnClickListener(on);
+        b.setLayoutParams(barItem(dp(36), dp(36)));
+        return b;
+    }
+
+    private LinearLayout.LayoutParams barItem(int w, int h) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
+        p.setMarginEnd(dp(8));
+        return p;
+    }
+
+    private static RippleDrawable fill(int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0x29FFFFFF);
+        shape.setCornerRadius(radius);
+        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     private void open() {

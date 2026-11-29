@@ -62,6 +62,10 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   input doubles letters with Android keyboards); a toolbar (Esc, Tab, Ctrl,
   arrows, Ctrl+C, paste, compose a text and send it whole), the app's own
   keyboard (F1-F12, Ins / Del, Home / End, PgUp / PgDn, Ctrl / Shift / Alt).
+  The look: areas are colours, not lines - raised surfaces on the page,
+  filled buttons (icons round, words rounded rectangles), no borders; the
+  WKWebView's form row over the keyboard is removed (iOS). Back from
+  another app the lists say they reconnect rather than show an error.
   A theme switch (the phone's, light, dark) colours the terminal too; the
   core keeps it (`/mapi/prefs`: the page's own storage has a new origin, a
   new port, at every start). No zoom: iOS zooms in on a field under 16 px

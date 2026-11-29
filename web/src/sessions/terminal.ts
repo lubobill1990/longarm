@@ -193,6 +193,10 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
     disableStdin: !!opts.touch,
     scrollback: 5000,
     cursorBlink: true,
+    // touch: xterm never has the focus (the phone's keyboard types into an
+    // input of its own) - a solid cursor, not the hollow one of a terminal
+    // that isn't typed into
+    cursorInactiveStyle: opts.touch ? 'block' : 'outline',
     theme: termTheme(el),
   })
   // the colours follow the theme (Settings > Appearance, the phone app's switch)
