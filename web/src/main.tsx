@@ -22,6 +22,11 @@ if (tray || sessions || mobile) {
   document.documentElement.dataset.app = 'tray'
   applyTheme(loadTheme())
 }
+if (mobile) {
+  // an app, not a page: no zoom (iOS zooms in on a focused field, and
+  // stays so); the native desktop viewer has its own pinch zoom
+  document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
+}
 
 // TooltipHost: every title="..." in any of the three shows in our tooltip
 createRoot(document.getElementById('root')!).render(<StrictMode>{mobile ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clipboardKey, scrollBy, type ClipboardTerm } from './terminal'
+import { clipboardKey, scrollBy, tapClick, type ClipboardTerm } from './terminal'
 
 function setup(selection = '') {
   const term: ClipboardTerm & { pasted: string[] } = {
@@ -79,5 +79,26 @@ describe('scrollBy (one finger on the phone)', () => {
     scrollBy(fake('alternate').term, 1, (s) => sent.push(s))
     scrollBy(fake('alternate', 'none', true).term, -1, (s) => sent.push(s))
     expect(sent).toEqual(['\x1b[A', '\x1bOB'])
+  })
+})
+
+describe('tapClick (a tap on the phone)', () => {
+  const term = (mode: string) => ({ cols: 80, rows: 24, modes: { mouseTrackingMode: mode } }) as unknown as Parameters<typeof tapClick>[0]
+  const r = { left: 10, top: 20, width: 800, height: 480 } // 10 x 20 px cells
+
+  it('clicks the cell under the finger when the program asked for the mouse', () => {
+    const sent: string[] = []
+    expect(tapClick(term('vt200'), r, 10 + 35, 20 + 45, (s) => sent.push(s))).toBe(true)
+    expect(sent).toEqual(['\x1b[<0;4;3M\x1b[<0;4;3m'])
+  })
+  it('keeps to the screen and sends only the press in X10 mode', () => {
+    const sent: string[] = []
+    tapClick(term('x10'), r, 9999, 0, (s) => sent.push(s))
+    expect(sent).toEqual(['\x1b[<0;80;1M'])
+  })
+  it('sends nothing to a program that did not ask', () => {
+    const sent: string[] = []
+    expect(tapClick(term('none'), r, 50, 50, (s) => sent.push(s))).toBe(false)
+    expect(sent).toEqual([])
   })
 })

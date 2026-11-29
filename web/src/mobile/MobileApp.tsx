@@ -6,6 +6,7 @@ import { IconPlus, IconTerminal } from '../components/icons'
 import { OfflineRow, WorkerCard, type CardActions } from '../components/WorkerCard'
 import { poolMachines } from '../lib/machines'
 import { TerminalView } from '../sessions/TerminalView'
+import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
 import { hasNativeDesktop, mobileApi, nativeURL, type MobileStatus, type SignInState } from './api'
 import { KeyBar } from './KeyBar'
@@ -45,16 +46,47 @@ function useRoute(): Route {
   return r
 }
 
+/** The app's theme (system / light / dark): the core keeps it (mobileApi.prefs). */
+function useMobileTheme(): [ThemePref, (p: ThemePref) => void] {
+  const [pref, setPref] = useState<ThemePref>(loadTheme)
+  useEffect(() => followTheme(pref), [pref])
+  useEffect(() => {
+    mobileApi
+      .prefs()
+      .then((p) => setPref(parseTheme(p.theme)))
+      .catch(() => {}) // an older core: this run's choice
+  }, [])
+  const set = useCallback((p: ThemePref) => {
+    setPref(p)
+    mobileApi.setPrefs({ theme: p === 'system' ? '' : p }).catch(() => {})
+  }, [])
+  return [pref, set]
+}
+
+const NEXT_THEME: Record<ThemePref, ThemePref> = { system: 'light', light: 'dark', dark: 'system' }
+const THEME_LABEL: Record<ThemePref, string> = { system: '◐ Auto', light: '☀ Light', dark: '☾ Dark' }
+
+/** ThemeButton: system → light → dark (the terminal's colours follow). */
+function ThemeButton({ theme }: { theme: [ThemePref, (p: ThemePref) => void] }) {
+  const [pref, set] = theme
+  return (
+    <button className="m-link small" title="Theme: the phone's, light or dark" onClick={() => set(NEXT_THEME[pref])}>
+      {THEME_LABEL[pref]}
+    </button>
+  )
+}
+
 export function MobileApp() {
   const route = useRoute()
   const st = usePoll(mobileApi.status, 0)
+  const theme = useMobileTheme()
   if (!st.data) return <div className="m-app">{st.error ? <ErrorBox error={st.error} /> : <Skeleton lines={3} label="starting…" />}</div>
   if (!st.data.signedIn) return <SignIn status={st.data} onDone={st.reload} />
   return (
     <div className="m-app" data-route={route.kind}>
-      {route.kind === 'machines' && <Machines status={st.data} onSignedOut={st.reload} />}
+      {route.kind === 'machines' && <Machines status={st.data} onSignedOut={st.reload} theme={theme} />}
       {route.kind === 'machine' && <Machine worker={route.worker} />}
-      {route.kind === 'terminal' && <Terminal worker={route.worker} session={route.session} />}
+      {route.kind === 'terminal' && <Terminal worker={route.worker} session={route.session} theme={theme} />}
     </div>
   )
 }
@@ -174,7 +206,7 @@ function useHistory(nodes: NodeInfo[] | undefined): Map<string, MetricsPoint[]> 
   return hist.current
 }
 
-function Machines({ status, onSignedOut }: { status: MobileStatus; onSignedOut: () => void }) {
+function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSignedOut: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
   const ms = usePoll(mobileApi.machines, 5000)
   const hist = useHistory(ms.data)
   const now = Date.now()
@@ -192,6 +224,8 @@ function Machines({ status, onSignedOut }: { status: MobileStatus; onSignedOut: 
         title="Machines"
         sub={`${status.user} · ${status.hub}`}
         right={
+          <>
+          <ThemeButton theme={theme} />
           <button
             className="m-link small"
             onClick={async () => {
@@ -202,6 +236,7 @@ function Machines({ status, onSignedOut }: { status: MobileStatus; onSignedOut: 
           >
             Sign out
           </button>
+          </>
         }
       />
       <div className="m-body">
@@ -315,7 +350,7 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
 
 // ---------------------------------------------------------------- terminal
 
-function Terminal({ worker, session }: { worker: string; session: string }) {
+function Terminal({ worker, session, theme }: { worker: string; session: string; theme: [ThemePref, (p: ThemePref) => void] }) {
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
   const bracketed = useRef<() => boolean>(undefined)
   const ime = useRef<HTMLInputElement>(null)
@@ -338,7 +373,7 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
   }, [])
   return (
     <div className="m-termpage" style={{ height: v.h, top: v.top }}>
-      <Header title={session} sub={worker} back />
+      <Header title={session} sub={worker} back right={<ThemeButton theme={theme} />} />
       {/* a tap on the terminal brings up the phone's keyboard (a drag scrolls) */}
       <div className="m-term" onClick={() => ime.current?.focus()}>
         <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />

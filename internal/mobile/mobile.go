@@ -62,6 +62,8 @@ type Core struct {
 	ln      net.Listener // the one served now (serve listens again)
 	stopped atomic.Bool
 
+	prefsMu sync.Mutex // prefs.go
+
 	mu      sync.Mutex
 	dialer  *client.Dialer
 	cfg     *client.Config
@@ -178,6 +180,8 @@ func (c *Core) routes() http.Handler {
 	api.HandleFunc("GET /mapi/signin", c.signInState)
 	api.HandleFunc("POST /mapi/signout", c.signOut)
 	api.HandleFunc("GET /mapi/machines", c.machines)
+	api.HandleFunc("GET /mapi/prefs", c.getPrefs)
+	api.HandleFunc("PUT /mapi/prefs", c.putPrefs)
 	const v1 = "/local/longarm/v1/workers/{worker}/sessions"
 	api.HandleFunc("GET "+v1, c.listSessions)
 	api.HandleFunc("POST "+v1, c.startSession)

@@ -1,7 +1,7 @@
 // xterm.js behind a small interface: TerminalView uses only this module,
 // so the tests replace it (jsdom has no canvas).
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 
 export interface Term {
@@ -58,21 +58,57 @@ export function clipboardKey(term: ClipboardTerm, e: KeyboardEvent, clip: Clipbo
   return true
 }
 
+// the 16 ANSI colours on a light background (xterm's own are for a dark
+// one: its white and yellow text would not show)
+const LIGHT_ANSI: ITheme = {
+  black: '#000000',
+  red: '#cd3131',
+  green: '#107c10',
+  yellow: '#949800',
+  blue: '#0451a5',
+  magenta: '#bc05bc',
+  cyan: '#0598bc',
+  white: '#555555',
+  brightBlack: '#666666',
+  brightRed: '#cd3131',
+  brightGreen: '#14ce14',
+  brightYellow: '#b5ba00',
+  brightBlue: '#0451a5',
+  brightMagenta: '#bc05bc',
+  brightCyan: '#0598bc',
+  brightWhite: '#a5a5a5',
+}
+
+/** The terminal's colours from the theme's tokens (tokens.css: <html data-theme>). */
+export function termTheme(el: HTMLElement): ITheme {
+  const light = document.documentElement.dataset.theme === 'light'
+  return {
+    background: token(el, '--log-bg', '#151413'),
+    foreground: token(el, '--log-text', '#d9d5ce'),
+    cursor: token(el, '--accent', '#4fc2b3'),
+    selectionBackground: token(el, '--accent-soft', 'rgba(79, 194, 179, 0.3)'),
+    ...(light ? LIGHT_ANSI : {}),
+  }
+}
+
 /**
  * One finger scrolls (the phone app): the scrollback on the normal screen;
  * a full-screen program (the alternate screen: vim, less, Claude Code)
  * gets wheel reports when it asked for the mouse, else arrow keys - what a
- * mouse wheel does in a desktop terminal.
+ * mouse wheel does in a desktop terminal. A tap is a click for a program
+ * that asked for the mouse (Claude Code, Copilot CLI): tapClick.
  */
 export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) => void) {
   el.style.touchAction = 'none' // the page doesn't scroll under it
   let lastY: number | undefined
   let acc = 0
+  let start: { x: number; y: number; t: number } | undefined // a tap, until the finger moves
   el.addEventListener(
     'touchstart',
     (e) => {
       lastY = e.touches.length === 1 ? e.touches[0].clientY : undefined
       acc = 0
+      start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : undefined
     },
     { passive: true },
   )
@@ -82,6 +118,7 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
       if (lastY === undefined || e.touches.length !== 1) return
       e.preventDefault()
       const y = e.touches[0].clientY
+      if (start && Math.hypot(e.touches[0].clientX - start.x, y - start.y) > TAP_SLOP) start = undefined
       acc += y - lastY
       lastY = y
       const cell = (term.element?.clientHeight ?? 0) / Math.max(term.rows, 1) || 16
@@ -92,7 +129,43 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
     },
     { passive: false },
   )
-  el.addEventListener('touchend', () => (lastY = undefined), { passive: true })
+  el.addEventListener(
+    'touchend',
+    (e) => {
+      lastY = undefined
+      const p = e.changedTouches[0]
+      if (start && p && e.touches.length === 0 && Date.now() - start.t < TAP_MS) {
+        const screen = term.element?.querySelector('.xterm-screen')
+        if (screen) tapClick(term, screen.getBoundingClientRect(), p.clientX, p.clientY, send)
+      }
+      start = undefined
+    },
+    { passive: true },
+  )
+}
+
+const TAP_SLOP = 10 // px a tap may move
+const TAP_MS = 500
+
+/**
+ * tapClick: a left click at the cell under (x, y) for a program that asked
+ * for the mouse - SGR reports, press and release (X10 mode: the press). The
+ * terminal's own mouse handling is off with its input (disableStdin).
+ */
+export function tapClick(
+  term: Pick<Terminal, 'cols' | 'rows' | 'modes'>,
+  r: { left: number; top: number; width: number; height: number },
+  x: number,
+  y: number,
+  send: (s: string) => void,
+): boolean {
+  const mode = term.modes.mouseTrackingMode
+  if (mode === 'none' || !r.width || !r.height) return false
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, 1), max)
+  const col = clamp(Math.floor(((x - r.left) / r.width) * term.cols) + 1, term.cols)
+  const row = clamp(Math.floor(((y - r.top) / r.height) * term.rows) + 1, term.rows)
+  send(`\x1b[<0;${col};${row}M` + (mode === 'x10' ? '' : `\x1b[<0;${col};${row}m`))
+  return true
 }
 
 /** scrollBy: lines > 0 up (older), < 0 down. */
@@ -120,13 +193,11 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
     disableStdin: !!opts.touch,
     scrollback: 5000,
     cursorBlink: true,
-    theme: {
-      background: token(el, '--log-bg', '#151413'),
-      foreground: token(el, '--log-text', '#d9d5ce'),
-      cursor: token(el, '--accent', '#4fc2b3'),
-      selectionBackground: token(el, '--accent-soft', 'rgba(79, 194, 179, 0.3)'),
-    },
+    theme: termTheme(el),
   })
+  // the colours follow the theme (Settings > Appearance, the phone app's switch)
+  const themed = new MutationObserver(() => (term.options.theme = termTheme(el)))
+  themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.open(el)
@@ -150,6 +221,9 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
     size: () => ({ cols: term.cols, rows: term.rows }),
     focus: () => term.focus(),
     bracketedPaste: () => term.modes.bracketedPasteMode,
-    dispose: () => term.dispose(),
+    dispose: () => {
+      themed.disconnect()
+      term.dispose()
+    },
   }
 }
