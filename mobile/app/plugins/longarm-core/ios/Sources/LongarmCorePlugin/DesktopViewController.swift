@@ -87,14 +87,44 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         desktop?.close()
     }
 
+    /// The bar's buttons: fills, no borders (a press darkens them); an
+    /// icon's round, a word's a rounded rectangle.
+    private static func style(_ b: UIButton, _ label: String, symbol: String? = nil) {
+        var c = UIButton.Configuration.filled()
+        c.baseBackgroundColor = UIColor.white.withAlphaComponent(0.16)
+        c.baseForegroundColor = .white
+        c.cornerStyle = .capsule
+        if let symbol = symbol {
+            c.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+            c.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
+            b.accessibilityLabel = label
+            b.widthAnchor.constraint(equalTo: b.heightAnchor).isActive = true
+        } else {
+            c.title = label
+            c.cornerStyle = .medium
+            c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+            c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
+                var a = a
+                a.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+                return a
+            }
+        }
+        b.configuration = c
+    }
+
+    private static func retitle(_ b: UIButton, _ title: String) {
+        b.configuration?.title = title
+    }
+
     private func bar() -> UIScrollView {
-        let items: [(String, () -> Void)] = [
-            ("✕", { [weak self] in self?.dismiss(animated: true) }),
-            ("⌨", { [weak self] in self?.toggleKeyboard() }),
-            ("Esc", { [weak self] in self?.tap(Self.scEsc) }),
-            ("Win", { [weak self] in self?.tap(Self.scWin) }),
-            ("Right-click", { [weak self] in self?.click(3) }),
-            ("Ctrl+Alt+Del", { [weak self] in self?.desktop?.secureAttention() }),
+        // (label, SF Symbol or nil: a word, action)
+        let items: [(String, String?, () -> Void)] = [
+            ("Close", "xmark", { [weak self] in self?.dismiss(animated: true) }),
+            ("Keyboard", "keyboard", { [weak self] in self?.toggleKeyboard() }),
+            ("Esc", nil, { [weak self] in self?.tap(Self.scEsc) }),
+            ("Win", nil, { [weak self] in self?.tap(Self.scWin) }),
+            ("Right-click", nil, { [weak self] in self?.click(3) }),
+            ("Ctrl+Alt+Del", nil, { [weak self] in self?.desktop?.secureAttention() }),
         ]
         let stack = UIStackView()
         stack.axis = .horizontal
@@ -102,19 +132,17 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         stack.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         stack.layoutMargins = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
         stack.isLayoutMarginsRelativeArrangement = true
-        for (label, action) in items {
+        stack.alignment = .center
+        for (label, symbol, action) in items {
             let b = UIButton(type: .system)
-            b.setTitle(label, for: .normal)
-            b.setTitleColor(.white, for: .normal)
+            Self.style(b, label, symbol: symbol)
             b.addAction(UIAction { _ in action() }, for: .touchUpInside)
             stack.addArrangedSubview(b)
         }
-        modeButton.setTitle(direct ? "Touch" : "Trackpad", for: .normal)
-        modeButton.setTitleColor(.white, for: .normal)
+        Self.style(modeButton, direct ? "Touch" : "Trackpad")
         modeButton.addAction(UIAction { [weak self] _ in self?.toggleMode() }, for: .touchUpInside)
         stack.insertArrangedSubview(modeButton, at: 2)
-        qualityButton.setTitle(Self.qualityLabel(preset, ""), for: .normal)
-        qualityButton.setTitleColor(.white, for: .normal)
+        Self.style(qualityButton, Self.qualityLabel(preset, ""))
         qualityButton.addAction(UIAction { [weak self] _ in self?.chooseQuality() }, for: .touchUpInside)
         stack.addArrangedSubview(qualityButton)
         // a narrow screen: the bar scrolls sideways
@@ -206,7 +234,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     func quality(_ preset: String?, level: String?, fps: Int, kbps: Int) {
         let label = Self.qualityLabel(preset ?? "", level ?? "")
-        DispatchQueue.main.async { self.qualityButton.setTitle(label, for: .normal) }
+        DispatchQueue.main.async { Self.retitle(self.qualityButton, label) }
     }
 
     /// the bar's quality button: "Auto: low", "Balanced"
@@ -228,7 +256,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
                 guard let self else { return }
                 self.preset = name
                 UserDefaults.standard.set(name, forKey: "desktopQuality")
-                self.qualityButton.setTitle(Self.qualityLabel(name, ""), for: .normal)
+                Self.retitle(self.qualityButton, Self.qualityLabel(name, ""))
                 let d = self.desktop
                 DispatchQueue.global(qos: .userInitiated).async { try? d?.setQuality(name) }
             })
@@ -429,7 +457,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     private func toggleMode() {
         direct.toggle()
         UserDefaults.standard.set(direct ? "direct" : "trackpad", forKey: "desktopTouch")
-        modeButton.setTitle(direct ? "Touch" : "Trackpad", for: .normal)
+        Self.retitle(modeButton, direct ? "Touch" : "Trackpad")
         layout()
         hint()
     }

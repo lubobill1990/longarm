@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { IconArrow, IconBackspace, IconCompose, IconKeyboard, IconKeyboardSwitch, IconPaste } from '../components/icons'
 import { encodeChar, encodeKey, modify, type Mods } from './keys'
 
 // The terminal's keyboard on a phone (docs/mobile.md):
@@ -8,8 +9,8 @@ import { encodeChar, encodeKey, modify, type Mods } from './keys'
 //   goes (an IME's composition - pinyin - when it is committed) and keeps
 //   itself empty;
 // - a toolbar over it: Esc, Tab, Ctrl for the next key, arrows, Ctrl+C,
-//   paste, a compose box (type or paste a whole text, send it at once), the
-//   app's own keyboard, hide;
+//   paste (these scroll sideways); at its right end a compose box (type or
+//   paste a whole text, send it at once), the app's own keyboard, hide;
 // - the app's own keyboard, two pages to swipe between - signs, digits and
 //   letters; Esc, F1-F12, Ins / Del, Home / End, PgUp / PgDn, arrows - with
 //   Ctrl, Shift and Alt for the next key (Lock: until tapped again).
@@ -159,19 +160,23 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
     }
   }
 
-  // a button that doesn't take the focus (the phone's keyboard stays up)
-  const btn = (label: string, onClick: () => void, opts: { on?: boolean; wide?: number; cls?: string; title?: string } = {}) => (
+  // a button that doesn't take the focus (the phone's keyboard stays up);
+  // an icon's is round (opts.round), a word's a rounded rectangle
+  const btn = (label: string, onClick: () => void, opts: { on?: boolean; wide?: number; cls?: string; title?: string; icon?: ReactNode; round?: boolean } = {}) => (
     <button
       key={label + (opts.cls ?? '')}
-      className={`m-key${opts.on ? ' on' : ''}${opts.cls ? ' ' + opts.cls : ''}`}
+      className={`m-key${opts.on ? ' on' : ''}${opts.round ? ' round' : ''}${opts.cls ? ' ' + opts.cls : ''}`}
       style={opts.wide ? { flex: opts.wide } : undefined}
       title={opts.title}
+      aria-label={opts.icon ? label : undefined}
       onPointerDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
-      {label}
+      {opts.icon ?? label}
     </button>
   )
+  const arrow = (dir: 'up' | 'down' | 'left' | 'right', round = false) => btn(dir, key(dir), { icon: <IconArrow dir={dir} size={18} />, round, cls: round ? '' : 'ar' })
+  const back = (wide?: number) => btn('Backspace', key('backspace'), { icon: <IconBackspace size={20} />, wide, cls: 'bs' })
   const modsRow = (
     <div className="m-krow">
       <label className="m-lock" onPointerDown={(e) => e.preventDefault()}>
@@ -215,7 +220,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
   const dual = (pairs: [string, string][]) => pairs.map(([l, u]) => btn(up ? u : l, char(l, u), { cls: 'ch' }))
 
   return (
-    <div className="m-keybar">
+    <div className="m-keybar" data-mode={mode}>
       <input
         ref={ime}
         className="m-ime"
@@ -249,18 +254,27 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
         </div>
       )}
       <div className="m-keys">
-        {btn('Esc', key('esc'))}
-        {btn('Tab', key('tab'))}
-        {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
-        {btn('↑', key('up'))}
-        {btn('↓', key('down'))}
-        {btn('←', key('left'))}
-        {btn('→', key('right'))}
-        {btn('Ctrl+C', () => send('\x03'))}
-        {btn('Paste', pasteClipboard)}
-        {btn('✎', () => setMode(mode === 'compose' ? 'none' : 'compose'), { on: mode === 'compose', title: 'Compose: type or paste a text, send it at once' })}
-        {btn(mode === 'keys' ? 'abc' : '⌨', mode === 'keys' ? systemKeyboard : appKeyboard, { on: mode === 'keys', title: 'The phone keyboard / function keys' })}
-        {mode !== 'none' ? btn('⌄', hide, { title: 'Hide the keyboard' }) : btn('⌃', systemKeyboard, { title: 'Show the keyboard' })}
+        {/* the scroller is taller than its clip: iOS shows its scroll bar anyway */}
+        <div className="m-keys-clip">
+          <div className="m-keys-scroll">
+            {btn('Esc', key('esc'))}
+            {btn('Tab', key('tab'))}
+            {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
+            {arrow('up', true)}
+            {arrow('down', true)}
+            {arrow('left', true)}
+            {arrow('right', true)}
+            {btn('Ctrl+C', () => send('\x03'))}
+            {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
+          </div>
+        </div>
+        <div className="m-keys-fixed">
+          {btn('Compose', () => setMode(mode === 'compose' ? 'none' : 'compose'), { icon: <IconCompose size={19} />, round: true, on: mode === 'compose', title: 'Compose: type or paste a text, send it at once' })}
+          {btn('Switch keyboard', mode === 'keys' ? systemKeyboard : appKeyboard, { icon: <IconKeyboardSwitch size={20} />, round: true, on: mode === 'keys', title: "The phone's keyboard / the function keys" })}
+          {mode !== 'none'
+            ? btn('Hide the keyboard', hide, { icon: <IconKeyboard chevron="down" size={20} />, round: true })
+            : btn('Show the keyboard', systemKeyboard, { icon: <IconKeyboard chevron="up" size={20} />, round: true })}
+        </div>
       </div>
       {mode === 'keys' && (
         <div className="m-kpages">
@@ -271,7 +285,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
             <div className="m-krow">{letters('qwertyuiop')}</div>
             <div className="m-krow">
               {letters('asdfghjkl')}
-              {btn('⌫', key('backspace'), { wide: 1.4 })}
+              {back(1.4)}
             </div>
             <div className="m-krow">
               {letters('zxcvbnm')}
@@ -294,16 +308,16 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
               {btn('F2', key('f2'))}
               {btn('F3', key('f3'))}
               {btn('Home', key('home'))}
-              {btn('↑', key('up'))}
+              {arrow('up')}
               {btn('End', key('end'))}
             </div>
             <div className="m-krow">
               {btn('F4', key('f4'))}
               {btn('F5', key('f5'))}
               {btn('F6', key('f6'))}
-              {btn('←', key('left'))}
-              {btn('↓', key('down'))}
-              {btn('→', key('right'))}
+              {arrow('left')}
+              {arrow('down')}
+              {arrow('right')}
             </div>
             <div className="m-krow">
               {btn('F7', key('f7'))}
@@ -311,7 +325,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
               {btn('F9', key('f9'))}
               {btn('PgUp', key('pgup'))}
               {btn('PgDn', key('pgdn'))}
-              {btn('⌫', key('backspace'))}
+              {back()}
             </div>
             <div className="m-krow">
               {btn('F10', key('f10'))}

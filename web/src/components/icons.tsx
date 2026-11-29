@@ -159,3 +159,87 @@ export const IconDownload = (p: P) => (
     <path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" />
   </Svg>
 )
+
+// ---------------------------------------------------------------- the phone app's keys
+
+/** Compose: a speech bubble with text - type a whole text, send it. */
+export const IconCompose = (p: P) => (
+  <Svg {...p}>
+    <path d="M3.25 2.75h9.5a1.25 1.25 0 0 1 1.25 1.25v6a1.25 1.25 0 0 1-1.25 1.25H7.5L4.5 13.5v-2.25H3.25A1.25 1.25 0 0 1 2 10V4a1.25 1.25 0 0 1 1.25-1.25Z" />
+    <path d="M5 5.75h6M5 8.25h3.5" />
+  </Svg>
+)
+
+const keys = 'M4 5.25h.01M6.25 5.25h.01M8.5 5.25h.01M10.75 5.25h.01'
+
+/** Switch keyboards: a keyboard, two arrows at its corner. */
+export const IconKeyboardSwitch = (p: P) => (
+  <Svg {...p}>
+    <rect x="1.75" y="2.5" width="11" height="7" rx="1.25" />
+    <path d={keys} strokeWidth={1.8} />
+    <path d="M4.5 7.5h5" />
+    <path d="M9.25 12h5m-1.5-1.5 1.5 1.5-1.5 1.5M14.25 14.75h-5m1.5-1.5-1.5 1.5 1.5 1.5" strokeWidth={1.2} />
+  </Svg>
+)
+
+/** The keyboard, with a chevron: down hides it, up shows it. */
+export const IconKeyboard = ({ chevron, ...p }: P & { chevron?: 'up' | 'down' }) => (
+  <Svg {...p}>
+    <rect x="1.5" y="2" width="13" height="8" rx="1.5" />
+    <path d={keys.replace(/5\.25/g, '5')} strokeWidth={1.8} />
+    <path d="M12.75 5h.01" strokeWidth={1.8} />
+    <path d="M4.75 7.5h6.5" />
+    {chevron === 'down' && <path d="m5.75 12.25 2.25 2 2.25-2" />}
+    {chevron === 'up' && <path d="m5.75 14.25 2.25-2 2.25 2" />}
+  </Svg>
+)
+
+/** An arrow key: up, turned for the others. */
+export const IconArrow = ({ dir = 'up', ...p }: P & { dir?: 'up' | 'down' | 'left' | 'right' }) => (
+  <Svg {...p} style={{ transform: `rotate(${{ up: 0, right: 90, down: 180, left: 270 }[dir]}deg)` }}>
+    <path d="M8 13V3.25M4.25 7 8 3.25 11.75 7" />
+  </Svg>
+)
+
+/** Paste: a clipboard. */
+export const IconPaste = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="10" height="11" rx="1.5" />
+    <path d="M6 3V2.25h4V3.75H6Z" />
+    <path d="M5.5 7.5h5M5.5 10h3.5" />
+  </Svg>
+)
+
+/** Backspace. */
+export const IconBackspace = (p: P) => (
+  <Svg {...p}>
+    <path d="M5.5 3.5h7.75A1.25 1.25 0 0 1 14.5 4.75v6.5a1.25 1.25 0 0 1-1.25 1.25H5.5L1.5 8Z" />
+    <path d="m7.5 6 4 4m0-4-4 4" />
+  </Svg>
+)
+
+/** Back: a chevron. */
+export const IconBack = (p: P) => (
+  <Svg {...p}>
+    <path d="M10 3 5 8l5 5" />
+  </Svg>
+)
+
+/** The theme: the phone's (half), light (sun), dark (moon). */
+export const IconTheme = ({ theme, ...p }: P & { theme: 'system' | 'light' | 'dark' }) => (
+  <Svg {...p}>
+    {theme === 'light' && (
+      <>
+        <circle cx="8" cy="8" r="2.75" />
+        <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05" />
+      </>
+    )}
+    {theme === 'dark' && <path d="M13.25 9.75A5.5 5.5 0 0 1 6.25 2.75a5.5 5.5 0 1 0 7 7Z" />}
+    {theme === 'system' && (
+      <>
+        <circle cx="8" cy="8" r="5.75" />
+        <path d="M8 2.25v11.5A5.75 5.75 0 0 0 8 2.25Z" fill="currentColor" />
+      </>
+    )}
+  </Svg>
+)

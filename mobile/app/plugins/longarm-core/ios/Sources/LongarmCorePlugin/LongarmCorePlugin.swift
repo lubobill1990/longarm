@@ -35,8 +35,32 @@ public class LongarmCorePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         // the page's routes are its history (#/w/...): the edge swipe goes back
         DispatchQueue.main.async { [weak self] in
-            self?.bridge?.webView?.allowsBackForwardNavigationGestures = true
+            guard let webView = self?.bridge?.webView else { return }
+            webView.allowsBackForwardNavigationGestures = true
+            LongarmCorePlugin.hideInputAccessory(webView)
         }
+    }
+
+    /// The row WKWebView puts over the keyboard for a form field (previous,
+    /// next, done) does nothing for the terminal's input - and takes a row
+    /// of the screen: gone. Its content view gets a subclass of its own
+    /// class with no inputAccessoryView (what Capacitor's Keyboard plugin
+    /// does).
+    static func hideInputAccessory(_ webView: WKWebView) {
+        guard let content = webView.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
+              let base: AnyClass = object_getClass(content) else { return }
+        let name = "\(NSStringFromClass(base))_LongarmNoAccessory"
+        var cls: AnyClass? = NSClassFromString(name)
+        if cls == nil, let sub = objc_allocateClassPair(base, name, 0) {
+            let sel = #selector(getter: UIResponder.inputAccessoryView)
+            if let m = class_getInstanceMethod(UIView.self, sel) {
+                let none: @convention(block) (AnyObject) -> AnyObject? = { _ in nil }
+                class_addMethod(sub, sel, imp_implementationWithBlock(none), method_getTypeEncoding(m))
+            }
+            objc_registerClassPair(sub)
+            cls = sub
+        }
+        if let cls = cls { object_setClass(content, cls) }
     }
 
     @objc func start(_ call: CAPPluginCall) {
