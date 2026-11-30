@@ -22,6 +22,9 @@ type DesktopListener interface {
 	// asked for ("auto", ...; "": the worker has no presets), auto's level
 	// now, the frame rate and bitrate.
 	Quality(preset, level string, fps, kbps int)
+	// Info: the desktop's settings as JSON (displays, the one shown,
+	// options, quality, presets) for the settings sheet.
+	Info(json string)
 	Note(text string)
 	// Ended: the stream is over; err "" when Close ended it.
 	Ended(err string)
@@ -40,6 +43,7 @@ func (e events) Cursor(x, y int, visible bool, shape uint64, w, h, hx, hy int, b
 func (e events) Quality(preset, level string, fps, kbps int) {
 	e.l.Quality(preset, level, fps, kbps)
 }
+func (e events) Info(json string) { e.l.Info(json) }
 func (e events) Note(text string) { e.l.Note(text) }
 func (e events) Ended(err string) { e.l.Ended(err) }
 
@@ -68,6 +72,16 @@ func (d *Desktop) Key(scan int, down bool)           { d.d.Key(scan, down) }
 func (d *Desktop) Text(s string)                     { d.d.Text(s) }
 func (d *Desktop) SecureAttention()                  { d.d.SecureAttention() }
 func (d *Desktop) Close()                            { d.d.Close() }
+
+// Press presses a key by name ("esc", "f5", "a") with modifiers
+// ("ctrl,alt,shift,win"): the key bar's keys.
+func (d *Desktop) Press(key, mods string) error { return d.d.Press(key, mods) }
+
+// SetOption turns "privacy" or "lock_on_leave" on or off.
+func (d *Desktop) SetOption(name string, on bool) error { return d.d.SetOption(name, on) }
+
+// SwitchDisplay shows another display (Info's index).
+func (d *Desktop) SwitchDisplay(index int) { d.d.SwitchDisplay(index) }
 
 // SetQuality asks for another picture quality (a preset).
 func (d *Desktop) SetQuality(preset string) error { return d.d.SetQuality(preset) }

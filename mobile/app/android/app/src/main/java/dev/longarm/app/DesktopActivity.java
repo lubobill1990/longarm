@@ -1,7 +1,7 @@
 package dev.longarm.app;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -11,47 +11,50 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.ScaleGestureDetector;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.inputmethod.BaseInputConnection;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputConnection;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import org.json.JSONObject;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
  * Longarm's remote desktop on Android (docs/mobile.md): the Go core's stream
- * (core.Core.openDesktop) decoded by MediaCodec into a TextureView. The
- * phone is a trackpad: drag moves the pointer, tap clicks, two-finger tap
- * right-clicks, two-finger drag scrolls, long press then drag drags; pinch
- * zooms. The soft keyboard types (text as Unicode, Backspace and Enter as
- * keys); the bar has Esc, the Windows key and Ctrl+Alt+Del.
+ * (core.Core.openDesktop) decoded by MediaCodec into a TextureView. Two touch
+ * modes: the trackpad - drag moves the pointer, tap clicks, two-finger tap
+ * right-clicks, long press then drag drags - and direct touch - tap clicks
+ * where you touch, drag drags (selects), hold right-clicks; both: pinch zooms
+ * (around the fingers), two fingers scroll - zoomed in, they move the view.
+ *
+ * The bar along the bottom is a web page of the core's (#/desk/<worker>,
+ * web/src/mobile/DeskBar.tsx) in a WebView of its own: the tab bar (the
+ * touch mode, all windows, the keyboard, settings), the terminal's keyboard,
+ * the settings sheet. It posts messages (the LongarmDesk interface); this
+ * sends it the touch mode and the desktop's settings (window.longarmDesk).
  */
 public class DesktopActivity extends Activity implements core.DesktopListener {
     public static final String EXTRA_WORKER = "worker";
 
-    // PC/AT set-1 scan codes (DesktopKey)
-    static final int SC_ESC = 0x01, SC_BACKSPACE = 0x0E, SC_TAB = 0x0F, SC_ENTER = 0x1C, SC_WIN = 0xE05B,
+    // PC/AT set-1 scan codes (DesktopKey): a hardware keyboard's keys
+    static final int SC_ESC = 0x01, SC_BACKSPACE = 0x0E, SC_TAB = 0x0F, SC_ENTER = 0x1C,
             SC_UP = 0xE048, SC_DOWN = 0xE050, SC_LEFT = 0xE04B, SC_RIGHT = 0xE04D, SC_DELETE = 0xE053;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -67,13 +70,13 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private ImageView cursor;
     private int hotX, hotY;
     private TextView note;
-    private KeyView keys;
+    private WebView bar;
+    private int barHeight; // px, as the page says (its CSS px are dp)
     private String worker;
-    private Button qualityButton;
     private String preset; // the quality asked for (internal/rdesk/quality): saved for next time
     private boolean direct; // direct touch (tap where you touch) rather than the trackpad: saved too
-    private Button modeButton;
     private volatile long lastLocal; // when the pointer last moved here (uptime ms)
+    private volatile String info = "null"; // the desktop's settings (the core's Info JSON)
 
     @Override
     protected void onCreate(Bundle state) {
@@ -88,18 +91,39 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cursor = new ImageView(this);
         root.addView(cursor, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        keys = new KeyView(this);
-        root.addView(keys, new FrameLayout.LayoutParams(1, 1));
-        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this); // a narrow screen: the bar scrolls
-        scroll.addView(bar());
-        root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         note = new TextView(this);
         note.setTextColor(Color.WHITE);
         note.setBackgroundColor(0xAA000000);
         note.setPadding(24, 12, 24, 12);
         note.setText("Connecting to " + worker + "…");
         root.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        root.addView(closeButton(), closeParams());
+        barHeight = dp(64);
+        bar = makeBar();
+        root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, barHeight, Gravity.BOTTOM));
         setContentView(root);
+        // the gesture bar / navigation buttons: the bar stays above them
+        // and above the keyboard: a full-screen window isn't resized for it
+        // (adjustResize), so from Android 11 the IME's inset places the bar
+        if (android.os.Build.VERSION.SDK_INT >= 30) getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int under;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                under = Math.max(insets.getInsets(android.view.WindowInsets.Type.ime()).bottom,
+                        insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom);
+            } else {
+                int b = insets.getSystemWindowInsetBottom();
+                under = b > dp(80) ? 0 : b; // the keyboard: adjustResize has it
+            }
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) bar.getLayoutParams();
+            if (p.bottomMargin != under) {
+                p.bottomMargin = under;
+                bar.setLayoutParams(p);
+            }
+            return insets;
+        });
+        // the keyboard (adjustResize) or the bar changed the picture's room
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> layout());
 
         view.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
@@ -113,67 +137,88 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         gestures(root);
     }
 
-    private LinearLayout bar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setBackgroundColor(0x99000000);
-        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(iconButton(R.drawable.ic_close, "Close", v -> finish()));
-        bar.addView(iconButton(R.drawable.ic_keyboard, "Keyboard", v -> toggleKeyboard()));
-        bar.addView(button("Esc", v -> tap(SC_ESC)));
-        bar.addView(button("Win", v -> tap(SC_WIN)));
-        modeButton = button(direct ? "Touch" : "Trackpad", v -> toggleMode());
-        bar.addView(modeButton);
-        bar.addView(button("Right-click", v -> click(3)));
-        bar.addView(button("Ctrl+Alt+Del", v -> { if (desktop != null) desktop.secureAttention(); }));
-        qualityButton = button(qualityLabel(preset, ""), v -> chooseQuality());
-        bar.addView(qualityButton);
-        return bar;
+    // ---------------------------------------------------------------- the bar (a WebView)
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private WebView makeBar() {
+        WebView w = new WebView(this);
+        w.setBackgroundColor(Color.TRANSPARENT);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.getSettings().setDomStorageEnabled(true);
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        w.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void post(String json) { ui.post(() -> received(json)); }
+        }, "LongarmDesk");
+        String page = LongarmCorePlugin.pageURL;
+        if (page != null) w.loadUrl(page.split("#")[0] + "#/desk/" + Uri.encode(worker));
+        return w;
     }
 
-    // The bar's buttons: fills, no borders (a press ripples darker); an
-    // icon's round, a word's a rounded rectangle.
-    private Button button(String label, View.OnClickListener on) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setSingleLine(true);
-        b.setTextSize(14);
-        b.setTextColor(Color.WHITE);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setStateListAnimator(null); // no raised shadow
-        b.setPadding(dp(12), dp(8), dp(12), dp(8));
-        b.setBackground(fill(dp(10)));
-        b.setOnClickListener(on);
-        b.setLayoutParams(barItem(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return b;
+    /** a message from the bar (DeskBar.tsx post) */
+    private void received(String json) {
+        try {
+            JSONObject m = new JSONObject(json);
+            core.Desktop d = desktop;
+            switch (m.optString("t")) {
+                case "ready": tell(); break;
+                case "height":
+                    int h = dp((int) Math.ceil(m.optDouble("h", 64)));
+                    if (h != barHeight) {
+                        barHeight = h;
+                        ViewGroup.LayoutParams p = bar.getLayoutParams();
+                        p.height = h;
+                        bar.setLayoutParams(p);
+                        layout();
+                    }
+                    break;
+                case "text": type(m.optString("s")); break;
+                case "key": if (d != null) d.press(m.optString("key"), m.optString("mods")); break;
+                case "mode": toggleMode(); break;
+                case "quality":
+                    preset = m.optString("preset");
+                    getSharedPreferences("desktop", MODE_PRIVATE).edit().putString("quality", preset).apply();
+                    String p = preset;
+                    if (d != null) new Thread(() -> { try { d.setQuality(p); } catch (Exception ignored) { } }).start();
+                    break;
+                case "option": if (d != null) d.setOption(m.optString("name"), m.optBoolean("on")); break;
+                case "display": if (d != null) d.switchDisplay(m.optInt("index")); break;
+                case "cad": if (d != null) d.secureAttention(); break;
+                case "keyboard": // the bar's input has the focus: the keyboard up
+                    bar.requestFocus();
+                    ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(bar, 0);
+                    break;
+                case "close": finish(); break;
+            }
+        } catch (Exception ignored) {
+            // a key the core doesn't know, a broken message: nothing to do
+        }
     }
 
-    private ImageButton iconButton(int icon, String label, View.OnClickListener on) {
+    /** the bar's state: the touch mode, the desktop's settings */
+    private void tell() {
+        bar.evaluateJavascript("window.longarmDesk && window.longarmDesk({mode: '" + (direct ? "touch" : "trackpad") + "', info: " + info + "})", null);
+    }
+
+    /** a small round close button, top left (the settings have Disconnect too) */
+    private ImageButton closeButton() {
         ImageButton b = new ImageButton(this);
-        b.setImageResource(icon);
-        b.setContentDescription(label);
-        b.setBackground(fill(dp(20)));
+        b.setImageResource(R.drawable.ic_close);
+        b.setContentDescription("Disconnect");
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0x73000000);
+        shape.setCornerRadius(dp(18));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null));
         b.setPadding(dp(8), dp(8), dp(8), dp(8));
-        b.setOnClickListener(on);
-        b.setLayoutParams(barItem(dp(36), dp(36)));
+        b.setOnClickListener(v -> finish());
         return b;
     }
 
-    private LinearLayout.LayoutParams barItem(int w, int h) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
-        p.setMarginEnd(dp(8));
+    private FrameLayout.LayoutParams closeParams() {
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.START);
+        p.setMargins(dp(10), dp(10), 0, 0);
         return p;
-    }
-
-    private static RippleDrawable fill(int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0x29FFFFFF);
-        shape.setCornerRadius(radius);
-        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null);
     }
 
     private int dp(int v) {
@@ -213,7 +258,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         }
         boolean first = !shownHint;
         shownHint = true;
-        ui.post(() -> { note.setVisibility(View.GONE); layout(); if (first) hint(); });
+        ui.post(() -> { zoom = 1f; note.setVisibility(View.GONE); layout(); if (first) hint(); });
     }
 
     private boolean shownHint;
@@ -239,10 +284,10 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     }
 
     private void drain(MediaCodec c) {
-        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
         while (codec == c) {
             try {
-                int o = c.dequeueOutputBuffer(info, 100_000);
+                int o = c.dequeueOutputBuffer(bi, 100_000);
                 if (o >= 0) c.releaseOutputBuffer(o, true);
             } catch (Exception e) {
                 return;
@@ -279,43 +324,13 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         });
     }
 
-    @Override public void quality(String asked, String level, long fps, long kbps) {
-        String label = qualityLabel(asked, level);
-        ui.post(() -> qualityButton.setText(label));
-    }
+    // the quality in force reaches the bar with the settings (info)
+    @Override public void quality(String asked, String level, long fps, long kbps) { }
 
-    /** the bar's quality button: "Auto: low", "Balanced" */
-    private static String qualityLabel(String asked, String level) {
-        if (asked == null || asked.isEmpty()) return "Quality";
-        String name = cap(asked);
-        if ("auto".equals(asked) && level != null && !level.isEmpty()) name += ": " + level;
-        return name;
-    }
-
-    private static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
-
-    /** the quality presets (core.Core.qualityPresets): fewer pixels, frames and bits for a slow connection */
-    private void chooseQuality() {
-        String[] lines = core.Core.qualityPresets().trim().split("\n");
-        String[] names = new String[lines.length], labels = new String[lines.length];
-        int checked = 0;
-        for (int i = 0; i < lines.length; i++) {
-            String[] p = lines[i].split("\t", 2);
-            names[i] = p[0];
-            labels[i] = p.length > 1 ? p[1] : p[0];
-            if (p[0].equals(preset)) checked = i;
-        }
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Picture quality")
-                .setSingleChoiceItems(labels, checked, (dlg, which) -> {
-                    preset = names[which];
-                    getSharedPreferences("desktop", MODE_PRIVATE).edit().putString("quality", preset).apply();
-                    qualityButton.setText(qualityLabel(preset, ""));
-                    core.Desktop d = desktop;
-                    if (d != null) new Thread(() -> { try { d.setQuality(preset); } catch (Exception ignored) { } }).start();
-                    dlg.dismiss();
-                })
-                .show();
+    @Override public void info(String json) {
+        if (json == null || json.isEmpty()) return;
+        info = json;
+        ui.post(this::tell);
     }
 
     @Override public void note(String text) {
@@ -329,36 +344,33 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
 
     // ---------------------------------------------------------------- picture and pointer
 
-    /** fit: the remote display letterboxed in the view, then zoom and pan */
-    private float fit() {
-        if (width == 0 || view.getWidth() == 0) return 1f;
-        return Math.min(view.getWidth() / (float) width, view.getHeight() / (float) height);
+    /** the room for the picture: above the bar (the keyboard: adjustResize took its part) */
+    private float areaH() {
+        return Math.max(1, view.getHeight() - barHeight - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin);
     }
 
-    /**
-     * Places the picture: centred at zoom 1; zoomed, the trackpad follows the
-     * pointer, direct touch keeps where two fingers moved it (panX, panY).
-     */
+    /** fit: the remote display letterboxed in the area, then zoom and pan */
+    private float fit() {
+        if (width == 0 || view.getWidth() == 0) return 1f;
+        return Math.min(view.getWidth() / (float) width, areaH() / height);
+    }
+
+    /** Places the picture: centred at zoom 1; zoomed, where two fingers moved it (panX, panY), kept on the area. */
     private void layout() {
         if (width == 0 || view.getWidth() == 0) return;
         float s = fit() * zoom;
         float w = width * s, h = height * s;
-        float ox, oy;
+        float aw = view.getWidth(), ah = areaH();
         if (zoom <= 1) {
-            ox = (view.getWidth() - w) / 2;
-            oy = (view.getHeight() - h) / 2;
-        } else if (direct) {
-            ox = clamp(panX, view.getWidth() - w, 0);
-            oy = clamp(panY, view.getHeight() - h, 0);
+            panX = (aw - w) / 2;
+            panY = (ah - h) / 2;
         } else {
-            ox = clamp(view.getWidth() / 2f - cx * s, view.getWidth() - w, 0);
-            oy = clamp(view.getHeight() / 2f - cy * s, view.getHeight() - h, 0);
+            panX = w <= aw ? (aw - w) / 2 : clamp(panX, aw - w, 0);
+            panY = h <= ah ? (ah - h) / 2 : clamp(panY, ah - h, 0);
         }
-        panX = ox;
-        panY = oy;
         Matrix m = new Matrix();
         m.setScale(w / view.getWidth(), h / view.getHeight());
-        m.postTranslate(ox, oy);
+        m.postTranslate(panX, panY);
         view.setTransform(m);
         view.invalidate();
         placeCursor();
@@ -382,13 +394,20 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         if (desktop != null) desktop.mouse((long) cx, (long) cy, 0, false);
     }
 
-    /** trackpad: the pointer moves by the finger's way, a little faster */
+    /** trackpad: the pointer moves by the finger's way, a little faster; zoomed, the view follows it near the edges */
     private void moveBy(float dx, float dy) {
         float s = fit() * zoom;
         cx = clamp(cx + dx / s * 1.4f, 0, width - 1);
         cy = clamp(cy + dy / s * 1.4f, 0, height - 1);
         movedLocally();
-        if (zoom > 1) layout(); else placeCursor();
+        if (zoom > 1) {
+            float m = dp(40), px = panX + cx * s, py = panY + cy * s;
+            if (px < m) panX += m - px; else if (px > view.getWidth() - m) panX -= px - (view.getWidth() - m);
+            if (py < m) panY += m - py; else if (py > areaH() - m) panY -= py - (areaH() - m);
+            layout();
+        } else {
+            placeCursor();
+        }
     }
 
     /** direct touch: the pointer goes under the finger */
@@ -410,20 +429,19 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         button(button, false);
     }
 
-    /** the bar's mode button: trackpad (the pointer moves by the finger) or direct touch (it goes where you touch) */
+    /** the bar's mode tab: trackpad (the pointer moves by the finger) or direct touch (it goes where you touch) */
     private void toggleMode() {
         direct = !direct;
         getSharedPreferences("desktop", MODE_PRIVATE).edit().putString("touch", direct ? "direct" : "trackpad").apply();
-        modeButton.setText(direct ? "Touch" : "Trackpad");
-        layout();
+        tell();
         hint();
     }
 
     /** what the fingers do, for a few seconds */
     private void hint() {
         note(direct
-                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · two fingers: scroll, pinch: zoom (zoomed: two fingers move the view)"
-                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · two fingers: scroll, pinch: zoom");
+                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · pinch: zoom · two fingers: scroll, zoomed in: move the view"
+                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · pinch: zoom · two fingers: scroll, zoomed in: move the view");
     }
 
     private void gestures(View root) {
@@ -458,7 +476,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             int fingers;
             long twoDown;
             float span0, ty, tx;        // two fingers: the first span, the last centre
-            int two;                    // what two fingers do: 0 not yet known, 1 scroll / move the view, 2 zoom
+            int two;                    // what two fingers do: 0 not yet known, 1 scroll / move the view, 2 zoom (and move)
             float wheel;
 
             @Override public boolean onTouch(View v, MotionEvent e) {
@@ -518,7 +536,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 return true;
             }
 
-            /** two fingers: a pinch zooms; otherwise they scroll, or move a zoomed picture in direct touch */
+            /** two fingers: a pinch zooms around them (and moves with them); otherwise zoomed in they move the view, else scroll */
             void twoFingers(MotionEvent e) {
                 float sp = span(e), x = avg(e, true), y = avg(e, false);
                 if (two == 0) {
@@ -531,13 +549,11 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                     span0 = sp;
                     float before = zoom;
                     zoom = clamp(zoom * f, 1f, 5f);
-                    if (direct && zoom != before) { // keep the point between the fingers where it is
-                        float k = zoom / before;
-                        panX = x - (x - panX) * k;
-                        panY = y - (y - panY) * k;
-                    }
+                    float k = zoom / before; // keep the point between the fingers where it is
+                    panX = x - (x - panX) * k + (x - tx);
+                    panY = y - (y - panY) * k + (y - ty);
                     layout();
-                } else if (direct && zoom > 1) {
+                } else if (zoom > 1) {
                     panX += x - tx;
                     panY += y - ty;
                     layout();
@@ -572,105 +588,49 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         desktop.key(scan, false);
     }
 
-    private void toggleKeyboard() {
-        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        keys.requestFocus();
-        imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0);
+    /** text from the bar: Unicode; a line end is Enter */
+    private void type(String text) {
+        if (desktop == null) return;
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                if (line.length() > 0) { desktop.text(line.toString()); line.setLength(0); }
+                tap(SC_ENTER);
+            } else {
+                line.append(c);
+            }
+        }
+        if (line.length() > 0) desktop.text(line.toString());
     }
 
-    /** the soft keyboard's target: text goes as Unicode, Backspace / Enter / arrows as keys */
-    class KeyView extends View {
-        KeyView(Context c) {
-            super(c);
-            setFocusable(true);
-            setFocusableInTouchMode(true);
+    /** a hardware keyboard's keys while the bar's input doesn't have them: keys that type no text, then text */
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        int scan;
+        switch (code) {
+            case KeyEvent.KEYCODE_DEL: scan = SC_BACKSPACE; break;
+            case KeyEvent.KEYCODE_FORWARD_DEL: scan = SC_DELETE; break;
+            case KeyEvent.KEYCODE_ENTER: scan = SC_ENTER; break;
+            case KeyEvent.KEYCODE_TAB: scan = SC_TAB; break;
+            case KeyEvent.KEYCODE_ESCAPE: scan = SC_ESC; break;
+            case KeyEvent.KEYCODE_DPAD_UP: scan = SC_UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: scan = SC_DOWN; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: scan = SC_LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: scan = SC_RIGHT; break;
+            default:
+                int u = e.getUnicodeChar(e.getMetaState());
+                if (u <= 0 || desktop == null) return super.onKeyDown(code, e);
+                desktop.text(new String(Character.toChars(u)));
+                return true;
         }
-
-        @Override public boolean onCheckIsTextEditor() { return true; }
-
-        @Override public InputConnection onCreateInputConnection(EditorInfo out) {
-            out.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-            out.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN;
-            return new BaseInputConnection(this, false) {
-                // The IME's composing text (a word being typed, pinyin) is
-                // typed on the remote as it changes: Backspace over what
-                // changed, then the rest.
-                String composing = "";
-
-                void compose(String text) {
-                    int same = 0;
-                    while (same < text.length() && same < composing.length() && text.charAt(same) == composing.charAt(same)) same++;
-                    for (int i = composing.codePointCount(same, composing.length()); i > 0; i--) tap(SC_BACKSPACE);
-                    String add = text.substring(same);
-                    if (!add.isEmpty() && desktop != null) {
-                        if ("\n".equals(add)) tap(SC_ENTER); else desktop.text(add);
-                    }
-                    composing = text;
-                }
-
-                @Override public boolean setComposingText(CharSequence text, int pos) {
-                    compose(text.toString());
-                    return true;
-                }
-                @Override public boolean commitText(CharSequence text, int pos) {
-                    compose(text.toString());
-                    composing = "";
-                    return true;
-                }
-                @Override public boolean finishComposingText() {
-                    composing = "";
-                    return true;
-                }
-                @Override public boolean deleteSurroundingText(int before, int after) {
-                    if (!composing.isEmpty()) {
-                        compose(composing.substring(0, Math.max(0, composing.length() - Math.max(1, before))));
-                        return true;
-                    }
-                    for (int i = 0; i < Math.max(1, before); i++) tap(SC_BACKSPACE);
-                    return true;
-                }
-                @Override public boolean sendKeyEvent(KeyEvent e) {
-                    if (e.getAction() == KeyEvent.ACTION_DOWN) key(e);
-                    return true;
-                }
-                @Override public boolean performEditorAction(int action) {
-                    tap(SC_ENTER);
-                    return true;
-                }
-            };
-        }
-
-        @Override public boolean onKeyDown(int code, KeyEvent e) {
-            return key(e) || super.onKeyDown(code, e);
-        }
-
-        /** a key event (a hardware keyboard, some IMEs): keys that type no text, then text */
-        boolean key(KeyEvent e) {
-            int scan;
-            switch (e.getKeyCode()) {
-                case KeyEvent.KEYCODE_DEL: scan = SC_BACKSPACE; break;
-                case KeyEvent.KEYCODE_FORWARD_DEL: scan = SC_DELETE; break;
-                case KeyEvent.KEYCODE_ENTER: scan = SC_ENTER; break;
-                case KeyEvent.KEYCODE_TAB: scan = SC_TAB; break;
-                case KeyEvent.KEYCODE_ESCAPE: scan = SC_ESC; break;
-                case KeyEvent.KEYCODE_DPAD_UP: scan = SC_UP; break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: scan = SC_DOWN; break;
-                case KeyEvent.KEYCODE_DPAD_LEFT: scan = SC_LEFT; break;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: scan = SC_RIGHT; break;
-                default:
-                    int u = e.getUnicodeChar(e.getMetaState());
-                    if (u <= 0 || desktop == null) return false;
-                    desktop.text(new String(Character.toChars(u)));
-                    return true;
-            }
-            tap(scan);
-            return true;
-        }
+        tap(scan);
+        return true;
     }
 
     @Override protected void onDestroy() {
         if (desktop != null) desktop.close();
         stopCodec();
+        if (bar != null) bar.destroy();
         super.onDestroy();
     }
 }

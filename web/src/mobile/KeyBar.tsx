@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { IconArrow, IconBackspace, IconClose, IconCompose, IconEnter, IconKeyboard, IconKeyboardSwitch, IconPaste } from '../components/icons'
-import { encodeChar, encodeKey, modify, type Mods } from './keys'
+import type { KeyTarget, Mods } from './keys'
 
-// The terminal's keyboard on a phone (docs/mobile.md):
+// The keyboard on a phone (docs/mobile.md), for the terminal and - in the
+// native viewer's DeskBar - the remote desktop (keys: what it types into):
 //
 // - the phone's own keyboard types straight into the terminal: tapping the
 //   terminal focuses an invisible input that sends what is typed as it
@@ -14,16 +15,38 @@ import { encodeChar, encodeKey, modify, type Mods } from './keys'
 //   it at once), the app's own keyboard, hide;
 // - the app's own keyboard, two pages to swipe between - signs, digits and
 //   letters; Esc, F1-F12, Ins / Del, Home / End, PgUp / PgDn, arrows - with
-//   Ctrl, Shift and Alt for the next key (Lock: until tapped again).
+//   Ctrl, Shift and Alt (the desktop: and Win) for the next key (Lock:
+//   until tapped again).
+//
+// The desktop's shows nothing while hidden (its tab bar has the keyboard
+// button: api.show).
 
-type Mode = 'none' | 'system' | 'keys' | 'compose'
+export type KeyMode = 'none' | 'system' | 'keys' | 'compose'
+type Mode = KeyMode
+
+export interface KeyBarApi {
+  show(): void
+  hide(): void
+}
 
 // a sentinel in the input: Backspace on an empty input sends no event on
 // some Android keyboards
 const SENTINEL = ' '
 
-export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste: (text: string) => void; ime: MutableRefObject<HTMLInputElement | null> }) {
-  const [mode, setMode] = useState<Mode>('none')
+export function KeyBar({
+  keys,
+  ime,
+  desktop,
+  api,
+  onMode,
+}: {
+  keys: KeyTarget
+  ime: MutableRefObject<HTMLInputElement | null>
+  desktop?: boolean
+  api?: MutableRefObject<KeyBarApi | undefined>
+  onMode?: (m: KeyMode) => void
+}) {
+  const [mode, setModeState] = useState<Mode>('none')
   const [mods, setMods] = useState<Mods>({})
   const [lock, setLock] = useState(false)
   const [caps, setCaps] = useState(false)
@@ -34,11 +57,17 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
   lockRef.current = lock
   const modeRef = useRef(mode)
   modeRef.current = mode
+  // the mode now (the ref at once: a button's refocus reads it before the render)
+  const setMode = (m: Mode) => {
+    modeRef.current = m
+    setModeState(m)
+  }
+  useEffect(() => onMode?.(mode), [mode, onMode])
 
   /** the modifiers for this key; without Lock they last one key */
   const take = (): Mods => {
     const m = modsRef.current
-    if (!lockRef.current && (m.ctrl || m.alt || m.shift)) setMods({})
+    if (!lockRef.current && (m.ctrl || m.alt || m.shift || m.win)) setMods({})
     return m
   }
   const toggle = (k: keyof Mods) => setMods((m) => ({ ...m, [k]: !m[k] }))
@@ -53,8 +82,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       el.setSelectionRange(1, 1)
     }
     const typed = (s: string) => {
-      const m = take()
-      send(modify(s, !!m.ctrl, !!m.alt))
+      keys.text(s, take())
     }
     const onBefore = (e: InputEvent) => {
       if (composing || e.isComposing) return
@@ -65,10 +93,10 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
           break
         case 'insertLineBreak':
         case 'insertParagraph':
-          send('\r')
+          keys.key('enter', {})
           break
         case 'deleteContentBackward':
-          send(encodeKey('backspace', take()))
+          keys.key('backspace', take())
           break
         case 'insertFromPaste':
         case 'insertFromDrop':
@@ -84,7 +112,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       const named: Record<string, string> = { Enter: 'enter', Escape: 'esc', Tab: 'tab', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn', Delete: 'del' }
       const k = named[e.key]
       if (!k) return
-      send(encodeKey(k, { ...take(), ctrl: e.ctrlKey || undefined, alt: e.altKey || undefined, shift: e.shiftKey || undefined }))
+      keys.key(k, { ...take(), ctrl: e.ctrlKey || undefined, alt: e.altKey || undefined, shift: e.shiftKey || undefined })
       e.preventDefault()
     }
     const onCompStart = () => (composing = true)
@@ -98,12 +126,12 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       if (composing) return
       const v = el.value.startsWith(SENTINEL) ? el.value.slice(SENTINEL.length) : el.value
       if (v) typed(v)
-      else if (el.value === '') send(encodeKey('backspace', take())) // the sentinel went: a Backspace
+      else if (el.value === '') keys.key('backspace', take()) // the sentinel went: a Backspace
       reset()
     }
     const onPaste = (e: ClipboardEvent) => {
       const t = e.clipboardData?.getData('text')
-      if (t) paste(t)
+      if (t) keys.paste(t)
       e.preventDefault()
     }
     const onFocus = () => {
@@ -132,13 +160,13 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       el.removeEventListener('blur', onBlur)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ime, send, paste])
+  }, [ime, keys])
 
-  const key = (name: string) => () => send(encodeKey(name, take()))
+  const key = (name: string) => () => keys.key(name, take())
   const char = (lower: string, upper: string) => () => {
     const m = take()
     const shifted = !!m.shift !== (caps && /^[a-z]$/.test(lower))
-    send(encodeChar(lower, upper, { ...m, shift: shifted }))
+    keys.char(lower, upper, { ...m, shift: shifted })
   }
   const systemKeyboard = () => {
     setMode('system')
@@ -152,10 +180,11 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
     ime.current?.blur()
     setMode('none')
   }
+  if (api) api.current = { show: () => systemKeyboard(), hide: () => hide() }
   const pasteClipboard = async () => {
     try {
       const t = await navigator.clipboard.readText()
-      if (t) paste(t)
+      if (t) keys.paste(t)
     } catch {
       setMode('compose') // no clipboard access here: paste into the box
     }
@@ -193,6 +222,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
       {btn('Shift', () => toggle('shift'), { on: mods.shift })}
       {btn('Alt', () => toggle('alt'), { on: mods.alt })}
+      {desktop && btn('Win', () => toggle('win'), { on: mods.win })}
     </div>
   )
   const up = mods.shift
@@ -228,11 +258,11 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
   const dual = (pairs: [string, string][]) => pairs.map(([l, u]) => btn(up ? u : l, char(l, u), { cls: 'ch' }))
 
   return (
-    <div className="m-keybar" data-mode={mode}>
+    <div className="m-keybar" data-mode={mode} data-bare={desktop && mode === 'none' ? '' : undefined}>
       <input
         ref={ime}
         className="m-ime"
-        aria-label="terminal input"
+        aria-label={desktop ? 'desktop input' : 'terminal input'}
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
@@ -243,7 +273,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       {mode === 'compose' && (
         // a bubble: the text, cancel at its bottom left, send at its bottom right
         <div className="m-compose">
-          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste, then send it to the terminal" rows={3} />
+          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={desktop ? 'Type or paste, then send it to the desktop' : 'Type or paste, then send it to the terminal'} rows={3} />
           <div className="m-compose-actions">
             <button className="m-icon small" aria-label="Cancel" onClick={() => setMode('none')}>
               <IconClose size={14} />
@@ -252,7 +282,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
               className="m-btn small primary"
               disabled={!text}
               onClick={() => {
-                paste(text)
+                keys.paste(text)
                 setText('')
                 systemKeyboard() // on typing (Enter runs it)
               }}
@@ -262,6 +292,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
           </div>
         </div>
       )}
+      {!(desktop && mode === 'none') && (
       <div className="m-keys">
         {/* the scroller is taller than its clip: iOS shows its scroll bar anyway */}
         <div className="m-keys-clip">
@@ -274,7 +305,8 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
             {btn('Esc', key('esc'))}
             {btn('Tab', key('tab'))}
             {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
-            {btn('Ctrl+C', () => send('\x03'))}
+            {desktop && btn('Win', () => toggle('win'), { on: mods.win })}
+            {btn('Ctrl+C', () => keys.key('c', { ctrl: true }))}
             {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
           </div>
         </div>
@@ -286,6 +318,7 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
             : btn('Show the keyboard', systemKeyboard, { icon: <IconKeyboard chevron="up" size={20} />, round: true })}
         </div>
       </div>
+      )}
       {mode === 'keys' && (
         <div className="m-kpages">
           <div className="m-kpage">

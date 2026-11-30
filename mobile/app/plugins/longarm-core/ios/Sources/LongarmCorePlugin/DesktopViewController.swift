@@ -1,20 +1,25 @@
 import AVFoundation
 import Longarm
 import UIKit
+import WebKit
 
 /// Longarm's remote desktop on iOS (docs/mobile.md): the Go core's stream
 /// (CoreOpenDesktop) - H.264 access units, Annex B - rewritten as AVCC
 /// sample buffers for an AVSampleBufferDisplayLayer (hardware decoding,
-/// shown as it comes). Two touch modes (the bar's mode button): the
-/// trackpad - drag moves the pointer, tap clicks, two-finger tap
-/// right-clicks, hold then drag drags - and direct touch - tap clicks where
-/// you touch, drag drags (selects), hold right-clicks; both: two fingers
-/// scroll, pinch zooms. The keyboard button types (text as Unicode;
-/// Backspace, Enter, arrows as keys); the bar has Esc, the Windows key,
-/// Ctrl+Alt+Del, a right-click and the picture quality.
+/// shown as it comes). Two touch modes: the trackpad - drag moves the
+/// pointer, tap clicks, two-finger tap right-clicks, hold then drag drags -
+/// and direct touch - tap clicks where you touch, drag drags (selects),
+/// hold right-clicks; both: pinch zooms (around the fingers), two fingers
+/// scroll - zoomed in, they move the view.
+///
+/// The bar along the bottom is a web page of the core's (#/desk/<worker>,
+/// web/src/mobile/DeskBar.tsx) in a web view of its own: the tab bar (the
+/// touch mode, all windows, the keyboard, settings), the terminal's
+/// keyboard, the settings sheet. It posts messages (DeskBridge); this
+/// sends it the touch mode and the desktop's settings (window.longarmDesk).
 final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol, UIGestureRecognizerDelegate {
-    // PC/AT set-1 scan codes (DesktopKey)
-    static let scEsc = 0x01, scBackspace = 0x0E, scTab = 0x0F, scEnter = 0x1C, scWin = 0xE05B
+    // PC/AT set-1 scan codes (DesktopKey): a hardware keyboard's keys
+    static let scEsc = 0x01, scBackspace = 0x0E, scTab = 0x0F, scEnter = 0x1C
     static let scUp = 0xE048, scDown = 0xE050, scLeft = 0xE04B, scRight = 0xE04D, scDelete = 0xE053
 
     private let worker: String
@@ -29,15 +34,18 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     private let cursor = UIImageView()
     private var hot = CGPoint.zero
     private let note = UILabel()
-    private let keys = KeyView()
-    private let qualityButton = UIButton(type: .system)
+    private let closeButton = UIButton(type: .system)
+    // the bar (DeskBar): its height as the page says, the keyboard's under it
+    private var bar: WKWebView!
+    private var barHeight: CGFloat = 0
+    private var keyboard: CGFloat = 0
     // the quality asked for (internal/rdesk/quality): saved for next time
     private var preset = UserDefaults.standard.string(forKey: "desktopQuality") ?? "auto"
     // direct touch (tap where you touch) rather than the trackpad: saved too
     private var direct = UserDefaults.standard.string(forKey: "desktopTouch") == "direct"
-    private let modeButton = UIButton(type: .system)
     private var lastLocal: CFTimeInterval = 0 // when the pointer last moved here
     private var shownHint = false
+    private var info = "null" // the desktop's settings (the core's Info JSON)
 
     init(worker: String) {
         self.worker = worker
@@ -55,16 +63,17 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         display.videoGravity = .resize
         view.layer.addSublayer(display)
         view.addSubview(cursor)
-        keys.desktop = self
-        view.addSubview(keys)
         note.textColor = .white
         note.backgroundColor = UIColor.black.withAlphaComponent(0.65)
         note.textAlignment = .center
         note.numberOfLines = 0
         note.text = "Connecting to \(worker)…"
         view.addSubview(note)
-        view.addSubview(bar())
+        makeBar()
+        makeClose()
         gestures()
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             var err: NSError?
@@ -78,100 +87,111 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        note.frame = CGRect(x: 20, y: view.bounds.midY - 40, width: view.bounds.width - 40, height: 80)
+        layoutBar()
         layout()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         desktop?.close()
+        bar?.configuration.userContentController.removeScriptMessageHandler(forName: "longarmDesk")
     }
 
-    /// The bar's buttons: fills, no borders (a press darkens them); an
-    /// icon's round, a word's a rounded rectangle.
-    private static func style(_ b: UIButton, _ label: String, symbol: String? = nil) {
+    // ------------------------------------------------------------ the bar (a web view)
+
+    private func makeBar() {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(DeskBridge(self), name: "longarmDesk")
+        bar = WKWebView(frame: .zero, configuration: config)
+        bar.isOpaque = false
+        bar.backgroundColor = .clear
+        bar.scrollView.backgroundColor = .clear
+        bar.scrollView.isScrollEnabled = false
+        bar.scrollView.contentInsetAdjustmentBehavior = .never
+        LongarmCorePlugin.hideInputAccessory(bar)
+        view.addSubview(bar)
+        if let page = LongarmCorePlugin.pageURL,
+           let w = worker.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+           let url = URL(string: page.components(separatedBy: "#")[0] + "#/desk/" + w) {
+            bar.load(URLRequest(url: url))
+        }
+    }
+
+    /// a small round close button, top left (the settings have Disconnect too)
+    private func makeClose() {
         var c = UIButton.Configuration.filled()
-        c.baseBackgroundColor = UIColor.white.withAlphaComponent(0.16)
+        c.baseBackgroundColor = UIColor.black.withAlphaComponent(0.45)
         c.baseForegroundColor = .white
         c.cornerStyle = .capsule
-        if let symbol = symbol {
-            c.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
-            c.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
-            b.accessibilityLabel = label
-            b.widthAnchor.constraint(equalTo: b.heightAnchor).isActive = true
-        } else {
-            c.title = label
-            c.cornerStyle = .medium
-            c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
-            c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
-                var a = a
-                a.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-                return a
+        c.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
+        c.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
+        closeButton.configuration = c
+        closeButton.accessibilityLabel = "Disconnect"
+        closeButton.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+        view.addSubview(closeButton)
+    }
+
+    private func layoutBar() {
+        let b = view.bounds
+        let h = barHeight > 0 ? barHeight : 60 + view.safeAreaInsets.bottom
+        bar.frame = CGRect(x: 0, y: b.height - keyboard - h, width: b.width, height: h)
+        let s = view.safeAreaInsets
+        closeButton.frame = CGRect(x: s.left + 10, y: s.top + 10, width: 34, height: 34)
+        note.frame = CGRect(x: 20, y: area.midY - 40, width: b.width - 40, height: 80)
+    }
+
+    /// where the picture goes: above the bar (and the keyboard)
+    private var area: CGRect {
+        let b = view.bounds
+        return CGRect(x: 0, y: 0, width: b.width, height: max(0, b.height - keyboard - (barHeight > 0 ? barHeight : 60)))
+    }
+
+    @objc private func keyboardChanged(_ n: Notification) {
+        guard let end = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+        let k = max(0, view.bounds.maxY - view.convert(end, from: nil).minY)
+        guard k != keyboard else { return }
+        keyboard = k
+        UIView.animate(withDuration: 0.25) {
+            self.layoutBar()
+            self.layout()
+        }
+    }
+
+    /// a message from the bar (DeskBar.tsx post)
+    func received(_ m: [String: Any]) {
+        switch m["t"] as? String {
+        case "ready": tell()
+        case "height":
+            if let h = m["h"] as? Double, CGFloat(h) != barHeight {
+                barHeight = CGFloat(h)
+                layoutBar()
+                layout()
             }
+        case "text": if let s = m["s"] as? String { type(s) }
+        case "key":
+            if let k = m["key"] as? String { try? desktop?.press(k, mods: m["mods"] as? String ?? "") }
+        case "mode": toggleMode()
+        case "quality":
+            if let p = m["preset"] as? String {
+                preset = p
+                UserDefaults.standard.set(p, forKey: "desktopQuality")
+                let d = desktop
+                DispatchQueue.global(qos: .userInitiated).async { try? d?.setQuality(p) }
+            }
+        case "option":
+            if let name = m["name"] as? String { try? desktop?.setOption(name, on: m["on"] as? Bool ?? false) }
+        case "display":
+            if let i = m["index"] as? Int { desktop?.switchDisplay(i) }
+        case "cad": desktop?.secureAttention()
+        case "close": dismiss(animated: true)
+        default: break
         }
-        b.configuration = c
     }
 
-    private static func retitle(_ b: UIButton, _ title: String) {
-        b.configuration?.title = title
-    }
-
-    private func bar() -> UIScrollView {
-        // (label, SF Symbol or nil: a word, action)
-        let items: [(String, String?, () -> Void)] = [
-            ("Close", "xmark", { [weak self] in self?.dismiss(animated: true) }),
-            ("Keyboard", "keyboard", { [weak self] in self?.toggleKeyboard() }),
-            ("Esc", nil, { [weak self] in self?.tap(Self.scEsc) }),
-            ("Win", nil, { [weak self] in self?.tap(Self.scWin) }),
-            ("Right-click", nil, { [weak self] in self?.click(3) }),
-            ("Ctrl+Alt+Del", nil, { [weak self] in self?.desktop?.secureAttention() }),
-        ]
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.spacing = 8
-        stack.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        stack.layoutMargins = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
-        stack.isLayoutMarginsRelativeArrangement = true
-        stack.alignment = .center
-        for (label, symbol, action) in items {
-            let b = UIButton(type: .system)
-            Self.style(b, label, symbol: symbol)
-            b.addAction(UIAction { _ in action() }, for: .touchUpInside)
-            stack.addArrangedSubview(b)
-        }
-        Self.style(modeButton, direct ? "Touch" : "Trackpad")
-        modeButton.addAction(UIAction { [weak self] _ in self?.toggleMode() }, for: .touchUpInside)
-        stack.insertArrangedSubview(modeButton, at: 2)
-        Self.style(qualityButton, Self.qualityLabel(preset, ""))
-        qualityButton.addAction(UIAction { [weak self] _ in self?.chooseQuality() }, for: .touchUpInside)
-        stack.addArrangedSubview(qualityButton)
-        // a narrow screen: the bar scrolls sideways
-        let scroller = UIScrollView()
-        scroller.showsHorizontalScrollIndicator = false
-        scroller.translatesAutoresizingMaskIntoConstraints = false
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        scroller.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: scroller.contentLayoutGuide.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: scroller.contentLayoutGuide.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: scroller.contentLayoutGuide.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: scroller.contentLayoutGuide.bottomAnchor),
-            stack.heightAnchor.constraint(equalTo: scroller.frameLayoutGuide.heightAnchor),
-        ])
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            NSLayoutConstraint.activate([
-                scroller.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
-                scroller.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor),
-                scroller.trailingAnchor.constraint(lessThanOrEqualTo: self.view.safeAreaLayoutGuide.trailingAnchor),
-                scroller.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
-                scroller.heightAnchor.constraint(equalTo: stack.heightAnchor),
-            ])
-            let fill = scroller.widthAnchor.constraint(equalTo: stack.widthAnchor)
-            fill.priority = .defaultHigh
-            fill.isActive = true
-        }
-        return scroller
+    /// the bar's state: the touch mode, the desktop's settings
+    private func tell() {
+        let js = "window.longarmDesk && window.longarmDesk({mode: '\(direct ? "touch" : "trackpad")', info: \(info)})"
+        bar.evaluateJavaScript(js)
     }
 
     private func show(_ text: String) {
@@ -185,6 +205,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         DispatchQueue.main.async {
             self.size = CGSize(width: width, height: height)
             self.pointer = CGPoint(x: width / 2, y: height / 2)
+            self.zoom = 1
             self.format = nil
             self.display.flush()
             self.note.isHidden = true
@@ -196,16 +217,17 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         }
     }
 
-    // the trackpad's hold-then-drag and its moves, and two-finger scroll and
-    // pinch, go together
+    // the trackpad's hold-then-drag and its moves, and two-finger scroll /
+    // move and pinch, go together
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         let pair: Set<ObjectIdentifier> = [ObjectIdentifier(g), ObjectIdentifier(other)]
         return pair == [ObjectIdentifier(move), ObjectIdentifier(press)] || pair == [ObjectIdentifier(scroll), ObjectIdentifier(pinch)]
     }
 
-    // a touch on the bar is the bar's
+    // a touch on the bar or a button is theirs
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        !(touch.view is UIControl)
+        guard let v = touch.view else { return true }
+        return !(v is UIControl) && !v.isDescendant(of: bar)
     }
 
     func frame(_ data: Data?, key: Bool, seq: Int64) {
@@ -232,38 +254,15 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         }
     }
 
-    func quality(_ preset: String?, level: String?, fps: Int, kbps: Int) {
-        let label = Self.qualityLabel(preset ?? "", level ?? "")
-        DispatchQueue.main.async { Self.retitle(self.qualityButton, label) }
-    }
+    // the quality in force reaches the bar with the settings (info)
+    func quality(_ preset: String?, level: String?, fps: Int, kbps: Int) {}
 
-    /// the bar's quality button: "Auto: low", "Balanced"
-    static func qualityLabel(_ preset: String, _ level: String) -> String {
-        if preset.isEmpty { return "Quality" }
-        var name = preset.prefix(1).uppercased() + preset.dropFirst()
-        if preset == "auto" && !level.isEmpty { name += ": " + level }
-        return name
-    }
-
-    /// the quality presets (CoreQualityPresets): fewer pixels, frames and bits for a slow connection
-    private func chooseQuality() {
-        let sheet = UIAlertController(title: "Picture quality", message: nil, preferredStyle: .actionSheet)
-        for line in CoreQualityPresets().split(separator: "\n") {
-            let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
-            guard let name = parts.first else { continue }
-            let label = (parts.count > 1 ? parts[1] : name) + (name == preset ? " ✓" : "")
-            sheet.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
-                guard let self else { return }
-                self.preset = name
-                UserDefaults.standard.set(name, forKey: "desktopQuality")
-                Self.retitle(self.qualityButton, Self.qualityLabel(name, ""))
-                let d = self.desktop
-                DispatchQueue.global(qos: .userInitiated).async { try? d?.setQuality(name) }
-            })
+    func info(_ json: String?) {
+        guard let json, !json.isEmpty else { return }
+        DispatchQueue.main.async {
+            self.info = json
+            self.tell()
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        sheet.popoverPresentationController?.sourceView = qualityButton // iPad
-        present(sheet, animated: true)
     }
 
     func note(_ text: String?) {
@@ -375,35 +374,34 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         return UIImage(cgImage: cg, scale: UIScreen.main.scale, orientation: .up)
     }
 
+
     // ------------------------------------------------------------ picture and pointer
 
-    /// the remote display letterboxed in the view
+    /// the remote display letterboxed in the area above the bar
     private var fit: CGFloat {
-        guard size.width > 0, view.bounds.width > 0 else { return 1 }
-        return min(view.bounds.width / size.width, view.bounds.height / size.height)
+        let a = area
+        guard size.width > 0, a.width > 0, a.height > 0 else { return 1 }
+        return min(a.width / size.width, a.height / size.height)
     }
 
     private var origin = CGPoint.zero
 
-    /// Places the picture: centred at zoom 1; zoomed, the trackpad follows
-    /// the pointer, direct touch keeps where two fingers moved it (origin).
+    /// Places the picture: centred at zoom 1; zoomed, where two fingers
+    /// moved it (origin), kept on the area.
     private func layout() {
         guard size.width > 0 else { return }
         let s = fit * zoom
         let w = size.width * s, h = size.height * s
-        let b = view.bounds
-        var o: CGPoint
+        let a = area
         if zoom <= 1 {
-            o = CGPoint(x: (b.width - w) / 2, y: (b.height - h) / 2)
-        } else if direct {
-            o = CGPoint(x: clamp(origin.x, b.width - w, 0), y: clamp(origin.y, b.height - h, 0))
+            origin = CGPoint(x: a.minX + (a.width - w) / 2, y: a.minY + (a.height - h) / 2)
         } else {
-            o = CGPoint(x: clamp(b.width / 2 - pointer.x * s, b.width - w, 0), y: clamp(b.height / 2 - pointer.y * s, b.height - h, 0))
+            origin = CGPoint(x: w <= a.width ? a.minX + (a.width - w) / 2 : clamp(origin.x, a.maxX - w, a.minX),
+                             y: h <= a.height ? a.minY + (a.height - h) / 2 : clamp(origin.y, a.maxY - h, a.minY))
         }
-        origin = o
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        display.frame = CGRect(x: o.x, y: o.y, width: w, height: h)
+        display.frame = CGRect(x: origin.x, y: origin.y, width: w, height: h)
         CATransaction.commit()
         placeCursor()
     }
@@ -424,13 +422,22 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         desktop?.mouse(Int(pointer.x), y: Int(pointer.y), button: 0, down: false)
     }
 
-    /// trackpad: the pointer moves by the finger's way, a little faster
+    /// trackpad: the pointer moves by the finger's way, a little faster;
+    /// zoomed, the view follows it near the area's edges
     private func moveBy(_ d: CGPoint) {
         let s = fit * zoom
         pointer.x = clamp(pointer.x + d.x / s * 1.4, 0, max(size.width - 1, 0))
         pointer.y = clamp(pointer.y + d.y / s * 1.4, 0, max(size.height - 1, 0))
         movedLocally()
-        if zoom > 1 { layout() } else { placeCursor() }
+        if zoom > 1 {
+            let a = area.insetBy(dx: 40, dy: 40)
+            let p = CGPoint(x: origin.x + pointer.x * s, y: origin.y + pointer.y * s)
+            if p.x < a.minX { origin.x += a.minX - p.x } else if p.x > a.maxX { origin.x -= p.x - a.maxX }
+            if p.y < a.minY { origin.y += a.minY - p.y } else if p.y > a.maxY { origin.y -= p.y - a.maxY }
+            layout()
+        } else {
+            placeCursor()
+        }
     }
 
     /// direct touch: the pointer goes under the finger
@@ -452,21 +459,20 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         button(b, false)
     }
 
-    /// the bar's mode button: trackpad (the pointer moves by the finger) or
+    /// the bar's mode tab: trackpad (the pointer moves by the finger) or
     /// direct touch (it goes where you touch)
     private func toggleMode() {
         direct.toggle()
         UserDefaults.standard.set(direct ? "direct" : "trackpad", forKey: "desktopTouch")
-        Self.retitle(modeButton, direct ? "Touch" : "Trackpad")
-        layout()
+        tell()
         hint()
     }
 
     /// what the fingers do, for a few seconds
     private func hint() {
         note(direct
-            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · two fingers: scroll, pinch: zoom (zoomed: two fingers move the view)"
-            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · two fingers: scroll, pinch: zoom")
+            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · pinch: zoom · two fingers: scroll, zoomed in: move the view"
+            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · pinch: zoom · two fingers: scroll, zoomed in: move the view")
     }
 
     private var move: UIPanGestureRecognizer!, press: UILongPressGestureRecognizer!
@@ -519,17 +525,17 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     private var wheel: CGFloat = 0
 
-    /// two fingers: they scroll, or move a zoomed picture in direct touch
+    /// two fingers: zoomed in (or pinching) they move the view, else scroll
     @objc private func onScroll(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: view)
         g.setTranslation(.zero, in: view)
-        if pinch.state == .changed { return } // a pinch: zoom only
-        if direct && zoom > 1 {
+        if zoom > 1 {
             origin.x += t.x
             origin.y += t.y
             layout()
             return
         }
+        if pinch.state == .changed || pinch.state == .began { return } // zooming in from 1
         wheel += t.y
         while abs(wheel) > 24 {
             desktop?.wheel(0, dy: wheel > 0 ? 120 : -120)
@@ -544,11 +550,12 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     @objc private func onTwoFingerTap() { click(3) }
 
+    /// pinch: zoom 1-5×, keeping the point between the fingers where it is
     @objc private func onPinch(_ g: UIPinchGestureRecognizer) {
         let before = zoom
         zoom = clamp(zoom * g.scale, 1, 5)
         g.scale = 1
-        if direct && zoom != before { // keep the point between the fingers where it is
+        if zoom != before {
             let c = g.location(in: view), k = zoom / before
             origin = CGPoint(x: c.x - (c.x - origin.x) * k, y: c.y - (c.y - origin.y) * k)
         }
@@ -594,12 +601,18 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         desktop?.key(scan, down: false)
     }
 
+    /// text from the bar: Unicode; a line end is Enter
     func type(_ text: String) {
-        if text == "\n" { tap(Self.scEnter) } else { desktop?.text(text) }
-    }
-
-    private func toggleKeyboard() {
-        if keys.isFirstResponder { keys.resignFirstResponder() } else { keys.becomeFirstResponder() }
+        var line = ""
+        for c in text {
+            if c == "\n" {
+                if !line.isEmpty { desktop?.text(line); line = "" }
+                tap(Self.scEnter)
+            } else {
+                line.append(c)
+            }
+        }
+        if !line.isEmpty { desktop?.text(line) }
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -623,18 +636,17 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     }
 }
 
-/// The keyboard's target: text as Unicode, Backspace and Return as keys.
-final class KeyView: UIView, UIKeyInput {
-    weak var desktop: DesktopViewController?
-    var autocorrectionType: UITextAutocorrectionType = .no
-    var autocapitalizationType: UITextAutocapitalizationType = .none
-    var spellCheckingType: UITextSpellCheckingType = .no
-    var smartQuotesType: UITextSmartQuotesType = .no
-    var smartDashesType: UITextSmartDashesType = .no
-    var keyboardType: UIKeyboardType = .asciiCapable
+/// The bar's messages (WKScriptMessageHandler), to the viewer without
+/// keeping it (the web view's content controller keeps its handlers).
+final class DeskBridge: NSObject, WKScriptMessageHandler {
+    private weak var viewer: DesktopViewController?
 
-    override var canBecomeFirstResponder: Bool { true }
-    var hasText: Bool { true } // Backspace always reaches deleteBackward
-    func insertText(_ text: String) { desktop?.type(text) }
-    func deleteBackward() { desktop?.tap(DesktopViewController.scBackspace) }
+    init(_ viewer: DesktopViewController) {
+        self.viewer = viewer
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: Any] else { return }
+        viewer?.received(m)
+    }
 }

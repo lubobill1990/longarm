@@ -259,3 +259,27 @@ export const IconEnter = (p: P) => (
     <path d="M6 6.5 3.25 9.25 6 12" />
   </Svg>
 )
+
+/** The trackpad: a mouse pointer. */
+export const IconPointer = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 2.5v10l2.6-2.4 1.9 4 1.7-.8-1.9-3.9H12Z" />
+  </Svg>
+)
+
+/** Direct touch: a finger's tap. */
+export const IconTouch = (p: P) => (
+  <Svg {...p}>
+    <path d="M6.5 8V3.25a1.25 1.25 0 0 1 2.5 0V7.5l3 .75a1.5 1.5 0 0 1 1.1 1.7l-.6 3.55H6.75L4.2 10.2a1.1 1.1 0 0 1 1.55-1.55L6.5 9.4" />
+  </Svg>
+)
+
+/** All windows (Task View): windows side by side. */
+export const IconWindows = (p: P) => (
+  <Svg {...p}>
+    <rect x="1.75" y="3" width="5.5" height="4.25" rx="0.75" />
+    <rect x="8.75" y="3" width="5.5" height="4.25" rx="0.75" />
+    <rect x="1.75" y="8.75" width="5.5" height="4.25" rx="0.75" />
+    <rect x="8.75" y="8.75" width="5.5" height="4.25" rx="0.75" />
+  </Svg>
+)

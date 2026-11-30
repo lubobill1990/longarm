@@ -2,7 +2,9 @@ package mobile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"sync/atomic"
@@ -36,6 +38,9 @@ type DesktopEvents interface {
 	// DesktopStarted: the preset asked for, auto's level now, the frame
 	// rate and bitrate); preset "" from a worker without quality presets.
 	Quality(preset, level string, fps, kbps int)
+	// Info: the desktop's settings as JSON (DesktopInfo), after Started and
+	// when an option changed - for the viewer's settings sheet.
+	Info(json string)
 	// Note: something to show for a while ("UAC prompt…", a session switch).
 	Note(text string)
 	// Ended: the stream is over ("" when closed by Close).
@@ -58,7 +63,52 @@ type Desktop struct {
 	mu     sync.Mutex
 	st     pb.RemoteDesktop_StreamClient
 	closed atomic.Bool
-	preset string // the quality asked for last (a new stream starts with it); under mu
+	preset string      // the quality asked for last (a new stream starts with it); under mu
+	info   DesktopInfo // the settings as last told (Info); under mu
+}
+
+// DesktopInfo: what the viewer's settings sheet shows (Info's JSON).
+type DesktopInfo struct {
+	Displays []DesktopDisplayInfo `json:"displays"`
+	Display  int                  `json:"display"` // the index shown
+	Can      []string             `json:"can"`     // what the worker can ("quality", "privacy", ...)
+	Options  map[string]bool      `json:"options"` // privacy, lock_on_leave
+	Quality  string               `json:"quality"` // the preset asked for
+	Level    string               `json:"level"`   // auto's level now
+	Presets  [][2]string          `json:"presets"` // name, label
+}
+
+type DesktopDisplayInfo struct {
+	Index  int    `json:"index"`
+	Name   string `json:"name"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// tell changes the settings under mu and sends them (Info).
+func (d *Desktop) tell(ev DesktopEvents, change func(*DesktopInfo)) {
+	d.mu.Lock()
+	if d.info.Options == nil {
+		d.info.Options = map[string]bool{}
+	}
+	change(&d.info)
+	d.info.Presets = d.info.Presets[:0]
+	for _, p := range quality.Presets() {
+		d.info.Presets = append(d.info.Presets, [2]string{p, quality.Label(p)})
+	}
+	b, _ := json.Marshal(d.info)
+	d.mu.Unlock()
+	ev.Info(string(b))
+}
+
+// options copies the options set in o into the names' map.
+func options(o *pb.DesktopOptions, into map[string]bool) {
+	if o.Privacy != nil {
+		into["privacy"] = o.GetPrivacy()
+	}
+	if o.LockOnLeave != nil {
+		into["lock_on_leave"] = o.GetLockOnLeave()
+	}
 }
 
 // OpenDesktop opens a worker's desktop (one of the user's own).
@@ -145,6 +195,15 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 				s := v.Started
 				ev.Started(int(s.Width), int(s.Height), s.Codec, len(s.Displays))
 				ev.Quality(s.Quality, s.QualityLevel, int(s.Fps), int(s.BitrateKbps))
+				d.tell(ev, func(i *DesktopInfo) {
+					i.Displays = i.Displays[:0]
+					for _, x := range s.Displays {
+						i.Displays = append(i.Displays, DesktopDisplayInfo{int(x.Index), x.Name, int(x.Width), int(x.Height)})
+					}
+					i.Display = int(s.GetDisplay().GetIndex())
+					i.Can = s.Can
+					i.Quality, i.Level = s.Quality, s.QualityLevel
+				})
 			case *pb.DesktopServerMessage_Frame:
 				f := v.Frame
 				if len(f.Data) > 0 {
@@ -157,6 +216,9 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 				ev.Cursor(int(k.X), int(k.Y), k.Visible, k.ShapeId, int(k.Width), int(k.Height), int(k.HotX), int(k.HotY), k.Bgra)
 			case *pb.DesktopServerMessage_State:
 				s := v.State
+				if s.GetOptions() != nil {
+					d.tell(ev, func(i *DesktopInfo) { options(s.GetOptions(), i.Options) })
+				}
 				switch {
 				case s.SwitchingSession:
 					switching = true
@@ -237,6 +299,28 @@ func (d *Desktop) SetQuality(preset string) error {
 	d.mu.Unlock()
 	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Quality{Quality: &pb.DesktopQuality{Preset: preset}}})
 	return nil
+}
+
+// SetOption turns a desktop option on or off: "privacy" (the worker's own
+// screen shows black), "lock_on_leave" (it locks when this viewer leaves).
+func (d *Desktop) SetOption(name string, on bool) error {
+	o := &pb.DesktopOptions{}
+	switch name {
+	case "privacy":
+		o.Privacy = &on
+	case "lock_on_leave":
+		o.LockOnLeave = &on
+	default:
+		return fmt.Errorf("no option %q", name)
+	}
+	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Options{Options: o}})
+	return nil
+}
+
+// SwitchDisplay shows another of the worker's displays (DesktopInfo's
+// index; a new picture follows: Started).
+func (d *Desktop) SwitchDisplay(index int) {
+	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_SwitchDisplay{SwitchDisplay: int32(index)}})
 }
 
 // SecureAttention sends Ctrl+Alt+Del.
