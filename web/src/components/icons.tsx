@@ -243,3 +243,19 @@ export const IconTheme = ({ theme, ...p }: P & { theme: 'system' | 'light' | 'da
     )}
   </Svg>
 )
+
+/** The remote desktop: a monitor. */
+export const IconDesktop = (p: P) => (
+  <Svg {...p}>
+    <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.25" />
+    <path d="M6 13.75h4M8 11v2.75" />
+  </Svg>
+)
+
+/** Enter: the return arrow. */
+export const IconEnter = (p: P) => (
+  <Svg {...p}>
+    <path d="M13 3.5v4.25a1.5 1.5 0 0 1-1.5 1.5H3.5" />
+    <path d="M6 6.5 3.25 9.25 6 12" />
+  </Svg>
+)

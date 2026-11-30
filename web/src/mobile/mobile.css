@@ -40,8 +40,8 @@
     align-items: center;
     gap: 8px;
     /* under the status bar and the notch (index.html: viewport-fit=cover) */
-    padding: calc(10px + env(safe-area-inset-top))
-      calc(14px + env(safe-area-inset-right)) 10px
+    padding: calc(6px + env(safe-area-inset-top))
+      calc(12px + env(safe-area-inset-right)) 6px
       calc(14px + env(safe-area-inset-left));
     /* the list scrolls under it: frosted, not a line */
     background: color-mix(in srgb, var(--m-page) 85%, transparent);
@@ -58,8 +58,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -379,18 +379,109 @@
     margin-top: 6px;
   }
   /* compose: a text typed or pasted whole, then sent */
+  /* a bubble: the text, cancel at its bottom left, send at its bottom right */
   .m-compose {
     display: grid;
-    gap: 8px;
+    gap: 4px;
     margin-bottom: 8px;
+    padding: 6px;
+    border-radius: 16px;
+    background: var(--m-well);
   }
   .m-compose textarea {
     resize: none;
   }
   .m-compose-actions {
     display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .m-icon.small {
+    width: 30px;
+    height: 30px;
+  }
+  /* the terminal's bar: back, the session's name in the middle, the desktop */
+  .m-head.center {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+  }
+  .m-head.center .m-title {
+    text-align: center;
+  }
+  .m-head-right {
+    display: flex;
     justify-content: flex-end;
+  }
+
+  /* the machines: cards with the latest numbers and their buttons */
+  .m-cards {
+    display: grid;
+    gap: 10px;
+  }
+  .m-machine {
+    margin: 0;
+    padding: 14px;
+  }
+  .m-machine[data-state="offline"] {
+    background: color-mix(in srgb, var(--m-raised) 55%, var(--m-page));
+  }
+  .m-mhead {
+    display: flex;
+    align-items: center;
     gap: 8px;
+    margin-bottom: 10px;
+  }
+  .m-mhead .m-name {
+    min-width: 0;
+  }
+  .m-ver {
+    margin-left: auto;
+    flex: none;
+  }
+  .m-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .m-nums {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+  }
+  .m-numv {
+    font-size: 14px;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-bar {
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 2px;
+    background: var(--m-fill);
+    overflow: hidden;
+  }
+  .m-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+  }
+  .m-agents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 10px;
+  }
+  .m-mfoot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .m-spacer {
+    flex: 1;
   }
 
   /* iOS zooms in on a focused field under 16 px - and stays zoomed: every
@@ -407,21 +498,37 @@
   & .m-app .m-field input {
     background: var(--m-raised);
   }
-  & .m-compose textarea {
-    font-family: var(--mono, monospace);
-    padding: 10px;
+  /* in the compose bubble: the bubble is the well */
+  & .m-app .m-compose textarea {
+    font: 14px/1.4 var(--mono, monospace);
+    padding: 6px 8px;
+    background: transparent;
+  }
+  & .m-app .m-compose textarea:focus,
+  & .m-app .m-compose textarea:focus-visible {
+    box-shadow: none;
   }
   & .m-app .m-ime {
     background: transparent;
   }
 
   /* the machine cards (tray.css): surfaces on the page, no borders, no shadows */
-  & .m-app .wcard,
-  & .m-app .offline-section {
+  & .m-app .wcard {
     border: 0;
     border-radius: 14px;
     box-shadow: none;
     background: var(--m-raised);
+  }
+  /* the offline machines: their cards under a heading */
+  & .m-app .offline-section {
+    margin-top: 16px;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    overflow: visible;
+  }
+  & .m-app .offline-section > summary {
+    padding: 8px 2px;
   }
   & .m-app .wcard[data-state="offline"] {
     background: color-mix(in srgb, var(--m-raised) 60%, var(--m-page));

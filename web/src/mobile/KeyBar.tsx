@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
-import { IconArrow, IconBackspace, IconCompose, IconKeyboard, IconKeyboardSwitch, IconPaste } from '../components/icons'
+import { IconArrow, IconBackspace, IconClose, IconCompose, IconEnter, IconKeyboard, IconKeyboardSwitch, IconPaste } from '../components/icons'
 import { encodeChar, encodeKey, modify, type Mods } from './keys'
 
 // The terminal's keyboard on a phone (docs/mobile.md):
@@ -8,9 +8,10 @@ import { encodeChar, encodeKey, modify, type Mods } from './keys'
 //   terminal focuses an invisible input that sends what is typed as it
 //   goes (an IME's composition - pinyin - when it is committed) and keeps
 //   itself empty;
-// - a toolbar over it: Esc, Tab, Ctrl for the next key, arrows, Ctrl+C,
-//   paste (these scroll sideways); at its right end a compose box (type or
-//   paste a whole text, send it at once), the app's own keyboard, hide;
+// - a toolbar over it: arrows, Enter, Esc, Tab, Ctrl for the next key,
+//   Ctrl+C, paste (these scroll sideways; a tap keeps the phone's keyboard
+//   up); at its right end a compose box (type or paste a whole text, send
+//   it at once), the app's own keyboard, hide;
 // - the app's own keyboard, two pages to swipe between - signs, digits and
 //   letters; Esc, F1-F12, Ins / Del, Home / End, PgUp / PgDn, arrows - with
 //   Ctrl, Shift and Alt for the next key (Lock: until tapped again).
@@ -160,8 +161,10 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
     }
   }
 
-  // a button that doesn't take the focus (the phone's keyboard stays up);
-  // an icon's is round (opts.round), a word's a rounded rectangle
+  // a button that doesn't take the focus (the phone's keyboard stays up:
+  // no focus moves on pointer or mouse down - iOS moves it on the latter -
+  // and should it go anyway, it comes back); an icon's is round
+  // (opts.round), a word's a rounded rectangle
   const btn = (label: string, onClick: () => void, opts: { on?: boolean; wide?: number; cls?: string; title?: string; icon?: ReactNode; round?: boolean } = {}) => (
     <button
       key={label + (opts.cls ?? '')}
@@ -170,7 +173,12 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
       title={opts.title}
       aria-label={opts.icon ? label : undefined}
       onPointerDown={(e) => e.preventDefault()}
-      onClick={onClick}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        const keep = modeRef.current === 'system'
+        onClick()
+        if (keep && modeRef.current === 'system' && document.activeElement !== ime.current) ime.current?.focus()
+      }}
     >
       {opts.icon ?? label}
     </button>
@@ -233,11 +241,12 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
         defaultValue={SENTINEL}
       />
       {mode === 'compose' && (
+        // a bubble: the text, cancel at its bottom left, send at its bottom right
         <div className="m-compose">
           <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste, then send it to the terminal" rows={3} />
           <div className="m-compose-actions">
-            <button className="m-btn small" onClick={() => setMode('none')}>
-              ✕
+            <button className="m-icon small" aria-label="Cancel" onClick={() => setMode('none')}>
+              <IconClose size={14} />
             </button>
             <button
               className="m-btn small primary"
@@ -257,13 +266,14 @@ export function KeyBar({ send, paste, ime }: { send: (s: string) => void; paste:
         {/* the scroller is taller than its clip: iOS shows its scroll bar anyway */}
         <div className="m-keys-clip">
           <div className="m-keys-scroll">
-            {btn('Esc', key('esc'))}
-            {btn('Tab', key('tab'))}
-            {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
             {arrow('up', true)}
             {arrow('down', true)}
             {arrow('left', true)}
             {arrow('right', true)}
+            {btn('Enter', key('enter'), { icon: <IconEnter size={18} />, round: true })}
+            {btn('Esc', key('esc'))}
+            {btn('Tab', key('tab'))}
+            {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
             {btn('Ctrl+C', () => send('\x03'))}
             {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
           </div>

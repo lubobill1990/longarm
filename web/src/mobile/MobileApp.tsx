@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LongarmSession } from '../api/sessions'
-import type { MetricsPoint, NodeInfo, PoolWorker } from '../api/types'
+import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
-import { IconBack, IconPlus, IconTerminal, IconTheme } from '../components/icons'
-import { OfflineRow, WorkerCard, type CardActions } from '../components/WorkerCard'
+import { IconBack, IconDesktop, IconPlus, IconTerminal, IconTheme } from '../components/icons'
 import { poolMachines } from '../lib/machines'
 import { TerminalView } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
 import { hasNativeDesktop, mobileApi, nativeURL, type MobileStatus, type SignInState } from './api'
 import { KeyBar } from './KeyBar'
+import { MachineCard } from './MachineCard'
 import { pasteText } from './keys'
 import '../tray/tokens.css'
 import '../tray/tray.css'
@@ -92,7 +92,7 @@ export function MobileApp() {
     <div className="m-app" data-route={route.kind}>
       {route.kind === 'machines' && <Machines status={st.data} onSignedOut={st.reload} theme={theme} />}
       {route.kind === 'machine' && <Machine worker={route.worker} />}
-      {route.kind === 'terminal' && <Terminal worker={route.worker} session={route.session} theme={theme} />}
+      {route.kind === 'terminal' && <Terminal worker={route.worker} session={route.session} />}
     </div>
   )
 }
@@ -143,9 +143,10 @@ function Reconnecting({ since, error, to }: { since?: number; error?: string; to
   )
 }
 
-function Header({ title, sub, back, right }: { title: string; sub?: string; back?: boolean; right?: React.ReactNode }) {
+/** Header: center puts the title in the middle (the terminal's bar), between back and right. */
+function Header({ title, sub, back, right, center }: { title: string; sub?: string; back?: boolean; right?: React.ReactNode; center?: boolean }) {
   return (
-    <header className="m-head">
+    <header className={`m-head${center ? ' center' : ''}`}>
       {back && (
         <button className="m-icon" aria-label="back" onClick={() => history.back()}>
           <IconBack size={18} />
@@ -155,7 +156,7 @@ function Header({ title, sub, back, right }: { title: string; sub?: string; back
         <div className="m-name">{title}</div>
         {sub && <div className="m-sub muted">{sub}</div>}
       </div>
-      {right}
+      {center ? <div className="m-head-right">{right}</div> : right}
     </header>
   )
 }
@@ -229,48 +230,15 @@ function SignIn({ status, onDone }: { status: MobileStatus; onDone: () => void }
 
 // ---------------------------------------------------------------- machines
 
-function asWorker(n: NodeInfo, history?: MetricsPoint[]): PoolWorker {
-  return { name: n.name ?? '', state: n.online ? 'online' : 'offline', since: n.last_seen, source: 'hub', metrics: n.metrics, node: n, history }
+function asWorker(n: NodeInfo): PoolWorker {
+  return { name: n.name ?? '', state: n.online ? 'online' : 'offline', since: n.last_seen, source: 'hub', metrics: n.metrics, node: n }
 }
-
-const HISTORY = 60 // samples kept per machine (5 minutes at one a 5 s poll)
-
-/** history: the cards' charts from the samples this page has seen (the hub's record has the latest one only). */
-function useHistory(nodes: NodeInfo[] | undefined): Map<string, MetricsPoint[]> {
-  const hist = useRef(new Map<string, MetricsPoint[]>())
-  const last = useRef(new Map<string, string>())
-  for (const n of nodes ?? []) {
-    const m = n.metrics
-    const name = n.name ?? ''
-    if (!m?.time || last.current.get(name) === m.time) continue
-    last.current.set(name, m.time)
-    const memTotal = Number(m.mem_total_bytes ?? 0)
-    const diskTotal = Number(m.disk_total_bytes ?? 0)
-    const p: MetricsPoint = {
-      time: m.time,
-      cpu: m.cpu_percent ?? 0,
-      mem: memTotal ? (Number(m.mem_used_bytes ?? 0) / memTotal) * 100 : 0,
-      disk: diskTotal ? (1 - Number(m.disk_free_bytes ?? 0) / diskTotal) * 100 : undefined,
-      net_rx: Number(m.net_rx_bytes_per_sec ?? 0),
-      net_tx: Number(m.net_tx_bytes_per_sec ?? 0),
-    }
-    hist.current.set(name, [...(hist.current.get(name) ?? []), p].slice(-HISTORY))
-  }
-  return hist.current
-}
-
 function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSignedOut: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
   const ms = usePoll(mobileApi.machines, 5000)
   const failing = useRetry(ms)
-  const hist = useHistory(ms.data)
   const now = Date.now()
-  const desktop = hasNativeDesktop()
-  const actions: CardActions = {
-    attach: (w) => go('w', w),
-    sessions: (w) => go('w', w),
-    desktop: desktop ? (w) => (location.href = nativeURL('desktop', w)) : undefined,
-  }
-  const workers = (ms.data ?? []).map((n) => asWorker(n, hist.get(n.name ?? '')))
+  const desktop = hasNativeDesktop() ? (w: string) => (location.href = nativeURL('desktop', w)) : undefined
+  const workers = (ms.data ?? []).map((n) => asWorker(n))
   const { active, offline } = poolMachines(workers, now)
   return (
     <>
@@ -297,9 +265,9 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
         <Reconnecting since={failing} error={ms.error} to="the hub" />
         {!ms.data && !ms.error && <Skeleton card lines={4} label="asking the hub…" />}
         {ms.data && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
-        <div className="cards">
+        <div className="m-cards">
           {active.map((m) => (
-            <WorkerCard key={m.key} m={m} now={now} actions={actions} />
+            <MachineCard key={m.key} m={m} now={now} terminal={(w) => go('w', w)} desktop={desktop} />
           ))}
         </div>
         {offline.length > 0 && (
@@ -307,9 +275,11 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
             <summary>
               <span className="summary-title">Offline ({offline.length})</span>
             </summary>
-            {offline.map((m) => (
-              <OfflineRow key={m.key} m={m} actions={actions} />
-            ))}
+            <div className="m-cards">
+              {offline.map((m) => (
+                <MachineCard key={m.key} m={m} now={now} terminal={(w) => go('w', w)} />
+              ))}
+            </div>
           </details>
         )}
         <p className="muted small m-foot">Longarm {status.version}</p>
@@ -406,7 +376,7 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
 
 // ---------------------------------------------------------------- terminal
 
-function Terminal({ worker, session, theme }: { worker: string; session: string; theme: [ThemePref, (p: ThemePref) => void] }) {
+function Terminal({ worker, session }: { worker: string; session: string }) {
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
   const bracketed = useRef<() => boolean>(undefined)
   const ime = useRef<HTMLInputElement>(null)
@@ -429,7 +399,19 @@ function Terminal({ worker, session, theme }: { worker: string; session: string;
   }, [])
   return (
     <div className="m-termpage" style={{ height: v.h, top: v.top }}>
-      <Header title={session} sub={worker} back right={<ThemeButton theme={theme} />} />
+      <Header
+        title={session}
+        sub={worker}
+        back
+        center
+        right={
+          hasNativeDesktop() && (
+            <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
+              <IconDesktop size={18} />
+            </button>
+          )
+        }
+      />
       {/* a tap on the terminal brings up the phone's keyboard (a drag scrolls) */}
       <div className="m-term" onClick={() => ime.current?.focus()}>
         <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />
