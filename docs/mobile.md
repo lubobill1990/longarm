@@ -62,6 +62,9 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   input doubles letters with Android keyboards); a toolbar (Esc, Tab, Ctrl,
   arrows, Ctrl+C, paste, compose a text and send it whole), the app's own
   keyboard (F1-F12, Ins / Del, Home / End, PgUp / PgDn, Ctrl / Shift / Alt).
+  The machine list shows each machine's latest numbers (CPU, memory,
+  disk, network, agents) with Terminal and Desktop on the card - no
+  charts: the phone asks only while the app is open.
   The look: areas are colours, not lines - raised surfaces on the page,
   filled buttons (icons round, words rounded rectangles), no borders; the
   WKWebView's form row over the keyboard is removed (iOS). Back from
