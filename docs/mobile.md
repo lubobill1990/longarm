@@ -89,21 +89,27 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   `core.OpenDesktop` (internal/mobile/desktop.go: RemoteDesktop.Stream,
   H.264 only, acks for flow control, a new stream after a session
   switch; a new stream by itself when the connection goes - the phone
-  locked, another network). Two touch modes, the bar's mode button (kept):
+  locked, another network). Two touch modes (the bar's first tab, kept):
   the trackpad - drag moves the pointer, tap clicks, two-finger tap
-  right-clicks, hold then drag drags (selects), the zoomed view follows the
-  pointer - and direct touch - tap clicks where you touch, drag drags
-  (selects), hold right-clicks, two fingers move a zoomed view; both: two
-  fingers scroll, pinch zooms, the bar's Right-click button. While the
+  right-clicks, hold then drag drags (selects), a zoomed view follows the
+  pointer near its edges - and direct touch - tap clicks where you touch,
+  drag drags (selects), hold right-clicks; both: pinch zooms around the
+  fingers, two fingers scroll - zoomed in, they move the view. While the
   finger moves the pointer, the worker's (late) cursor positions are
-  ignored - taking them made the pointer jump back. The keyboard
-  button opens the soft keyboard: text goes as Unicode, the IME's
-  composing text as it changes (Backspace over what changed), Backspace /
-  Enter / arrows as keys; the bar has Esc, the Windows key,
-  Ctrl+Alt+Del and the picture quality (internal/rdesk/quality; "auto" by
-  default, which follows the connection - mobile data gets a smaller
-  picture; the choice is kept).
-- `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
+  ignored - taking them made the pointer jump back.
+  The bar along the bottom is a page of the core's (`#/desk/<worker>`,
+  web/src/mobile/DeskBar.tsx) in a web view of the viewer's own, so its
+  keyboard is the terminal's (KeyBar with a desktop target: named keys go
+  as scan codes - `Desktop.Press`, internal/mobile/keys.go - text as
+  Unicode; Win among the modifiers): tabs for the touch mode, all windows
+  (Win+Tab), the keyboard and settings - picture quality
+  (internal/rdesk/quality; "auto" by default, which follows the
+  connection; kept), the display, privacy mode and lock when leaving (what
+  the worker can), Ctrl+Alt+Del, disconnect. Messages go both ways: the
+  page posts (WKScriptMessageHandler `longarmDesk`, the Android
+  `LongarmDesk` interface), the viewer calls `window.longarmDesk` with the
+  touch mode and the core's `Info` (DesktopInfo JSON). The picture fits
+  above the bar and the keyboard.- `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
   computer, for working on the UI.
 
 ## Phases

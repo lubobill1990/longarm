@@ -488,7 +488,7 @@
    field of the app is 16 px (over tray.css's 13 px, a stronger selector),
    and main.tsx turns the zoom off (maximum-scale=1). A field is a well in
    the page's colour, no border. */
-  & :is(.m-app input:not([type="checkbox"]), .m-app textarea:not(.xterm-helper-textarea), .m-app select) {
+  & :is(.m-app, .m-desk) :is(input:not([type="checkbox"]), textarea:not(.xterm-helper-textarea), select) {
     font-size: 16px;
     border: 0;
     border-radius: 10px;
@@ -499,16 +499,16 @@
     background: var(--m-raised);
   }
   /* in the compose bubble: the bubble is the well */
-  & .m-app .m-compose textarea {
+  & :is(.m-app, .m-desk) .m-compose textarea {
     font: 14px/1.4 var(--mono, monospace);
     padding: 6px 8px;
     background: transparent;
   }
-  & .m-app .m-compose textarea:focus,
-  & .m-app .m-compose textarea:focus-visible {
+  & :is(.m-app, .m-desk) .m-compose textarea:focus,
+  & :is(.m-app, .m-desk) .m-compose textarea:focus-visible {
     box-shadow: none;
   }
-  & .m-app .m-ime {
+  & :is(.m-app, .m-desk) .m-ime {
     background: transparent;
   }
 
@@ -563,11 +563,11 @@
 
   /* every button: the fill its rule set (--btn), no border - tray.css's
      hover (which sticks after a tap on a phone) doesn't change it */
-  & .m-app :is(.m-key, .m-btn, .m-icon, .m-link) {
+  & :is(.m-app, .m-desk) :is(.m-key, .m-btn, .m-icon, .m-link) {
     border: 0;
     background: var(--btn, transparent);
   }
-  & .m-app :is(.m-key, .m-btn, .m-icon, .m-link):hover:not(:disabled) {
+  & :is(.m-app, .m-desk) :is(.m-key, .m-btn, .m-icon, .m-link):hover:not(:disabled) {
     border: 0;
     background: var(--btn, transparent);
   }
@@ -591,5 +591,130 @@
 @keyframes m-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* the desktop viewer's bar (DeskBar): a web view of its own over the
+   picture - the page shows through */
+:root[data-app="tray"].m-desk-page,
+:root[data-app="tray"].m-desk-page body,
+:root[data-app="tray"].m-desk-page #root {
+  background: transparent;
+}
+:root[data-app="tray"] {
+  & .m-desk {
+    --m-page: var(--surface-2);
+    --m-raised: var(--surface);
+    --m-well: var(--surface-2);
+    --m-fill: rgba(30, 24, 14, 0.06);
+    --m-fill-down: rgba(30, 24, 14, 0.14);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    color: var(--text);
+  }
+  &[data-theme="dark"] .m-desk {
+    --m-page: var(--bg);
+    --m-well: var(--bg);
+    --m-fill: rgba(255, 250, 240, 0.08);
+    --m-fill-down: rgba(255, 250, 240, 0.17);
+  }
+  & .m-desk .m-keybar {
+    padding-bottom: 8px;
+  }
+  & .m-desk .m-keybar[data-bare] {
+    padding: 0;
+    background: transparent;
+  }
+  & .m-tabs {
+    display: flex;
+    background: var(--m-raised);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+  }
+  & .m-desk .m-tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    height: auto;
+    padding: 6px 0 4px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 11px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  & .m-desk .m-tab:hover:not(:disabled) {
+    border: 0;
+    background: transparent;
+  }
+  & .m-desk .m-tab:active {
+    background: var(--m-fill);
+  }
+  & .m-desk .m-tab.on {
+    color: var(--accent);
+  }
+  & .m-sheet {
+    background: var(--m-raised);
+    border-radius: 16px 16px 0 0;
+    padding: 12px 14px 6px;
+    display: grid;
+    gap: 14px;
+    max-height: 440px; /* not vh: the view is the bar's own height */
+    overflow-y: auto;
+  }
+  & .m-sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & .m-sheet-label {
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  & .m-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .m-desk .m-chip {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-fill);
+    color: var(--text);
+    font-size: 13px;
+  }
+  & .m-desk .m-chip:hover:not(:disabled) {
+    border: 0;
+    background: var(--m-fill);
+  }
+  & .m-desk .m-chip.on,
+  & .m-desk .m-chip.on:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & .m-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  & .m-toggle > span {
+    flex: 1;
+    display: grid;
+    gap: 2px;
+  }
+  & .m-sheet-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & .m-app .m-btn.danger,
+  & .m-desk .m-btn.danger {
+    color: var(--red-ink, var(--red));
   }
 }

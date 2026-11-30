@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LongarmSession } from '../api/sessions'
 import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
@@ -10,7 +10,8 @@ import { Skeleton } from '../tray/ui'
 import { hasNativeDesktop, mobileApi, nativeURL, type MobileStatus, type SignInState } from './api'
 import { KeyBar } from './KeyBar'
 import { MachineCard } from './MachineCard'
-import { pasteText } from './keys'
+import { DeskBar } from './DeskBar'
+import { terminalKeys } from './keys'
 import '../tray/tokens.css'
 import '../tray/tray.css'
 import '../sessions/sessions.css'
@@ -24,10 +25,11 @@ import './mobile.css'
 // Routes are the hash: #/ (machines), #/w/<worker>, #/w/<worker>/s/<session>
 // - the phone's back gesture / button goes back through them.
 
-type Route = { kind: 'machines' } | { kind: 'machine'; worker: string } | { kind: 'terminal'; worker: string; session: string }
+type Route = { kind: 'machines' } | { kind: 'machine'; worker: string } | { kind: 'terminal'; worker: string; session: string } | { kind: 'desk'; worker: string }
 
 function parseRoute(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+  if (p[0] === 'desk' && p[1]) return { kind: 'desk', worker: p[1] } // the native desktop viewer's bar (DeskBar)
   if (p[0] === 'w' && p[1]) return p[2] === 's' && p[3] ? { kind: 'terminal', worker: p[1], session: p[3] } : { kind: 'machine', worker: p[1] }
   return { kind: 'machines' }
 }
@@ -81,6 +83,8 @@ export function MobileApp() {
   const st = usePoll(mobileApi.status, 0)
   const stFailing = useRetry(st)
   const theme = useMobileTheme()
+  // the native desktop viewer's bar: a web view of its own over the picture
+  if (route.kind === 'desk') return <DeskBar worker={route.worker} />
   if (!st.data)
     return (
       <div className="m-app">
@@ -381,7 +385,7 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
   const bracketed = useRef<() => boolean>(undefined)
   const ime = useRef<HTMLInputElement>(null)
   const sendText = useCallback((s: string) => send.current?.(new TextEncoder().encode(s)), [])
-  const paste = useCallback((t: string) => sendText(pasteText(t, !!bracketed.current?.())), [sendText])
+  const keys = useMemo(() => terminalKeys(sendText, () => !!bracketed.current?.()), [sendText])
   // the visible part: the soft keyboard takes the rest, and iOS scrolls the
   // page to the focused input - the terminal page follows (visualViewport)
   const vp = () => ({ h: window.visualViewport?.height ?? window.innerHeight, top: window.visualViewport?.offsetTop ?? 0 })
@@ -416,7 +420,7 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
       <div className="m-term" onClick={() => ime.current?.focus()}>
         <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />
       </div>
-      <KeyBar send={sendText} paste={paste} ime={ime} />
+      <KeyBar keys={keys} ime={ime} />
     </div>
   )
 }

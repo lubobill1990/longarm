@@ -34,6 +34,8 @@ export interface Mods {
   ctrl?: boolean
   alt?: boolean
   shift?: boolean
+  /** the Windows key (the desktop's key bar) */
+  win?: boolean
 }
 
 /** text with Ctrl / Alt held: Ctrl+letter is its control code (Ctrl+C = 0x03), Alt prefixes ESC. */
@@ -82,4 +84,55 @@ export function encodeChar(lower: string, upper: string, m: Mods = {}): string {
 export function pasteText(text: string, bracketed: boolean): string {
   const t = text.replace(/\r\n?/g, '\n').replace(/\n/g, '\r')
   return bracketed ? `\x1b[200~${t}\x1b[201~` : t
+}
+
+/**
+ * What the key bar types into (KeyBar): a terminal (escape sequences,
+ * terminalKeys) or the remote desktop (keys by name and text, the native
+ * viewer's DeskBar).
+ */
+export interface KeyTarget {
+  /** text the phone's keyboard typed (an IME's when committed), with the one-key modifiers */
+  text(s: string, m: Mods): void
+  /** a named key (KEYS: esc, f5, up...) or a character's key ("c") with modifiers */
+  key(name: string, m: Mods): void
+  /** a key of the app's keyboard: lower, or upper with Shift */
+  char(lower: string, upper: string, m: Mods): void
+  /** a whole text: the compose box, a paste */
+  paste(text: string): void
+}
+
+/** The terminal's keys: xterm's encodings; a paste bracketed when the program asked (bracketed()). */
+export function terminalKeys(send: (s: string) => void, bracketed: () => boolean): KeyTarget {
+  return {
+    text: (s, m) => send(modify(s, !!m.ctrl, !!m.alt)),
+    key: (name, m) => send(name.length === 1 ? encodeChar(name, name.toUpperCase(), m) : encodeKey(name, m)),
+    char: (lower, upper, m) => send(encodeChar(lower, upper, m)),
+    paste: (t) => send(pasteText(t, bracketed())),
+  }
+}
+
+/** A message to the native desktop viewer (DeskBar): a key by name with modifiers, or text. */
+export type DeskInput = { t: 'key'; key: string; mods: string } | { t: 'text'; s: string }
+
+const modNames = (m: Mods) => (['ctrl', 'alt', 'shift', 'win'] as const).filter((k) => m[k]).join(',')
+
+/**
+ * The remote desktop's keys: named keys go as key presses (the core's scan
+ * codes); text as Unicode - but a character typed with Ctrl / Alt / Win is
+ * its key with them (Ctrl+C copies).
+ */
+export function desktopKeys(post: (m: DeskInput) => void): KeyTarget {
+  const held = (m: Mods) => !!(m.ctrl || m.alt || m.win)
+  const key = (name: string, m: Mods) => post({ t: 'key', key: name, mods: modNames(m) })
+  const text = (s: string, m: Mods) => {
+    if (!held(m)) return s && post({ t: 'text', s })
+    for (const c of s) key(c.toLowerCase(), c !== c.toLowerCase() ? { ...m, shift: true } : m)
+  }
+  return {
+    text,
+    key,
+    char: (lower, upper, m) => (held(m) ? key(lower, m) : text(m.shift ? upper : lower, {})),
+    paste: (t) => post({ t: 'text', s: t.replace(/\r\n?/g, '\n') }),
+  }
 }

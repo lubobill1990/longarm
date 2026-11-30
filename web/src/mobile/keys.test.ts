@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeChar, encodeKey, modify, pasteText } from './keys'
+import { encodeChar, encodeKey, modify, pasteText, desktopKeys, terminalKeys, type DeskInput } from './keys'
 
 describe('modify', () => {
   it('Ctrl makes control codes', () => {
@@ -46,5 +46,33 @@ describe('encodeChar and pasteText', () => {
   it('pastes line ends as Enter, bracketed when asked', () => {
     expect(pasteText('a\r\nb\nc', false)).toBe('a\rb\rc')
     expect(pasteText('x', true)).toBe('\x1b[200~x\x1b[201~')
+  })
+})
+
+describe('key targets', () => {
+  it('the terminal: escape sequences, Ctrl+C its control code, a bracketed paste', () => {
+    const out: string[] = []
+    const k = terminalKeys((s) => out.push(s), () => true)
+    k.key('c', { ctrl: true })
+    k.key('up', {})
+    k.text('a', { alt: true })
+    k.paste('x\ny')
+    expect(out).toEqual(['\x03', '\x1b[A', '\x1ba', '\x1b[200~x\ry\x1b[201~'])
+  })
+  it('the desktop: keys by name, text as text, a held modifier makes it a key', () => {
+    const out: DeskInput[] = []
+    const k = desktopKeys((m) => out.push(m))
+    k.key('tab', { win: true })
+    k.text('hé', {})
+    k.text('C', { ctrl: true })
+    k.char('1', '!', { shift: true })
+    k.char('a', 'A', { alt: true })
+    expect(out).toEqual([
+      { t: 'key', key: 'tab', mods: 'win' },
+      { t: 'text', s: 'hé' },
+      { t: 'key', key: 'c', mods: 'ctrl,shift' },
+      { t: 'text', s: '!' },
+      { t: 'key', key: 'a', mods: 'alt' },
+    ])
   })
 })

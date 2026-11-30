@@ -46,6 +46,9 @@ public class LongarmCorePlugin: CAPPlugin, CAPBridgedPlugin {
     /// of the screen: gone. Its content view gets a subclass of its own
     /// class with no inputAccessoryView (what Capacitor's Keyboard plugin
     /// does).
+    /// the core's page (token included): the desktop viewer's bar is a page of it
+    static var pageURL: String?
+
     static func hideInputAccessory(_ webView: WKWebView) {
         guard let content = webView.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
               let base: AnyClass = object_getClass(content) else { return }
@@ -75,6 +78,7 @@ public class LongarmCorePlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject(err.localizedDescription)
                     return
                 }
+                LongarmCorePlugin.pageURL = url
                 call.resolve(["url": url + "&desktop=1"])
             } catch {
                 call.reject(error.localizedDescription)

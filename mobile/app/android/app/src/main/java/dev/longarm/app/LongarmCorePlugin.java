@@ -18,13 +18,17 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  */
 @CapacitorPlugin(name = "LongarmCore")
 public class LongarmCorePlugin extends Plugin {
+    /** the core's page (token included): the desktop viewer's bar is a page of it */
+    static volatile String pageURL;
+
     @PluginMethod
     public void start(PluginCall call) {
         final String files = getContext().getFilesDir().getAbsolutePath();
         new Thread(() -> {
             try {
                 JSObject r = new JSObject();
-                r.put("url", core.Core.start(files) + "&desktop=1");
+                pageURL = core.Core.start(files);
+                r.put("url", pageURL + "&desktop=1");
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? e.toString() : e.getMessage());
