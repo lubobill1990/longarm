@@ -7,7 +7,7 @@ import { desktopKeys, type DeskInput } from './keys'
 // along the bottom of the picture (#/desk/<worker>), so its keyboard is
 // the terminal's (KeyBar: the phone's keyboard, the toolbar, the app's
 // keyboard, compose). A tab bar - the touch mode, all windows (Task View),
-// the keyboard, settings - and the settings sheet: picture quality, the
+// the keyboard, settings; hidden while the keyboard is up - and the settings sheet: picture quality, the
 // display, privacy mode, lock when leaving, Ctrl+Alt+Del, disconnect.
 //
 // It talks to the viewer by messages (post: WKScriptMessageHandler
@@ -177,6 +177,8 @@ export function DeskBar({ worker }: { worker: string }) {
         </div>
       )}
       <KeyBar keys={keys} ime={ime} desktop api={api} onMode={onMode} />
+      {/* the keyboard up: no tabs (its hide button brings them back) - room for the picture */}
+      {!keyboardOn && (
       <nav className="m-tabs">
         {tab(touch ? 'Touch' : 'Trackpad', touch ? <IconTouch size={20} /> : <IconPointer size={20} />, false, () => post({ t: 'mode' }))}
         {tab('All windows', <IconWindows size={20} />, false, () => post({ t: 'key', key: 'tab', mods: 'win' }))}
@@ -190,6 +192,7 @@ export function DeskBar({ worker }: { worker: string }) {
           setSheet(!sheet)
         })}
       </nav>
+      )}
     </div>
   )
 }
