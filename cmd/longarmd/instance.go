@@ -12,6 +12,7 @@ import (
 
 	"longarm/internal/hubclient"
 	"longarm/internal/longarmd"
+	"longarm/internal/nodeid"
 	"longarm/internal/pki"
 )
 
@@ -28,10 +29,30 @@ func instanceSignIn(dataDir string, name *string) error {
 	}
 	if *name == "" {
 		host, _ := os.Hostname()
-		host, _, _ = strings.Cut(host, ".")
-		*name = longarmd.InstanceWorkerName(strings.ToLower(host), inst)
+		*name = longarmd.InstanceWorkerName(hostNodeName(host), inst)
 	}
 	return nil
+}
+
+// hostNodeName turns a host name into a node name as the hub does for a
+// worker that names none (hub sanitizeName): the first label, lower case,
+// anything else a dash.
+func hostNodeName(host string) string {
+	host, _, _ = strings.Cut(strings.ToLower(host), ".")
+	var b strings.Builder
+	for _, r := range host {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	n := strings.Trim(b.String(), "-_")
+	if n == "" {
+		n = "worker"
+	}
+	return nodeid.SafeName(n, "w-")
 }
 
 // instanceArg finds --instance in args (before "--"; a value of its own or

@@ -1,8 +1,8 @@
 # Several hubs on one client
 
 Status: the CLI (`longarm hub`, `--hub`, `<worker>@<hub>`, `ls
---all-hubs`), the tray and the phone app are implemented; workers are not.
-Follow-ups: todo/multi-hub.md.
+--all-hubs`), the tray, the phone app and worker instances (section 6)
+are implemented. Follow-ups: todo/multi-hub.md.
 
 ## 1. Goal
 
@@ -21,8 +21,8 @@ second one meant a second config dir and `LONGARM_CONFIG_DIR` by hand.
 
 Non-goals (v1): operations between two hubs' workers (handoff, port links,
 `cp`, worker-to-worker transfers need both ends under one hub's CA - they
-are refused with an error saying so); a worker (longarmd) serving two hubs
-(section 6).
+are refused with an error saying so). A machine that is a worker for two
+hubs runs a worker instance for each (section 6).
 
 ## 2. Model: a hub is a config dir
 
@@ -140,22 +140,87 @@ a Hub list once there are two hubs, with "Add a hub…": a sign-in under a
 name of the phone's, selected when done; signing out of a hub other than
 `default` forgets it. docs/mobile.md "Several hubs".
 
-## 6. Workers (not planned for v1)
+## 6. Worker instances: several workers on one machine (implemented)
 
-A machine can already run a second `longarmd` for another hub by hand: a
-service of another name (`longarmd service --name longarmd-work`), its own
-`--data-dir` and another `--listen` port (the admin worker does the same
-with `longarmd-admin` and 127.0.0.1:7702). With shared isolation (the
-default) both run their jobs as the same OS user - the same files and
-credentials, which is what one person with two hubs wants. What a
-supported setup needs first, see todo/multi-hub.md:
+A machine can serve several hubs - or several accounts of one hub - by
+running a worker **instance** for each. The worker installers set up is
+the *primary*; an instance has a name, and every `longarmd` command takes
+`--instance NAME` (env `LONGARM_INSTANCE`):
 
-- **updates**: both services run one installed copy; two hubs on
-  different versions or channels would update it back and forth;
-- **toolchains** are installed machine-wide: two hubs' profiles disagree;
-- **remote desktop**: the virtual display and audio drivers are per
-  machine;
-- **per-user isolation**: OS accounts are `la-<user>`; two hubs run by
-  different people may both have a `bob`, who must not share an account
-  (another `[isolation] account_prefix` for the second worker);
-- the tray manages one worker of this machine.
+```sh
+longarmd instance add work                        # its data dir and longarmd.toml
+longarmd --instance work login work.example.com   # sign it in: its own hub, always named
+longarmd --instance work service install          # or session-mode install (Windows)
+longarmd --instance work status
+longarmd instance ls [--json]                     # hub, port, how it runs, data dir
+longarmd instance rm work                         # after leave and uninstall
+```
+
+The daemon already keyed everything by its data dir: the lock, the local
+API pipe or socket, tsnet state, certificates, jobs. What an instance
+derives from its name:
+
+| | primary | instance `NAME` |
+|---|---|---|
+| data dir | `~/.longarm`, `C:\ProgramData\Longarm\longarmd`, `/var/lib/longarmd` | the same + `-NAME`; `LONGARM_DATA_DIR` (the MSI sets it machine-wide for the primary) does not count, only `--data-dir` |
+| service / session task | `longarmd` / `LongarmWorker-<sid>` | `longarmd-NAME` / `LongarmWorker-<sid>-NAME` |
+| listen | 127.0.0.1:7701 | the first free port from 7703 (7702: the admin worker) |
+| worker name at sign-in | the host name | `<host>-NAME` - names are per hub, two instances on one hub need two |
+| sign-in hub when none is given | `hub.toml`, the MSI's, the build's | none: the hub is always named (the installer's is the primary's) |
+| self-update, toolchains | yes | no: it restarts when the primary updated the binary |
+| per-user account prefix | `la-` | `la<first 4 of NAME>-`, and it must differ from every other worker's |
+
+**`longarmd.toml`.** On first use (`run`, `join`, `login`, `service
+install`, `session-mode install`) an instance's `longarmd.toml` gets what
+it doesn't say yet: `instance = "NAME"` (so a worker started with only
+`--data-dir` - a service unit, the session host - knows it is one), its
+`listen`, `[update] disabled = true` + `follow_binary = true`,
+`[toolchain] disabled = true` and `[isolation] account_prefix`. Under
+per-user isolation without a prefix of its own it refuses to start.
+
+**The registry** (`instances.json`: `C:\ProgramData\Longarm\` or
+`/var/lib/longarm/` for root, LocalSystem and elevated administrators,
+else `~/.longarm-instances.json`) keeps ports and prefixes apart and tells
+installers what to restart or remove.
+
+**Updates.** Only the primary updates the one installed binary; two hubs
+on different versions or channels would otherwise replace it back and
+forth. An instance checks the binary every minute
+(`[update] follow_binary`) and restarts once it changed and stayed so;
+jobs keep running in their shims. Its hub can't update it (`longarm
+worker update` says self-update is off) - update the primary, or the
+package. The design first also refused self-update targets older than the
+binary on disk; with only the primary updating there is nothing to flip,
+and the hub's rollbacks to an older version must keep working.
+
+**Toolchains** install into machine-wide places: off on instances, and a
+machine-wide lock (`toolchain.lock` next to the registry) keeps two
+workers from installing at once - the one that finds it busy waits and
+tries again.
+
+**Per-user isolation.** Each instance's accounts have its own prefix, so
+`bob` of one hub and `bob` of another never share an OS account. The
+loopback rules (Linux, nftables) stay one table, `inet longarm`: they keep
+their tags in the conntrack mark, which a table per instance would clear
+for the others. Each per-user worker records its accounts in
+`/run/longarm/loopguard/owner-<instance>.json` and applies the union - so
+one instance's accounts are also kept from another's.
+
+**Installers.** The MSI upgrade restarts instance services (they are in
+the machine's registry); a session-mode instance comes back with its
+task's 5-minute repetition. The deb/rpm `postinst` restarts instance
+services and `prerm` stops them, leaves their hubs and removes their
+units (`longarmd instance units`, plumbing). Instance system dirs below
+ProgramData or /var/lib are created locked down like the system data dir.
+
+**Security.** Instances under one OS account share it: its files and
+credentials (git, gh, `~/.claude`), and each other's data dirs - a job
+from one hub can read the other instance's node key. That is fine for one
+person's two hubs or accounts. To keep them apart, run the instances as
+different OS accounts (`service install --user`), or with per-user
+isolation.
+
+**Machine-wide, shared as they are:** the remote-desktop service, the
+virtual display and audio drivers, and the Longarm Update service (it
+installs from the hub the MSI recorded). The tray shows the primary
+worker. Both: todo/multi-hub.md.

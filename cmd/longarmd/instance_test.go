@@ -24,3 +24,12 @@ func TestInstanceArg(t *testing.T) {
 		}
 	}
 }
+
+// An instance's default name starts with the host's, as the hub makes it.
+func TestHostNodeName(t *testing.T) {
+	for host, want := range map[string]string{"Box.corp.example.com": "box", "CPC_1 x": "cpc_1-x", "1234": "w-1234", "...": "worker"} {
+		if got := hostNodeName(host); got != want {
+			t.Errorf("%q: %q, want %q", host, got, want)
+		}
+	}
+}

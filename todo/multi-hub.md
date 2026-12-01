@@ -28,13 +28,37 @@ are refused (one command, one hub): their workers trust one hub's CA. A
 copy could go through the client (get from one, put to the other); a
 handoff needs both ends to trust each other's endorsements.
 
-## A worker for two hubs
+## Worker instances in the tray
 
-A second `longarmd` for another hub works by hand (another service name,
-data dir and listen port, as the admin worker does). A supported setup
-needs: one owner of updates for the one installed copy (two hubs on
-different versions or channels would update it back and forth);
-toolchain profiles of two hubs on one machine; the remote-desktop drivers
-shared; another `[isolation] account_prefix` with per-user isolation (two
-hubs' `bob`s are not the same person); the tray managing two workers.
-docs/multi-hub.md section 6.
+The tray shows and signs in the primary worker only (`Options.LongarmdDataDir`,
+internal/tray WorkerTab): instances are `longarmd instance` on the command
+line. The tray could list the registry (`longarmd.AllInstances`), show each
+instance's state and hub, and add one: `instance add`, its sign-in (client
+sign-in's flow with an instance `DataDir` and an explicit hub), install as
+a session task. docs/multi-hub.md section 6.
+
+## Worker instances and the MSI
+
+- MSI uninstall removes the primary's service and session task only;
+  instance services and tasks stay, pointing at a deleted longarmd.exe.
+  The uninstall custom action could run `longarmd instance units` (as the
+  deb's prerm does) and remove them.
+- An MSI upgrade restarts instance services (machine registry), but not a
+  session-mode instance's task: those are in the user's own registry
+  (`~/.longarm-instances.json`), which the SYSTEM-run installer doesn't
+  read; the task's 5-minute repetition brings it back. Recording session
+  instances in the machine registry too (the elevated install step) would
+  let `msiupgrade.Restart` run them at once.
+
+## Instances and machine-wide services
+
+- `longarm worker update` on an instance says self-update is off; the
+  Longarm Update service installs from the hub the MSI recorded only. An
+  instance's owner can't update the machine from their hub.
+- The remote-desktop service accepts the SIDs in HKLM
+  `Software\Longarm\Desktop\Clients`: an instance running as another
+  account needs `longarmd desktop-service install --client` for it; the
+  virtual display is last-writer-wins between two viewers.
+- Each instance reports the whole machine's CPU and memory to its hub, so
+  two hubs may both fill it; per-instance limits (`limits.json`) keep them
+  apart by hand.
