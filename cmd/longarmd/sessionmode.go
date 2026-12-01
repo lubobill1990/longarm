@@ -80,11 +80,18 @@ longarmd login, no elevation needed.`,
 			if err != nil {
 				return err
 			}
-			if cmd.Flags().Changed("data-dir") {
+			inst := longarmd.Instance()
+			if cmd.Flags().Changed("data-dir") || inst != "" {
 				args = append(args, "--data-dir", dir) // the host runs with the task's (default) environment
 			}
-			return longarmd.InstallSessionTask(longarmd.SessionInstallOptions{UserSID: sid, HostExe: exe, HostArgs: args,
-				Start: true, DataDir: dir, Sched: longarmd.Schtasks{}, Out: os.Stdout})
+			if err := longarmd.EnsureInstanceConfig(dir, inst); err != nil {
+				return err
+			}
+			if err := longarmd.InstallSessionTask(longarmd.SessionInstallOptions{UserSID: sid, HostExe: exe, HostArgs: args,
+				Start: true, DataDir: dir, Sched: longarmd.Schtasks{}, Out: os.Stdout}); err != nil {
+				return err
+			}
+			return longarmd.RecordInstanceRun(inst, "session", longarmd.SessionTaskName(sid), sid)
 		},
 	}
 	install.Flags().StringVar(&sid, "user-sid", "", "the user whose logon starts the worker (default: you)")
@@ -104,7 +111,10 @@ longarmd login, no elevation needed.`,
 			if err != nil {
 				return err
 			}
-			return longarmd.RemoveSessionTask(longarmd.Schtasks{}, sid, dir, os.Stdout)
+			if err := longarmd.RemoveSessionTask(longarmd.Schtasks{}, sid, dir, os.Stdout); err != nil {
+				return err
+			}
+			return longarmd.RecordInstanceRun(longarmd.Instance(), "", "", "")
 		},
 	}
 	uninstall.Flags().StringVar(&sid, "user-sid", "", "whose task (default: yours)")

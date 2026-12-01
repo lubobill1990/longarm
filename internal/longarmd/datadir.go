@@ -55,24 +55,48 @@ type dataDirEnv struct {
 	elevated bool   // Windows: an elevated administrator (not LocalSystem)
 	sysDir   string // the OS's system data dir, "" = none
 	inUse    func(dir string) bool
+	// instance: a worker instance's dirs ("" = the primary; instance.go)
+	instance string
 }
 
 // DefaultDataDir is longarmd's data dir when neither --data-dir nor
-// LONGARM_DATA_DIR names one (see the table above).
-func DefaultDataDir() string { return defaultDataDir(currentDataDirEnv()) }
+// LONGARM_DATA_DIR names one (see the table above); an instance's when one
+// is selected (SetInstance).
+func DefaultDataDir() string { return defaultDataDir(instanceEnv(currentDataDirEnv(), instance)) }
 
 // SystemDataDir is the OS's data dir for longarmd as root / LocalSystem
 // (/var/lib/longarmd, C:\ProgramData\Longarm\longarmd), "" on macOS.
 func SystemDataDir() string { return currentDataDirEnv().sysDir }
 
+// instanceEnv is e for instance name: its system dir is the system dir +
+// "-NAME" (and its home dir ~/.longarm-NAME, homeDir).
+func instanceEnv(e dataDirEnv, name string) dataDirEnv {
+	if name == "" {
+		return e
+	}
+	e.instance = name
+	if e.sysDir != "" {
+		e.sysDir += instanceSuffix(name)
+	}
+	return e
+}
+
 func (e dataDirEnv) homeDir() string {
 	if e.home == "" {
-		return homeDataDirName
+		return homeDataDirName + instanceSuffix(e.instance)
 	}
-	return filepath.Join(e.home, homeDataDirName)
+	return filepath.Join(e.home, homeDataDirName+instanceSuffix(e.instance))
 }
 
 func defaultDataDir(e dataDirEnv) string {
+	if e.instance != "" {
+		// LONGARM_DATA_DIR is the primary's (the MSI sets it machine-wide);
+		// no legacy dirs to adopt
+		if e.system && e.sysDir != "" {
+			return e.sysDir
+		}
+		return e.homeDir()
+	}
 	if d := e.getenv(DataDirEnv); d != "" {
 		return d
 	}
@@ -160,7 +184,7 @@ type ServiceDir struct {
 // Per-user isolation also needs the users dir reachable by the accounts
 // (Unix: every parent o+x), which a home dir like /root is not.
 func ResolveServiceDataDir(r ServiceDirRequest) (ServiceDir, error) {
-	return resolveServiceDataDir(r, currentDataDirEnv(), runtime.GOOS, lookupHome, userspace.CheckReachable)
+	return resolveServiceDataDir(r, instanceEnv(currentDataDirEnv(), instance), runtime.GOOS, lookupHome, userspace.CheckReachable)
 }
 
 func lookupHome(name string) (string, error) {
@@ -257,10 +281,20 @@ func samePath(a, b string) bool {
 // refused - see secureSystemDir.
 func EnsureSystemDataDir(dir string) error {
 	sys := SystemDataDir()
-	if sys == "" || !samePath(dir, sys) {
+	if sys == "" || !(samePath(dir, sys) || isInstanceDirOf(dir, sys)) {
 		return nil
 	}
 	return secureSystemDir(dir)
+}
+
+// isInstanceDirOf: dir is an instance's system data dir (sys-NAME), which
+// needs the same protection as sys.
+func isInstanceDirOf(dir, sys string) bool {
+	d, s := filepath.Clean(dir), filepath.Clean(sys)+"-"
+	if runtime.GOOS == "windows" {
+		d, s = strings.ToLower(d), strings.ToLower(s)
+	}
+	return strings.HasPrefix(d, s) && ValidInstanceName(d[len(s):])
 }
 
 // migrateTmpPrefix names the staging dir of MigrateEnrollment in the

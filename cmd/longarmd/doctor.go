@@ -283,7 +283,7 @@ func (e *realWorkerEnv) RunMode() (string, bool, string) { return detectRunMode(
 // service or user-session task.
 func detectRunMode() (mode string, registered bool, state string) {
 	mode, _ = longarmd.InstalledWorker()
-	svc, svcErr := platform.QueryService(defaultServiceName)
+	svc, svcErr := platform.QueryService(defaultServiceName())
 	svcThere := svcErr == nil && svc != platform.ServiceNotInstalled
 	task := false
 	if sid, err := longarmd.CurrentUserSID(); err == nil {

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -51,16 +52,30 @@ func run(script string) error {
 	return nil
 }
 
-// Apply installs (or replaces) the table for users.
+// Apply installs (or replaces) the table for users - this owner's, with
+// every other owner's (owners.go).
 func Apply(users []User) error {
-	script, err := Ruleset(users)
+	if os.Geteuid() != 0 {
+		return errors.New("loopback isolation needs root")
+	}
+	unlock, err := lockOwners()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	all, err := mergeOwners(StateDir, owner, users, false)
+	if err != nil {
+		return err
+	}
+	script, err := Ruleset(all)
 	if err != nil {
 		return err
 	}
 	return run(script)
 }
 
-// Remove deletes the table (nothing to do if it or nft is missing).
+// Remove takes this owner's accounts out of the table, and deletes the
+// table when no owner is left (nothing to do if it or nft is missing).
 func Remove() error {
 	if os.Geteuid() != 0 {
 		return nil
@@ -68,5 +83,37 @@ func Remove() error {
 	if _, err := nftPath(); err != nil {
 		return nil
 	}
+	unlock, err := lockOwners()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	rest, err := mergeOwners(StateDir, owner, nil, true)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 0 {
+		script, err := Ruleset(rest)
+		if err != nil {
+			return err
+		}
+		return run(script)
+	}
 	return run(RemoveScript())
+}
+
+// lockOwners serializes the owners' changes of the table.
+func lockOwners() (func(), error) {
+	if err := os.MkdirAll(StateDir, 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(StateDir+"/.lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
 }

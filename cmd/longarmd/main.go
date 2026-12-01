@@ -46,7 +46,8 @@ import (
 	"longarm/internal/workspace"
 )
 
-const defaultServiceName = longarmd.DefaultServiceName
+// defaultServiceName is the selected instance's service (longarmd for the primary).
+func defaultServiceName() string { return longarmd.InstanceServiceName(longarmd.Instance()) }
 
 // exitRestart: longarmd exits with this code to be restarted (self-update).
 const exitRestart = longarmd.ExitRestart
@@ -67,12 +68,25 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == steer.HookArg {
 		os.Exit(steer.HookMain(os.Args[2:], os.Stdin))
 	}
+	// the worker instance, before any command is built: every default dir
+	// and service name follows it (docs/multi-hub.md section 6)
+	inst, err := instanceArg(os.Args[1:], os.Getenv(longarmd.InstanceEnv))
+	if err == nil {
+		err = longarmd.SetInstance(inst)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "longarmd:", err)
+		os.Exit(2)
+	}
 	root := &cobra.Command{
 		Use:           "longarmd",
 		Short:         "Longarm worker daemon",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.PersistentFlags().String("instance", inst,
+		"a worker instance of this machine (longarmd instance ls): its data dir, service, port and sign-in; env LONGARM_INSTANCE; default: the primary worker")
+	root.AddCommand(instanceCmd())
 	root.AddCommand(localCmds()...)
 	root.AddCommand(updateCmd(), updateWatchCmd(), installHelperCmd())
 	root.AddCommand(uiCmds()...)
@@ -103,6 +117,9 @@ func runCmd() *cobra.Command {
 			platform.NoteStartPath() // what is in front of our PATH stays there (Windows, fresh-path)
 			dataDir, err := filepath.Abs(dataDir)
 			if err != nil {
+				return err
+			}
+			if err := longarmd.EnsureInstanceConfig(dataDir, longarmd.Instance()); err != nil {
 				return err
 			}
 			cfg, err := longarmd.LoadConfig(dataDir, listen)
@@ -164,7 +181,7 @@ func runCmd() *cobra.Command {
 	c.Flags().StringVar(&dataDir, "data-dir", longarmd.DefaultDataDir(), "data directory (tls/, jobs/, longarmd.toml); env LONGARM_DATA_DIR")
 	c.Flags().StringArrayVar(&listen, "listen", nil, "listen URL, repeatable: tcp://ADDR:PORT | tailscale://HOSTNAME[:PORT][?control=URL] | longnet://RELAY:PORT[?name=NAME] (default from longarmd.toml, else tcp://127.0.0.1:7701)")
 	c.Flags().StringVar(&logFile, "log-file", "", "also write logs to this file (service mode default: <data-dir>/longarmd.log)")
-	c.Flags().StringVar(&serviceName, "service-name", defaultServiceName, "service name when started by the service manager")
+	c.Flags().StringVar(&serviceName, "service-name", defaultServiceName(), "service name when started by the service manager")
 	return c
 }
 
@@ -242,7 +259,7 @@ func serviceCmd() *cobra.Command {
 		Use:   "service",
 		Short: "Manage the longarmd system service (SCM / systemd / launchd)",
 	}
-	c.PersistentFlags().StringVar(&name, "name", defaultServiceName, "service name")
+	c.PersistentFlags().StringVar(&name, "name", defaultServiceName(), "service name")
 
 	var dataDir, user, passwordEnv, isolation string
 	var listen []string
@@ -272,7 +289,8 @@ Per-user isolation refuses a data dir whose users dir the accounts cannot reach
 				return err
 			}
 			return longarmd.InstallService(longarmd.ServiceInstallOptions{Name: name, Exe: exe, DataDir: dataDir,
-				DataDirExplicit: cmd.Flags().Changed("data-dir") || os.Getenv(longarmd.DataDirEnv) != "",
+				// LONGARM_DATA_DIR is the primary's (the MSI sets it machine-wide)
+				DataDirExplicit: cmd.Flags().Changed("data-dir") || (os.Getenv(longarmd.DataDirEnv) != "" && longarmd.Instance() == ""),
 				User:            user, Password: os.Getenv(passwordEnv), Isolation: isolation, Listen: listen, DryRun: dryRun,
 				Out: os.Stdout, Warn: os.Stderr})
 		},
@@ -319,6 +337,7 @@ Per-user isolation refuses a data dir whose users dir the accounts cannot reach
 				if cleanup != nil {
 					cleanup()
 				}
+				err = longarmd.RecordInstanceRun(longarmd.Instance(), "", "", "")
 			}
 			return err
 		}, "uninstalled"),

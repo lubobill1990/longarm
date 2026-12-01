@@ -91,6 +91,11 @@ func workerServices() []string {
 	// in its own scheduled task), and a rollback must start it again
 	// LongarmDesktop: it and its agent run longarmd.exe (stopping it ends the agent)
 	names := []string{"longarmd-admin", "LongarmUpdate", "LongarmDesktop"}
+	// worker instances installed as services (longarmd instance; the
+	// machine's registry, C:\ProgramData\Longarm\instances.json)
+	if pd, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0); err == nil {
+		names = append(names, InstanceServices(filepath.Join(pd, "Longarm", "instances.json"))...)
+	}
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `Software\Longarm`, registry.QUERY_VALUE|registry.WOW64_64KEY)
 	if err != nil {
 		return names

@@ -46,6 +46,9 @@ not support --pair; omit it to enroll without automatic trust.`,
 			if err != nil {
 				return err
 			}
+			if err := instanceSignIn(dataDir, &name); err != nil {
+				return err
+			}
 			fmt.Printf("data dir %s\n", dataDir)
 			if w := longarmd.ProtectedDataDirWarning(dataDir); w != "" {
 				fmt.Fprintln(os.Stderr, "warning: "+w)
@@ -122,6 +125,9 @@ moved to you. An expired sign-in of the same hub is replaced without
 			}
 			lm, err := sched.ParseLabels(labels, false)
 			if err != nil {
+				return err
+			}
+			if err := instanceSignIn(dataDir, &name); err != nil {
 				return err
 			}
 			hub := ""
