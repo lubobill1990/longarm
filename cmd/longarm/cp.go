@@ -58,7 +58,11 @@ skipped; a copy that broke off resumes from the verified prefix of
 <file>.lapart on the target - automatically after a lost connection, else
 when you run it again. Symlinks are not copied. Both workers must be yours
 (or fleet workers you may use) and have the "copy" feature. With one side
-on this machine it is longarm put / longarm get.`,
+on this machine it is longarm put / longarm get.
+
+Between workers of two hubs (w1@home:a w2@work:b, docs/multi-hub.md) the
+data goes through this machine instead - streamed, nothing kept here,
+sha256-verified and resumable all the same.`,
 		Example: `  longarm cp w1:build/out w2:in/                  # home-relative, into in/: w2:in/out
   longarm cp win1:C:/data/model.bin mac1:/Users/alice/models/model.bin
   longarm cp 'win1:C:\data\out' lin1:/srv/in/     # bash/zsh: quote backslashes`,
@@ -69,6 +73,10 @@ on this machine it is longarm put / longarm get.`,
 				return err
 			}
 			defer s.close()
+			if sourceHub != "" { // two hubs: through this machine (cphubs.go)
+				force, _ := cmd.Flags().GetBool("force")
+				return copyAcrossHubs(cmd.Context(), s, args[0], args[1], force)
+			}
 			sw, sp, sok := splitRemote(s.cfg, args[0])
 			dw, dp, dok := splitRemote(s.cfg, args[1])
 			switch {

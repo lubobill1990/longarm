@@ -8,7 +8,7 @@ description: Run work on remote machines with the Longarm CLI (`longarm`) or its
 `longarm` is the client. A **hub** (`longarm-hub`: sign-in, CA, node list, job index, scheduler, link grants) is the control plane only; **workers** (`longarmd`) run jobs and sessions in shim processes that survive disconnects and daemon restarts. Clients reach workers directly (tcp, tailnet, or longnet hole punching; relays carry only ciphertext), so workers keep working while the hub is down. Windows machines may also have `<worker>-admin` (runs as SYSTEM).
 
 - **Worker**: a name, node ID / unique ID prefix (4+ hex), `id:<prefix>` or `name:<name>`. You see your own workers, workers shared with you, and fleet workers.
-- **Several hubs**: a machine may be signed in to more than one (`longarm hub ls`). A command uses the current hub; `--hub NAME` or a target `<worker>@<hub>` (`exec w1@work -- make`, `get w1@work:a.txt .`) picks another; `ls --all-hubs` lists them all. One command, one hub.
+- **Several hubs**: a machine may be signed in to more than one (`longarm hub ls`). A command uses the current hub; `--hub NAME` or a target `<worker>@<hub>` (`exec w1@work -- make`, `get w1@work:a.txt .`) picks another; `ls --all-hubs` lists them all. One command, one hub - except `cp` and `handoff` between two hubs (`cp w1@home:a w2@work:b`), which go through this machine. MCP tools take `<worker>@<hub>` too (`fleet_hubs`).
 - **Job**: its ID, a unique prefix/suffix (case-insensitive), or `last`.
 - Relative worker paths are relative to the worker account's home. Windows workers run pwsh (attach) / `cmd.exe /c` (ssh exec).
 - Check features before relying on a flag: `longarm version --json` returns a `features` list (and `longarm info <w>` the worker's).
@@ -107,4 +107,4 @@ Details: [reference/credentials.md](reference/credentials.md).
 
 ## MCP equivalents
 
-`longarm mcp` exposes `fleet_status`, `fleet_exec`, `fleet_job_submit|wait|logs|kill`, `fleet_read`, `fleet_write`, `fleet_sync`, `fleet_speedtest`, `fleet_forward`, `fleet_link` and `fleet_ui_open` (show the user Longarm's UI, e.g. `longarm ui open sessions --job <id>`: a job's live terminal). Prefer them when they are registered. The CLI is needed for sessions, handoff, attach, `cp` (worker to worker), `doctor`, and `agent-sessions`. `secret_env` names only work if they are allowed in `LONGARM_MCP_SECRETS`.
+`longarm mcp` exposes `fleet_status`, `fleet_exec`, `fleet_job_submit|wait|logs|kill`, `fleet_read`, `fleet_write`, `fleet_sync`, `fleet_speedtest`, `fleet_forward`, `fleet_link`, `fleet_hubs` (several hubs: `<worker>@<hub>`) and `fleet_ui_open` (show the user Longarm's UI, e.g. `longarm ui open sessions --job <id>`: a job's live terminal). Prefer them when they are registered. The CLI is needed for sessions, handoff, attach, `cp` (worker to worker), `doctor`, and `agent-sessions`. `secret_env` names only work if they are allowed in `LONGARM_MCP_SECRETS`.

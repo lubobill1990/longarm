@@ -63,7 +63,9 @@ with Copilot CLI (~/.copilot/mcp-config.json):
 
 Tools: fleet_status, fleet_exec, fleet_job_submit, fleet_job_wait,
 fleet_job_logs, fleet_job_kill, fleet_read, fleet_write, fleet_sync,
-fleet_speedtest, fleet_forward, fleet_link, fleet_ui_open. Secrets for jobs are taken by name from this process's
+fleet_speedtest, fleet_forward, fleet_link, fleet_ui_open, fleet_hubs. A worker
+named <worker>@<hub> runs that call on another hub this machine is signed
+in to (docs/multi-hub.md). Secrets for jobs are taken by name from this process's
 environment (secret_env); only names listed in LONGARM_MCP_SECRETS may be used:
   claude mcp add longarm -e LONGARM_MCP_SECRETS=GH_TOKEN -- longarm mcp
 Agent credentials (agent_auth, docs/usage.md#agent-credentials) are
@@ -88,12 +90,17 @@ gh only when listed; none = off).`,
 			pctx, pcancel := context.WithCancel(ctx)
 			waitPush := runPusher(pctx, s)
 			defer func() { pcancel(); waitPush() }()
-			return newMCPServer(s).Run(ctx, &mcp.IOTransport{Reader: os.Stdin, Writer: out})
+			srv, t := newMCPServerTools(s)
+			defer t.closeHubs()
+			return srv.Run(ctx, &mcp.IOTransport{Reader: os.Stdin, Writer: out})
 		},
 	}
 }
 
-type mcpTools struct{ s *session }
+type mcpTools struct {
+	s    *session
+	hubs *mcpHubs // other hubs' sessions (mcphubs.go)
+}
 
 // addTool registers a tool whose errors name the fix when a worker was
 // refused by end-to-end trust (gRPC buries that in a connection error).
@@ -120,26 +127,34 @@ func addTool[In, Out any](srv *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In,
 }
 
 func newMCPServer(s *session) *mcp.Server {
+	srv, _ := newMCPServerTools(s)
+	return srv
+}
+
+// newMCPServerTools is newMCPServer and its tools (closeHubs at the end).
+func newMCPServerTools(s *session) (*mcp.Server, *mcpTools) {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "longarm", Version: version.Version}, &mcp.ServerOptions{
 		Instructions: "Remote execution on the Longarm worker pool. Use fleet_status to see workers, fleet_exec for " +
 			"commands (worker \"auto\" picks one), fleet_job_submit/wait/logs/kill for long jobs (e.g. whole claude " +
-			"sessions), fleet_read/fleet_write/fleet_sync for files and code, fleet_speedtest before moving large files, fleet_forward to reach a worker port, fleet_link to let one worker reach another's port, fleet_ui_open to show the user Longarm's UI (a job's or session's live terminal).",
+			"sessions), fleet_read/fleet_write/fleet_sync for files and code, fleet_speedtest before moving large files, fleet_forward to reach a worker port, fleet_link to let one worker reach another's port, fleet_ui_open to show the user Longarm's UI (a job's or session's live terminal). " +
+			"Signed in to several hubs (fleet_hubs): name another hub's worker <worker>@<hub>.",
 	})
 	t := &mcpTools{s: s}
-	addTool(srv, &mcp.Tool{Name: "fleet_status", Description: "Overview of the worker pool: who is online, load, free memory, running jobs, repo caches, labels, owner (user-owned workers)."}, t.status)
-	addTool(srv, &mcp.Tool{Name: "fleet_exec", Description: "Run a command on a worker (worker \"auto\" = scheduler's choice) and wait for it. Returns the exit code and the output, truncated to head+tail when large; the full output stays in the job log (see fleet_job_logs with the returned job handle)."}, t.exec)
-	addTool(srv, &mcp.Tool{Name: "fleet_job_submit", Description: "Start a long-running job (build, test matrix, a whole `claude -p` / `copilot -p` session) on a worker and return its handle at once. With repo set, the job runs in a fresh git worktree of that local checkout (uncommitted changes included) or clone URL."}, t.submit)
-	addTool(srv, &mcp.Tool{Name: "fleet_job_wait", Description: "Wait until a job ends (or timeout_seconds passes) and return its state and exit code."}, t.wait)
-	addTool(srv, &mcp.Tool{Name: "fleet_job_logs", Description: "Read a job's output from a byte offset (negative = from the end). Returns the text and next_offset for paging."}, t.logs)
-	addTool(srv, &mcp.Tool{Name: "fleet_job_kill", Description: "Kill a job's whole process tree."}, t.kill)
-	addTool(srv, &mcp.Tool{Name: "fleet_read", Description: "Read a file on a worker (relative paths are relative to the worker account's home)."}, t.read)
-	addTool(srv, &mcp.Tool{Name: "fleet_write", Description: "Write a file on a worker (atomically, sha256-verified)."}, t.write)
-	addTool(srv, &mcp.Tool{Name: "fleet_sync", Description: "Mirror a local git checkout (commits, uncommitted and untracked files) into a worktree on a worker; only missing objects are sent."}, t.sync)
-	addTool(srv, &mcp.Tool{Name: "fleet_forward", Description: "Forward a worker port to localhost (hosted by the longarm daemon, so it outlives this call) and return the local URL; action list/stop manages forwards."}, t.forward)
-	addTool(srv, &mcp.Tool{Name: "fleet_link", Description: "Port links between workers (joint debugging: frontend + tests on worker A, backend on worker B): create makes target <worker>:<port> reachable as 127.0.0.1:<listen_port> on worker 'on' for your processes there - traffic goes worker to worker, not through this machine; jobs you start there get LONGARM_LINKS and LONGARM_LINK_<WORKER>_<PORT>. list shows your links with state and bytes; remove ends one."}, t.link)
-	addTool(srv, &mcp.Tool{Name: "fleet_speedtest", Description: "Measure throughput both ways between this machine and a worker (worker only), or between two workers (worker and worker2: the path longarm cp takes), for about duration_seconds each way. Returns Mbit/s up (worker -> worker2, or this machine -> worker) and down, the transport path (direct, relay, derp, peer-relay) and the RTT. The result is cached for 10 minutes; longarm put/get/cp/sync then refuse a large transfer estimated at over 30 s on a relayed path. Needs workers with the speedtest feature."}, t.speedtest)
-	addTool(srv, &mcp.Tool{Name: "fleet_ui_open", Description: "Open Longarm's own UI (longarm-tray) on this machine's desktop at a page, for the user: workers, add-machine, jobs (job), this-worker, settings, account, or sessions (worker, job, session, agent) - e.g. to show a job's or session's live terminal. print_url: open nothing, return a one-time URL instead."}, t.uiOpen)
-	return srv
+	addHubTool(srv, &mcp.Tool{Name: "fleet_status", Description: "Overview of the worker pool: who is online, load, free memory, running jobs, repo caches, labels, owner (user-owned workers)."}, t, (*mcpTools).status)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_exec", Description: "Run a command on a worker (worker \"auto\" = scheduler's choice) and wait for it. Returns the exit code and the output, truncated to head+tail when large; the full output stays in the job log (see fleet_job_logs with the returned job handle)."}, t, (*mcpTools).exec)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_job_submit", Description: "Start a long-running job (build, test matrix, a whole `claude -p` / `copilot -p` session) on a worker and return its handle at once. With repo set, the job runs in a fresh git worktree of that local checkout (uncommitted changes included) or clone URL."}, t, (*mcpTools).submit)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_job_wait", Description: "Wait until a job ends (or timeout_seconds passes) and return its state and exit code."}, t, (*mcpTools).wait)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_job_logs", Description: "Read a job's output from a byte offset (negative = from the end). Returns the text and next_offset for paging."}, t, (*mcpTools).logs)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_job_kill", Description: "Kill a job's whole process tree."}, t, (*mcpTools).kill)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_read", Description: "Read a file on a worker (relative paths are relative to the worker account's home)."}, t, (*mcpTools).read)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_write", Description: "Write a file on a worker (atomically, sha256-verified)."}, t, (*mcpTools).write)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_sync", Description: "Mirror a local git checkout (commits, uncommitted and untracked files) into a worktree on a worker; only missing objects are sent."}, t, (*mcpTools).sync)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_forward", Description: "Forward a worker port to localhost (hosted by the longarm daemon, so it outlives this call) and return the local URL; action list/stop manages forwards."}, t, (*mcpTools).forward)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_link", Description: "Port links between workers (joint debugging: frontend + tests on worker A, backend on worker B): create makes target <worker>:<port> reachable as 127.0.0.1:<listen_port> on worker 'on' for your processes there - traffic goes worker to worker, not through this machine; jobs you start there get LONGARM_LINKS and LONGARM_LINK_<WORKER>_<PORT>. list shows your links with state and bytes; remove ends one."}, t, (*mcpTools).link)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_speedtest", Description: "Measure throughput both ways between this machine and a worker (worker only), or between two workers (worker and worker2: the path longarm cp takes), for about duration_seconds each way. Returns Mbit/s up (worker -> worker2, or this machine -> worker) and down, the transport path (direct, relay, derp, peer-relay) and the RTT. The result is cached for 10 minutes; longarm put/get/cp/sync then refuse a large transfer estimated at over 30 s on a relayed path. Needs workers with the speedtest feature."}, t, (*mcpTools).speedtest)
+	addHubTool(srv, &mcp.Tool{Name: "fleet_ui_open", Description: "Open Longarm's own UI (longarm-tray) on this machine's desktop at a page, for the user: workers, add-machine, jobs (job), this-worker, settings, account, or sessions (worker, job, session, agent) - e.g. to show a job's or session's live terminal. print_url: open nothing, return a one-time URL instead."}, t, (*mcpTools).uiOpen)
+	addTool(srv, &mcp.Tool{Name: "fleet_hubs", Description: "The hubs this machine is signed in to (a company's next to your own): every tool works with the current one; a worker written \"<worker>@<hub>\" (worker \"auto@<hub>\" too) runs that call on another hub, and the workers it answers with are named that way."}, t.hubList)
+	return srv, t
 }
 
 // ---------------------------------------------------------------- status
@@ -835,7 +850,7 @@ type forwardInfo struct {
 }
 
 func (t *mcpTools) forward(ctx context.Context, _ *mcp.CallToolRequest, in forwardIn) (*mcp.CallToolResult, forwardOut, error) {
-	c, closeFn, err := daemonClient(true)
+	c, closeFn, err := daemonClientIn(t.s.cfg.Dir, true) // the hub's own daemon hosts it
 	if err != nil {
 		return nil, forwardOut{}, err
 	}

@@ -669,6 +669,23 @@ func TestAgentHandoff(t *testing.T) {
 		}
 		e.mustLongarm(e.client, "session", "stop", "w1", "-s", "again", "--grace", "0")
 	})
+	// between two hubs (docs/multi-hub.md): the source is another hub's
+	// worker - here a second config dir of the same client (hubs/other) -
+	// never a direct transfer, the code through this machine
+	t.Run("w1_to_w2_across_hubs", func(t *testing.T) {
+		copyConfigTree(t, e.client, filepath.Join(e.client, "hubs", "other"))
+		out, r := h.handoff(repo, "--from", "w1@other", "--to", "w2@default", "--session", id, "--no-attach", "--idle", "1s", "--grace", "5s", "--name", "across")
+		if out.Session != "across" || out.To != "w2" || !strings.HasPrefix(out.Worktree, filepath.Join(w2home, "longarm-handoff")+string(filepath.Separator)) {
+			t.Fatalf("handoff: %+v\n%s", out, r.stderr)
+		}
+		if out.Transfer != "relay" || out.Relayed <= 0 || !strings.Contains(r.stderr, "the workers are on two hubs") {
+			t.Errorf("transfer %q, %d bytes relayed (want relay, through this machine):\n%s", out.Transfer, out.Relayed, r.stderr)
+		}
+		if tr := filepath.Join(w2home, ".claude", "projects", claudeDir(out.Worktree), id+".jsonl"); firstCwd(t, tr) != out.Worktree {
+			t.Errorf("w2 transcript: cwd %q, want %q", firstCwd(t, tr), out.Worktree)
+		}
+		e.mustLongarm(e.client, "session", "stop", "w2", "-s", "across", "--grace", "0")
+	})
 	if runtime.GOOS == "windows" {
 		killShims(e2.dataDir)
 	}

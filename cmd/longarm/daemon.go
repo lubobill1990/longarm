@@ -473,7 +473,13 @@ func runDaemon(ctx context.Context) error {
 // left the old one running, or an app's bundled older copy started it):
 // never a newer one - an older longarm just uses what runs.
 func daemonClient(start bool) (pb.LocalClientClient, func(), error) {
-	addrFile := filepath.Join(configDir, daemonAddrFile)
+	return daemonClientIn(configDir, start)
+}
+
+// daemonClientIn is daemonClient for the daemon of config dir dir (one
+// per hub: docs/multi-hub.md).
+func daemonClientIn(dir string, start bool) (pb.LocalClientClient, func(), error) {
+	addrFile := filepath.Join(dir, daemonAddrFile)
 	try := func() (pb.LocalClientClient, func(), *pb.ClientStatus, error) {
 		cc, err := localapi.DialFile(addrFile, "longarm daemon")
 		if err != nil {
@@ -491,7 +497,7 @@ func daemonClient(start bool) (pb.LocalClientClient, func(), error) {
 	}
 	c, closeFn, st, err := try()
 	if err == nil && start {
-		r := &daemonReplacer{mine: version.Version, dial: try, start: startDaemonProcess,
+		r := &daemonReplacer{dir: dir, mine: version.Version, dial: try, start: func() error { return startDaemonProcessIn(dir) },
 			alive: func(pid int) bool { return platform.ProcessAlive(pid, 0) },
 			logf:  func(f string, a ...any) { fmt.Fprintf(os.Stderr, "longarm: "+f+"\n", a...) }}
 		return r.upgrade(context.Background(), c, closeFn, st)
@@ -499,7 +505,7 @@ func daemonClient(start bool) (pb.LocalClientClient, func(), error) {
 	if err == nil || !start {
 		return c, closeFn, err
 	}
-	if err := startDaemonProcess(); err != nil {
+	if err := startDaemonProcessIn(dir); err != nil {
 		return nil, nil, err
 	}
 	deadline := time.Now().Add(30 * time.Second)
@@ -508,7 +514,7 @@ func daemonClient(start bool) (pb.LocalClientClient, func(), error) {
 			return c, closeFn, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, nil, fmt.Errorf("longarm daemon did not start: %w (see %s)", err, filepath.Join(configDir, "daemon.log"))
+			return nil, nil, fmt.Errorf("longarm daemon did not start: %w (see %s)", err, filepath.Join(dir, "daemon.log"))
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -517,6 +523,7 @@ func daemonClient(start bool) (pb.LocalClientClient, func(), error) {
 // daemonReplacer replaces a running daemon that is older than this
 // longarm with this longarm's (moving its port forwards over).
 type daemonReplacer struct {
+	dir   string // the daemon's config dir ("": configDir)
 	mine  string // this longarm's version
 	dial  func() (pb.LocalClientClient, func(), *pb.ClientStatus, error)
 	start func() error // starts this longarm's daemon
@@ -621,7 +628,7 @@ func (r *daemonReplacer) waitUp(ctx context.Context) (pb.LocalClientClient, func
 			return c, closeFn, st, nil
 		}
 		if time.Now().After(end) || ctx.Err() != nil {
-			return nil, nil, nil, fmt.Errorf("longarm daemon did not start: %w (see %s)", err, filepath.Join(configDir, "daemon.log"))
+			return nil, nil, nil, fmt.Errorf("longarm daemon did not start: %w (see %s)", err, filepath.Join(cmp.Or(r.dir, configDir), "daemon.log"))
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -638,17 +645,20 @@ func forwardAgain(f *pb.ForwardInfo) *pb.StartForwardRequest {
 	return &pb.StartForwardRequest{Worker: f.Worker, Target: f.Target, LocalPort: int32(p), Bind: host}
 }
 
-func startDaemonProcess() error {
+func startDaemonProcess() error { return startDaemonProcessIn(configDir) }
+
+// startDaemonProcessIn starts the daemon of config dir dir.
+func startDaemonProcessIn(dir string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	logPath := filepath.Join(configDir, "daemon.log")
-	if err := os.MkdirAll(configDir, 0o700); err != nil {
+	logPath := filepath.Join(dir, "daemon.log")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	_, err = platform.StartDetached(func() *exec.Cmd {
-		cmd := exec.Command(exe, "--config-dir", configDir, "daemon", "run", "--log-file", logPath)
+		cmd := exec.Command(exe, "--config-dir", dir, "daemon", "run", "--log-file", logPath)
 		return cmd
 	})
 	return err

@@ -32,6 +32,7 @@ func TestSelectHub(t *testing.T) {
 		dir     string   // configDir the command sees
 		got     []string // its arguments
 		on      string   // its --on
+		src     string   // cp's source hub (sourceHub)
 		err     string
 	}{
 		{name: "default", args: []string{"exec", "w1", "--", "hostname"}, dir: base, got: []string{"w1", "hostname"}},
@@ -49,7 +50,13 @@ func TestSelectHub(t *testing.T) {
 		{name: "cp one hub", args: []string{"cp", "w1@home:a", "w2@home:b"}, dir: home, got: []string{"w1:a", "w2:b"}},
 		{name: "flag", args: []string{"exec", "--on", "w1@work", "--", "hostname"}, dir: work, got: []string{"hostname"}, on: "w1"},
 		{name: "unknown hub stays a name", args: []string{"exec", "w1@nope", "--", "hostname"}, dir: base, got: []string{"w1@nope", "hostname"}},
-		{name: "two hubs", args: []string{"cp", "w1@home:a", "w2@work:b"}, err: "different hubs"},
+		// cp between two hubs: on the target's, through this machine
+		{name: "cp two hubs", args: []string{"cp", "w1@home:a", "w2@work:b"}, dir: work, got: []string{"w1:a", "w2:b"}, src: "home"},
+		{name: "cp two hubs and --hub", args: []string{"--hub", "work", "cp", "w1@home:a", "w2@work:b"}, err: "different hubs"},
+		{name: "two hubs", args: []string{"speedtest", "w1@home", "w2@work"}, err: "different hubs"},
+		// handoff between two hubs: --from is the source, whichever comes first
+		{name: "handoff two hubs", args: []string{"handoff", "--to", "w1@work", "--from", "w1@home", "--latest"}, dir: work, got: []string{}, src: "home"},
+		{name: "handoff one hub", args: []string{"handoff", "--to", "w2@home", "--from", "w1@home", "--latest"}, dir: home, got: []string{}},
 		{name: "--hub against target", args: []string{"--hub", "work", "exec", "w1@home", "--", "x"}, err: "but --hub says work"},
 		{name: "unknown --hub", args: []string{"--hub", "nope", "exec", "w1", "--", "x"}, err: "no hub named nope"},
 		{name: "--config-dir and --hub", args: []string{"--config-dir", base, "--hub", "work", "exec", "w1", "--", "x"}, err: "give one"},
@@ -71,7 +78,7 @@ func TestSelectHub(t *testing.T) {
 				}
 				return nil
 			}
-			for _, p := range []string{"exec", "get", "put", "cp"} {
+			for _, p := range []string{"exec", "get", "put", "cp", "handoff"} {
 				sub, _, _ := root.Find([]string{p})
 				sub.RunE = capture
 			}
@@ -86,8 +93,8 @@ func TestSelectHub(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if filepath.Clean(dir) != filepath.Clean(c.dir) || !slices.Equal(got, c.got) || on != c.on {
-				t.Fatalf("dir %s args %q --on %q; want %s %q %q", dir, got, on, c.dir, c.got, c.on)
+			if filepath.Clean(dir) != filepath.Clean(c.dir) || !slices.Equal(got, c.got) || on != c.on || sourceHub != c.src {
+				t.Fatalf("dir %s args %q --on %q source hub %q; want %s %q %q %q", dir, got, on, sourceHub, c.dir, c.got, c.on, c.src)
 			}
 		})
 	}

@@ -15,18 +15,12 @@ The tray adds hubs but can't remove one: `longarm --hub <name> leave`, then
 (the hub dir stays, not signed in). A "Remove this hub" next to it would
 do both.
 
-## `<worker>@<hub>` in the MCP tools
+## A progress line for cp between two hubs
 
-`longarm mcp` works with the hub it was started for (`--hub`); its tools'
-worker arguments don't take `w1@work`. Needs one session per hub in
-cmd/longarm/mcp.go, or a refusal naming `longarm --hub <hub> mcp`.
-
-## Operations between two hubs
-
-`cp`, `handoff`, `link create` and `speedtest` between workers of two hubs
-are refused (one command, one hub): their workers trust one hub's CA. A
-copy could go through the client (get from one, put to the other); a
-handoff needs both ends to trust each other's endorsements.
+`longarm cp` between two hubs (cmd/longarm/cphubs.go) prints a summary at
+the end, but no running progress like the worker-to-worker copy's
+(`copyLine`): a large tree shows nothing until done. `relayFile` could
+report files and bytes the same way (stderr a terminal, not --quiet).
 
 ## A worker for two hubs
 
