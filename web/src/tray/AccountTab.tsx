@@ -279,7 +279,7 @@ function SignInProgress({ st }: { st: SignInState }) {
             >
               {c.url}
             </a>
-            . Sign in there (Microsoft, Google or Apple account) and enter this code:
+            . Sign in there (Microsoft, Google, Apple or GitHub account) and enter this code:
           </p>
           <div className="signin-codebox">
             <div className="signin-code mono" data-testid="signin-code">
@@ -423,7 +423,7 @@ function AccountCard({
           <button
             data-testid="signin-again"
             disabled={busy}
-            title="Sign in again as another account (Microsoft, Google or Apple): this machine becomes that account's"
+            title="Sign in again as another account (Microsoft, Google, Apple or GitHub): this machine becomes that account's"
             onClick={async () => {
               const r = await run(() => trayApi.signinStart())
               if (r) onStarted?.(r)

@@ -575,7 +575,7 @@ type linkApprover struct {
 
 var (
 	errLinkNoSession = errors.New("sign in first")
-	errLinkEntra     = errors.New("linking a device needs a sign-in with an account (Microsoft, Google, Apple), not a password login")
+	errLinkEntra     = errors.New("linking a device needs a sign-in with an account (Microsoft, Google, Apple, GitHub), not a password login")
 )
 
 // linkApproverOf is the signed-in user behind r: with Entra sign-in on the
