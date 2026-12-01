@@ -113,8 +113,8 @@ oauth_secret_file = "/etc/longarm-hub/tailscale-oauth.secret"   # root:longarm-h
 # max_mb = 50                      # largest bundle
 # per_node_per_hour = 10           # uploads per node and hour
 
-# Sign-in with personal accounts (docs/usage.md "Sign in with a Google, Apple or
-# personal Microsoft account"; work/school accounts: [auth.entra]). Each block is
+# Sign-in with personal accounts (docs/usage.md "Sign in with a Google, Apple, GitHub
+# or personal Microsoft account"; work/school accounts: [auth.entra]). Each block is
 # off without client_id. Redirect URIs: <public_url>/auth/callback/<provider>.
 # [auth.google]
 # client_id = "<id>.apps.googleusercontent.com"
@@ -129,3 +129,6 @@ oauth_secret_file = "/etc/longarm-hub/tailscale-oauth.secret"   # root:longarm-h
 # team_id = "ABCDE12345"
 # key_id = "KEY1234567"
 # private_key_file = "/etc/longarm-hub/apple-AuthKey.p8"
+# [auth.github]                    # a GitHub OAuth app
+# client_id = "Ov23li..."
+# client_secret_file = "/etc/longarm-hub/github-client-secret"

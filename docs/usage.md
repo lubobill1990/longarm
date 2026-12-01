@@ -73,7 +73,7 @@ longarm run --repo . -f -- pnpm test           # placed by the scheduler, in a f
 On Windows the worker runs as you, started at your logon, no service and no
 password ([the user-session worker](#the-user-session-worker-runsession-the-default));
 on Linux / macOS `install.sh` installs the longarmd service as the `sudo`
-user. Everything about the sign-in: [Sign in with Microsoft Entra ID](#sign-in-with-microsoft-entra-id) and [with a Google, Apple or personal Microsoft account](#sign-in-with-a-google-apple-or-personal-microsoft-account);
+user. Everything about the sign-in: [Sign in with Microsoft Entra ID](#sign-in-with-microsoft-entra-id) and [with a Google, Apple, GitHub or personal Microsoft account](#sign-in-with-a-google-apple-github-or-personal-microsoft-account);
 installers and their options: [Install](#install); removing it:
 [Uninstall](#uninstall).
 
@@ -2819,11 +2819,11 @@ use `allowed`, or `longarm admin user disable`; a change to `admins` applies
 at the next sign-in (panel sessions last `[web] session_ttl`, certificates
 their TTL).
 
-### Sign in with a Google, Apple or personal Microsoft account
+### Sign in with a Google, Apple, GitHub or personal Microsoft account
 
 Besides Entra (work and school accounts of one tenant), a hub can let
-people sign in with **personal accounts**: Google, Apple and Microsoft
-accounts (outlook.com, live.com, hotmail.com ...). Each provider is a
+people sign in with **personal accounts**: Google, Apple, GitHub and
+Microsoft accounts (outlook.com, live.com, hotmail.com ...). Each provider is a
 `[auth.<provider>]` block in hub.toml; any combination works, also next to
 `[auth.entra]`. The panel's login page then has one button per provider
 (`/auth/login` without a provider shows a page to choose), and `/link` -
@@ -2865,6 +2865,12 @@ client_id = "com.example.longarm.signin"   # the Services ID
 team_id = "ABCDE12345"
 key_id = "KEY1234567"              # the "Sign in with Apple" key
 private_key_file = "/etc/longarm-hub/apple-AuthKey.p8"   # checked when the hub starts
+
+[auth.github]                      # a GitHub OAuth app (not a GitHub App)
+client_id = "Ov23li..."
+client_secret_file = "/etc/longarm-hub/github-client-secret"
+admins = ["sub:1234567"]           # the account's numeric ID (api.github.com/users/<login>)
+# api_url = "https://ghe.example.com/api/v3"   # GitHub Enterprise Server (with auth_url, token_url)
 ```
 
 Registration, with `<public_url>` the hub's `public_url` (the redirect
@@ -2891,11 +2897,21 @@ URIs must match it exactly):
   the result back (`response_mode=form_post`); the hub signs a short-lived
   ES256 client secret per sign-in. A "Hide my e-mail" relay address is the
   user's address as far as the hub is concerned.
+- **GitHub** (Settings -> Developer settings -> OAuth Apps; for an
+  organization: its settings): a new OAuth app with the homepage
+  `<public_url>` and the authorization callback URL
+  `<public_url>/auth/callback/github`, and a client secret. GitHub has no
+  ID token: the hub redeems the code for an access token (scopes
+  `read:user user:email`, PKCE) and reads the account from GitHub's API -
+  its numeric ID is the subject (a login can be renamed and reused), its
+  primary e-mail address counts only if GitHub verified it. The hub keeps
+  no token.
 
-Each sign-in carries a state (single use, in a MAC'd cookie), a nonce and,
-for Google and Microsoft, PKCE; the hub redeems the code with its client
+Each sign-in carries a state (single use, in a MAC'd cookie), a nonce
+(not GitHub: no ID token) and, for Google, Microsoft and GitHub, PKCE; the hub redeems the code with its client
 credential and checks the ID token itself (signature against the
-provider's published keys, issuer, audience = `client_id`, expiry, nonce).
+provider's published keys, issuer, audience = `client_id`, expiry, nonce;
+GitHub: the account comes from its API over TLS with the access token).
 A change to `admins` / `allowed` applies at the next sign-in and at every
 `/link` approval. Removing a provider's block locks its users out of the
 panel and `/link` (their devices keep working until their certificates
