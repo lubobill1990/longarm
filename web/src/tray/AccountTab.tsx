@@ -17,6 +17,7 @@ import { ErrorBox, useAction } from '../components/common'
 import { IconExternal, IconFeedback, IconUser } from '../components/icons'
 import { feedbackURL } from '../lib/feedback'
 import { Banner } from './ui'
+import { AddHubCard } from './Hubs'
 
 /**
  * longarm-tray's account tab: "Sign in" (one code, one
@@ -76,7 +77,17 @@ export function AccountTab({ info, onChange }: { info: TrayInfo; onChange?: () =
           ) : acct.needed ? (
             <SignInCard acct={acct} onStarted={setSt} />
           ) : (
-            <AccountCard acct={acct} info={info} onChange={onChange} onStarted={setSt} />
+            <>
+              <AccountCard acct={acct} info={info} onChange={onChange} onStarted={setSt} />
+              {info.hub && (
+                <AddHubCard
+                  onStarted={(s) => {
+                    setSt(s)
+                    onChange?.()
+                  }}
+                />
+              )}
+            </>
           )}
         </>
       )}

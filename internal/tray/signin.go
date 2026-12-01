@@ -225,7 +225,10 @@ type AccountRoles struct {
 // account describes this machine's sign-in.
 func (s *Server) account() Account {
 	var a Account
-	cfgDir, dataDir := s.opts.LongarmConfigDir, s.opts.LongarmdDataDir
+	cfgDir, dataDir := s.hubDir(), s.opts.LongarmdDataDir
+	if !s.onDefaultHub() {
+		dataDir = "" // another hub has this machine's client only
+	}
 	now := s.now()
 	clientValid, workerValid := false, false
 	// a certificate the hub refuses (revoked, removed) is no sign-in, valid
@@ -242,7 +245,7 @@ func (s *Server) account() Account {
 			a.SignedIn, a.User = true, id.Owner()
 		}
 	}
-	if c := readCert(wpath); c != nil {
+	if c := readCert(wpath); dataDir != "" && c != nil {
 		if a.Expires == nil {
 			na := c.NotAfter
 			a.Expires = &na
@@ -300,6 +303,9 @@ func readCert(p string) *x509.Certificate {
 // targets is what a sign-in would enroll now; only (a role change: the
 // roles just added) narrows it.
 func (s *Server) targets(only *SignInTarget) SignInTarget {
+	if !s.onDefaultHub() {
+		return SignInTarget{Client: only == nil || only.Client} // another hub: the client only
+	}
 	c, _ := s.installedRoles()
 	t := SignInTarget{Client: c, Worker: s.workerSignIn()}
 	if !t.Client && !t.Worker {
@@ -319,6 +325,12 @@ func (s *Server) targets(only *SignInTarget) SignInTarget {
 // signinHub is the hub a sign-in goes to: the worker's hub.toml (a sign-in
 // to come), the client's, the installer's, the build's default.
 func (s *Server) signinHub() (hub, fp, from string) {
+	if !s.onDefaultHub() { // another hub: its own address, nothing else
+		if hf, err := hubclient.LoadFile(s.hubDir()); err == nil && hf.Address != "" {
+			return hf.Address, hf.CAFingerprint, "config"
+		}
+		return "", "", ""
+	}
 	for _, dir := range []string{s.opts.LongarmdDataDir, s.opts.LongarmConfigDir} {
 		if hf, err := hubclient.LoadFile(dir); err == nil && hf.Address != "" {
 			return hf.Address, hf.CAFingerprint, "config"
@@ -400,7 +412,7 @@ func (s *Server) startSignIn(hubIn, labelsIn string, only *SignInTarget, replace
 	}
 	if t.Client {
 		// replace: confirmed, also another hub's certificate
-		so.Client = client.DeviceTarget{ConfigDir: s.opts.LongarmConfigDir, Force: replace}
+		so.Client = client.DeviceTarget{ConfigDir: s.hubDir(), Force: replace}
 	}
 	if t.Worker {
 		so.Worker = longarmd.WorkerTarget{DataDir: s.opts.LongarmdDataDir}
@@ -440,7 +452,7 @@ func (s *Server) Busy() bool {
 // role change stops and starts it itself.
 func (s *Server) WantDaemon() bool {
 	c, _ := s.installedRoles()
-	return c && exists(s.opts.LongarmConfigDir, client.TLSDir, pki.NodeCertFile) && !s.Busy()
+	return c && exists(s.hubDir(), client.TLSDir, pki.NodeCertFile) && !s.Busy()
 }
 
 // AutoSignIn starts the sign-in by itself when this machine needs one and
@@ -575,7 +587,7 @@ func (s *Server) forgetSignIn(states ...string) {
 func (s *Server) signout(w http.ResponseWriter, _ *http.Request) {
 	var out []string
 	var errs []string
-	if exists(s.opts.LongarmConfigDir, client.TLSDir, pki.NodeCertFile) {
+	if exists(s.hubDir(), client.TLSDir, pki.NodeCertFile) {
 		s.runCmd(s.opts.LongarmExe, s.longarmArgs("daemon", "stop")[1:]...)
 		o, err := s.runCmd(s.opts.LongarmExe, s.longarmArgs("leave")[1:]...)
 		out = append(out, strings.TrimSpace(string(o)))
@@ -583,7 +595,8 @@ func (s *Server) signout(w http.ResponseWriter, _ *http.Request) {
 			errs = append(errs, "longarm leave: "+err.Error())
 		}
 	}
-	if s.workerSignIn() && exists(s.opts.LongarmdDataDir, longarmd.TLSDir, pki.NodeCertFile) {
+	// another hub has the client only: this machine's worker stays
+	if s.onDefaultHub() && s.workerSignIn() &&exists(s.opts.LongarmdDataDir, longarmd.TLSDir, pki.NodeCertFile) {
 		o, err := s.runCmd(s.opts.LongarmdExe, "leave", "--data-dir", s.opts.LongarmdDataDir)
 		out = append(out, strings.TrimSpace(string(o)))
 		if err != nil {

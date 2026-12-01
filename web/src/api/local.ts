@@ -23,6 +23,8 @@ export interface TrayInfo {
   client: { running: boolean; error?: string; config_dir?: string }
   worker: { running: boolean; enrolled: boolean; error?: string; data_dir?: string }
   hub_url?: string
+  /** the hub shown, of those this machine is signed in to (docs/multi-hub.md; older trays: absent) */
+  hub?: string
   pinned: boolean
   headless?: boolean
   /** this machine's sign-in (older trays: absent) */
@@ -31,6 +33,14 @@ export interface TrayInfo {
   firewall_fix?: boolean
   /** where the longarm.exe installed with the tray is */
   install_dir?: string
+}
+
+/** One hub this machine knows ("default": the machine's own, with its worker). */
+export interface TrayHub {
+  name: string
+  address?: string
+  signed_in: boolean
+  current: boolean
 }
 
 /** What a sign-in enrolls: the user's device, the worker, the admin worker. */
@@ -131,6 +141,10 @@ export interface SignInState {
 
 export const trayApi = {
   info: () => get<TrayInfo>('/trayapi/info'),
+  /** the hubs this machine is signed in to; use: show another; add: a new one and its sign-in */
+  hubs: () => get<TrayHub[]>('/trayapi/hubs'),
+  hubUse: (name: string) => post<{ hub: string }>('/trayapi/hubs/use', { name }),
+  hubAdd: (name: string, hub: string) => post<SignInState>('/trayapi/hubs/add', { name, hub }),
   /** Longarm's license and the third-party notices (plain text) */
   licenses: () => get<string>('/trayapi/licenses'),
   attach: (worker: string, session?: string) => post('/trayapi/attach', { worker, session }),

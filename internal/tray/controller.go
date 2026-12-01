@@ -34,6 +34,9 @@ type Controller struct {
 	// Want (nil: always): whether the daemon should run now - not after a
 	// sign-out or with the client role removed (Server.WantDaemon)
 	Want func() bool
+	// Dir (nil: Options.LongarmConfigDir): the config dir of the hub the
+	// tray shows (docs/multi-hub.md), read again every second
+	Dir func() string
 
 	mu   sync.Mutex
 	last *pb.PoolView
@@ -52,17 +55,57 @@ func (c *Controller) Last() (*pb.PoolView, error) {
 	return c.last, c.err
 }
 
-// Run follows the daemon until ctx is done.
+// dir is the config dir of the hub shown (Dir, else Options).
+func (c *Controller) dir() string {
+	if c.Dir != nil {
+		return c.Dir()
+	}
+	return c.opts.LongarmConfigDir
+}
+
+// Run follows the daemon until ctx is done: the daemon of the hub shown,
+// and another's from the moment the tray shows another hub.
 func (c *Controller) Run(ctx context.Context) {
-	addrFile := filepath.Join(c.opts.LongarmConfigDir, "daemon.addr")
 	c.shell.SetIcon(IconPNG(nil))
 	c.shell.SetTooltip("Longarm: starting")
 	var lastStart time.Time
-	go c.jobsLoop(ctx, addrFile)
+	prev := c.dir()
 	for ctx.Err() == nil {
-		err := c.watch(ctx, addrFile)
+		dir := c.dir()
+		if dir != prev {
+			// another hub: what its workers and jobs did before is no news,
+			// and its daemon is started at once
+			prev, lastStart = dir, time.Time{}
+			c.mu.Lock()
+			c.rules, c.last, c.err = NewRules(), nil, nil
+			c.mu.Unlock()
+		}
+		addrFile := filepath.Join(dir, "daemon.addr")
+		hctx, cancel := context.WithCancel(ctx)
+		go func() { // another hub shown: follow its daemon
+			t := time.NewTicker(time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-hctx.Done():
+					return
+				case <-t.C:
+					if c.dir() != dir {
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+		go c.jobsLoop(hctx, addrFile)
+		err := c.watch(hctx, addrFile)
+		switched := hctx.Err() != nil && ctx.Err() == nil
+		cancel()
 		if ctx.Err() != nil {
 			return
+		}
+		if switched {
+			continue
 		}
 		c.mu.Lock()
 		c.err, c.last = err, nil // the pool it showed is gone with the daemon

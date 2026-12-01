@@ -251,7 +251,7 @@ func (s *Server) SetHeadless(v bool) {
 // Handler is the full handler (with the access checks).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/local/longarm/", s.proxy("/local/longarm", func() string { return filepath.Join(s.opts.LongarmConfigDir, "daemon.addr") }))
+	mux.Handle("/local/longarm/", s.proxy("/local/longarm", func() string { return filepath.Join(s.hubDir(), "daemon.addr") }))
 	mux.Handle("/local/longarmd/", s.proxy("/local/longarmd", func() string { return filepath.Join(s.opts.LongarmdDataDir, "longarmd.local") }))
 	mux.HandleFunc("GET /trayapi/info", s.info)
 	mux.HandleFunc("GET /trayapi/licenses", func(w http.ResponseWriter, _ *http.Request) {
@@ -274,6 +274,9 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /trayapi/daemon/start", s.startDaemon)
 	mux.HandleFunc("POST /trayapi/join", s.join)
+	mux.HandleFunc("GET /trayapi/hubs", s.hubs)
+	mux.HandleFunc("POST /trayapi/hubs/use", s.hubUse)
+	mux.HandleFunc("POST /trayapi/hubs/add", s.hubAdd)
 	mux.HandleFunc("GET /trayapi/signin/state", s.signinState)
 	mux.HandleFunc("POST /trayapi/signin/start", s.signinStart)
 	mux.HandleFunc("POST /trayapi/signin/cancel", s.signinCancel)
@@ -428,7 +431,7 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 		}
 		return err.Error()
 	}
-	cerr := s.localUp(filepath.Join(s.opts.LongarmConfigDir, "daemon.addr"))
+	cerr := s.localUp(filepath.Join(s.hubDir(), "daemon.addr"))
 	werr := s.localUp(filepath.Join(s.opts.LongarmdDataDir, "longarmd.local"))
 	_, terr := os.Stat(filepath.Join(s.opts.LongarmdDataDir, "tls", "node.crt"))
 	// a hub.toml waiting for a sign-in (an install, Sign out, "Run jobs"
@@ -447,7 +450,8 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, map[string]any{
 		"version": s.opts.Version,
 		"roles":   map[string]bool{"client": client, "worker": worker},
-		"client":  map[string]any{"running": cerr == nil, "error": errText(cerr), "config_dir": s.opts.LongarmConfigDir},
+		"client":  map[string]any{"running": cerr == nil, "error": errText(cerr), "config_dir": s.hubDir()},
+		"hub":     s.hubName(),
 		"worker":  map[string]any{"running": werr == nil, "enrolled": terr == nil || herr == nil, "error": errText(werr), "data_dir": s.opts.LongarmdDataDir},
 		"hub_url": s.hubURL(), "pinned": pinned, "headless": headless,
 		"account": s.account(),
@@ -466,7 +470,13 @@ func (s *Server) installDir() string {
 	return filepath.Dir(s.opts.LongarmExe)
 }
 
-func (s *Server) hubURL() string { return HubURL(s.opts) }
+func (s *Server) hubURL() string {
+	if s.onDefaultHub() {
+		return HubURL(s.opts)
+	}
+	// another hub: its own hub.toml (not the worker's, not --hub-url)
+	return HubURL(Options{LongarmConfigDir: s.hubDir()})
+}
 
 // NeedsSignIn reports whether a sign-in would enroll something here.
 func (s *Server) NeedsSignIn() bool { return s.account().Needed }
@@ -519,10 +529,19 @@ func validWorker(n string) bool {
 	return true
 }
 
+// longarmArgs is a longarm command line for the hub the tray shows.
 func (s *Server) longarmArgs(args ...string) []string {
+	if s.opts.LongarmConfigDir == "" {
+		return append([]string{s.opts.LongarmExe}, args...)
+	}
+	return s.longarmArgsIn(s.hubDir(), args...)
+}
+
+// longarmArgsIn is a longarm command line for the config dir dir.
+func (s *Server) longarmArgsIn(dir string, args ...string) []string {
 	argv := []string{s.opts.LongarmExe}
-	if s.opts.LongarmConfigDir != "" {
-		argv = append(argv, "--config-dir", s.opts.LongarmConfigDir)
+	if dir != "" {
+		argv = append(argv, "--config-dir", dir)
 	}
 	return append(argv, args...)
 }

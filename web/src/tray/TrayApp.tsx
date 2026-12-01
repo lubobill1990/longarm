@@ -10,6 +10,7 @@ import { poolMachines } from '../lib/machines'
 import { WorkerTab } from './WorkerTab'
 import { AccountTab } from './AccountTab'
 import { UpdateBanner } from './UpdateBanner'
+import { HubSwitch } from './Hubs'
 import { VersionChip } from './VersionInfo'
 import { wailsMessage } from '../lib/wails'
 import { ContextMenu, installAppBehaviour } from './appShell'
@@ -64,6 +65,7 @@ export function TrayApp() {
   const clientUp = !!info?.client.running
   const polling = new URLSearchParams(location.search).has('poll')
   useEffect(() => {
+    setPool(undefined) // (another hub shown: none of its workers yet)
     if (!clientUp) {
       // the daemon stopped (Sign out, "Send jobs" removed): its workers are not shown any more
       setPool(undefined)
@@ -92,7 +94,7 @@ export function TrayApp() {
       (e) => e && setPoolErr(e),
     )
     return () => s.close()
-  }, [clientUp])
+  }, [clientUp, info?.hub]) // another hub shown: its daemon's stream
   // a worker-only machine has no workers list: the title bar shows this
   // worker's own link to the hub instead (longarmd's status)
   const workerOnly = !!info && !info.roles.client && info.roles.worker
@@ -135,7 +137,14 @@ export function TrayApp() {
       <div className="tray">
         {/* fixed: the title bar, the tabs (a rail in a wide window) and the pool's source line; only .body scrolls */}
         <header className="tray-head" data-testid="tray-head">
-          <TitleBar info={info} pool={pool} online={online} total={machines.active.length + machines.offline.length} workerHub={workerHub} />
+          <TitleBar
+            info={info}
+            pool={pool}
+            online={online}
+            total={machines.active.length + machines.offline.length}
+            workerHub={workerHub}
+            onHubChange={() => setReload((n) => n + 1)}
+          />
         </header>
         <nav className="tray-nav" aria-label="Sections">
           <div className="tabs" role="tablist">
@@ -284,6 +293,7 @@ function TitleBar({
   online,
   total,
   workerHub,
+  onHubChange,
 }: {
   info?: TrayInfo
   pool?: PoolView
@@ -291,6 +301,8 @@ function TitleBar({
   total: number
   /** a worker-only machine: its worker's hub link instead of the workers count */
   workerHub?: HubLink
+  /** another hub shown (HubSwitch) */
+  onHubChange?: () => void
 }) {
   const [pinned, setPinned] = useState(false)
   useEffect(() => {
@@ -314,12 +326,13 @@ function TitleBar({
       className="titlebar"
       onMouseDown={(e) => {
         // drag the frameless popup by its title bar (Wails)
-        if (e.button === 0 && !(e.target as HTMLElement).closest('button, .ver-pop')) wailsMessage('wails:drag')
+        if (e.button === 0 && !(e.target as HTMLElement).closest('button, select, .ver-pop')) wailsMessage('wails:drag')
       }}
     >
       <img className="brand-mark" src="/favicon.png" alt="" aria-hidden="true" />
       <span className="title">Longarm</span>
       <VersionChip info={info} pool={pool} />
+      <HubSwitch info={info} onChange={onHubChange} />
       {workerHub ? (
         <WorkerHubPill link={workerHub} />
       ) : (

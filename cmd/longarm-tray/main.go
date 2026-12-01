@@ -80,8 +80,8 @@ func main() {
 		tel.Event(context.Background(), "process.stop", nil, map[string]float64{"uptime_s": tel.Uptime().Seconds()})
 		tel.Close()
 	}()
-	startDaemon := func() error {
-		cmd := exec.Command(o.LongarmExe, "--config-dir", o.LongarmConfigDir, "daemon", "start")
+	startIn := func(dir string) error {
+		cmd := exec.Command(o.LongarmExe, "--config-dir", dir, "daemon", "start")
 		b, err := cmd.CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("longarm daemon start: %v: %s", err, b)
@@ -90,6 +90,21 @@ func main() {
 			o.Log.Info("longarm daemon start", "output", out) // e.g. an older daemon replaced
 		}
 		return nil
+	}
+	// the daemon of the hub shown (docs/multi-hub.md)
+	startDaemon := func() error { return startIn(tray.CurrentHubDir(o.LongarmConfigDir)) }
+	if !smoke {
+		// every other hub signed in to stays connected too
+		go func() {
+			cur := tray.CurrentHubDir(o.LongarmConfigDir)
+			for _, dir := range tray.HubDirs(o.LongarmConfigDir) {
+				if dir != cur {
+					if err := startIn(dir); err != nil {
+						o.Log.Warn("longarm daemon start", "dir", dir, "err", err)
+					}
+				}
+			}
+		}()
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -219,6 +234,7 @@ func serveOnly(ctx context.Context, o tray.Options, addr string, open bool, star
 	}
 	ctrl := tray.NewController(o, logShell{o.Log}, startDaemon)
 	ctrl.Want = srv.WantDaemon
+	ctrl.Dir = srv.HubDir
 	go ctrl.Run(ctx)
 	go func() {
 		if err := srv.ServeControl(ctx); err != nil {

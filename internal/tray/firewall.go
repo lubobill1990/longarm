@@ -103,7 +103,7 @@ func (s *Server) firewallAllow(w http.ResponseWriter, r *http.Request) {
 	var addrFile string
 	switch body.For {
 	case "client":
-		addrFile = filepath.Join(s.opts.LongarmConfigDir, "daemon.addr")
+		addrFile = filepath.Join(s.hubDir(), "daemon.addr")
 	case "worker":
 		addrFile = filepath.Join(s.opts.LongarmdDataDir, "longarmd.local")
 	default:

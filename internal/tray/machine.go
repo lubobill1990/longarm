@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"longarm/internal/client"
 	"longarm/internal/localapi"
 	pb "longarm/proto/longarm/v1"
 )
@@ -61,7 +62,7 @@ func (s *Server) MachineState(ctx context.Context) MachineState {
 		st.SessionWorker = mode == "session"
 	}
 	if s.opts.LongarmConfigDir != "" {
-		if cc, err := localapi.DialFile(filepath.Join(s.opts.LongarmConfigDir, "daemon.addr"), "longarm daemon"); err == nil {
+		if cc, err := localapi.DialFile(filepath.Join(s.hubDir(), "daemon.addr"), "longarm daemon"); err == nil {
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			if r, err := pb.NewLocalClientClient(cc).ListForwards(cctx, &pb.ListForwardsRequest{}); err == nil {
 				st.Forwards = len(r.Forwards)
@@ -136,8 +137,17 @@ func (s *Server) QuitLongarm(st MachineState) []string {
 		}
 	}
 	if s.opts.LongarmExe != "" {
-		if out, err := s.runCmd(s.opts.LongarmExe, s.longarmArgs("daemon", "stop")[1:]...); err != nil && !strings.Contains(string(out), "not running") {
-			problems = append(problems, "stop the client daemon: "+strings.TrimSpace(string(out)+" "+err.Error()))
+		dirs := []string{s.opts.LongarmConfigDir} // every hub's daemon
+		if s.opts.LongarmConfigDir != "" {
+			dirs = nil
+			for _, h := range client.ListHubs(s.opts.LongarmConfigDir) {
+				dirs = append(dirs, h.Dir)
+			}
+		}
+		for _, dir := range dirs {
+			if out, err := s.runCmd(s.opts.LongarmExe, s.longarmArgsIn(dir, "daemon", "stop")[1:]...); err != nil && !strings.Contains(string(out), "not running") {
+				problems = append(problems, "stop the client daemon: "+strings.TrimSpace(string(out)+" "+err.Error()))
+			}
 		}
 	}
 	return problems
