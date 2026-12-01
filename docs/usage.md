@@ -2416,8 +2416,14 @@ hubs is refused). A worker only another hub knows is an error naming it
 (`hub work has one: w9@work`), never run there. Each hub keeps its own
 config dir (`~/.config/longarm/hubs/<name>`), certificate and `longarm
 daemon`; `--config-dir` still picks a dir directly. `ssh-config` names a
-non-default hub's workers `longarm-<worker>.<hub>`. Design and what is
-still missing (tray, phone, workers): docs/multi-hub.md.
+non-default hub's workers `longarm-<worker>.<hub>`.
+
+The tray shows the current hub and switches in its title bar once there
+are two; "Add another hub…" (Account tab) signs this device in to one
+more - the worker stays with the machine's hub (`default`). Every hub's
+daemon keeps running whichever is shown. The phone app: docs/mobile.md
+"Several hubs". Design and what is still missing (workers for two hubs):
+docs/multi-hub.md.
 
 ### Your own workers
 

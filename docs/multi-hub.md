@@ -1,7 +1,7 @@
 # Several hubs on one client
 
-Status: the CLI is implemented (`longarm hub`, `--hub`, `<worker>@<hub>`,
-`ls --all-hubs`) and so is the phone app; the tray and workers are not yet.
+Status: the CLI (`longarm hub`, `--hub`, `<worker>@<hub>`, `ls
+--all-hubs`), the tray and the phone app are implemented; workers are not.
 Follow-ups: todo/multi-hub.md.
 
 ## 1. Goal
@@ -108,14 +108,27 @@ The MCP server (`longarm mcp`) works with the hub it was started for
 (`longarm --hub work mcp`); `w1@hub` in its tools' arguments is a
 follow-up.
 
-## 5. Tray (planned) and phone
+## 5. Tray and phone
 
-**Tray.** One tray, as now (one instance). Its menu gets the hubs
-(`client.ListHubs`) and switches between them: the window, machine list and
-notifications show the selected hub; every signed-in hub's daemon keeps
-running (started as now, `longarm --config-dir <hub dir> daemon start`).
-"Add hub..." runs the tray's sign-in into a new hub dir. Notifications from
-a hub not on screen name it.
+**Tray (implemented).** One tray, as before (one instance), showing
+longarm's current hub - the same `longarm hub use` sets, so the tray and
+the CLI agree. The default hub is this machine's: its client and its
+worker (and admin worker) sign in there. Any other hub has the client
+only: its sign-in, Account tab and sign-out leave the worker alone.
+
+- The title bar has a hub list once there are two hubs
+  (`/trayapi/hubs`, `/trayapi/hubs/use`). Switching changes the window:
+  the workers, jobs, forwards, account and web panel shown, and the
+  terminals and desktops it opens (`longarm --config-dir <hub dir> ...`).
+- The Account tab's "Add another hub…" names a hub and its address and
+  starts this device's sign-in there (`/trayapi/hubs/add`); the new hub is
+  shown at once.
+- Every signed-in hub's daemon is started with the tray and keeps running
+  whichever hub is shown. The controller (icon, tooltip, notifications)
+  follows the shown hub's daemon; on a switch it forgets what the other
+  hub's workers and jobs did, so nothing old is announced.
+- Quit stops every hub's daemon. "Send jobs" (a role change) acts on the
+  default hub: it is this machine's.
 
 **Phone app (implemented).** The core (`internal/mobile`) uses the same
 layout below its config dir and one hub connection per hub it uses. It
