@@ -46,6 +46,13 @@
 
 ### Added
 
+- **Several hubs on one client** (docs/multi-hub.md): `longarm hub
+  ls|add|use|rm`, `--hub NAME` (`LONGARM_HUB`), targets `<worker>@<hub>`
+  (also `<worker>@<hub>:<path>`, `--on`), `ls --all-hubs`. Every hub keeps
+  its own config dir (`~/.config/longarm/hubs/<name>`; the existing one is
+  `default`) and `longarm daemon`, so all stay connected; one command uses
+  one hub, and a worker only another hub knows is an error naming it. The
+  tray, the phone app and workers follow (todo/multi-hub.md).
 - **Job lists as summaries**: `FleetJobsRequest.summary` (and the daemon's
   `GET /v1/jobs?summary=1`) answers each job without the spec's argv, env,
   cwd, workspace, steer and agent auth - an agent job's prompt is in argv -

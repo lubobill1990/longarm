@@ -24,7 +24,7 @@ import (
 var lsHubGrace = 250 * time.Millisecond
 
 func lsCmd() *cobra.Command {
-	var asJSON, direct bool
+	var asJSON, direct, allHubs bool
 	var output string
 	var timeout time.Duration
 	c := &cobra.Command{
@@ -40,8 +40,13 @@ The default table is WORKER STATE OS VERSION CPU% MEM JOBS LABELS (ADMIN,
 OWNER when any worker has one); VERSION ends in "↑" when the hub has a newer
 stable release for the worker (longarm worker update); -o wide adds
 Claude Code / Copilot CLI sessions, free disk, uptime, the top processes
-and the path this client reaches each worker by. --json prints every worker's hub record (or metrics) by name.`,
+and the path this client reaches each worker by. --json prints every worker's hub record (or metrics) by name.
+--all-hubs lists every hub this machine is signed in to (longarm hub ls),
+one after the other; --json then nests the workers by hub.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if allHubs {
+				return lsAllHubs(cmd, args, asJSON)
+			}
 			s, err := openSession()
 			if err != nil {
 				return err
@@ -279,6 +284,7 @@ and the path this client reaches each worker by. --json prints every worker's hu
 	c.Flags().StringVarP(&output, "output", "o", "", "table format: wide (sessions, disk, uptime, top processes, path)")
 	c.Flags().BoolVar(&direct, "direct", false, "query the workers directly even if the hub is reachable")
 	c.Flags().DurationVar(&timeout, "timeout", 8*time.Second, "per-worker timeout")
+	c.Flags().BoolVarP(&allHubs, "all-hubs", "A", false, "every hub this machine is signed in to, not only the current one")
 	return c
 }
 

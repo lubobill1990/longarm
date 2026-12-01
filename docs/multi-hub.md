@@ -1,0 +1,143 @@
+# Several hubs on one client
+
+Status: the CLI is implemented (`longarm hub`, `--hub`, `<worker>@<hub>`,
+`ls --all-hubs`); the tray, the phone app and workers are not yet.
+Follow-ups: todo/multi-hub.md.
+
+## 1. Goal
+
+One person often has more than one hub - a company's and their own, say -
+with an account on each. Until now a client knew one hub: signing in to a
+second one meant a second config dir and `LONGARM_CONFIG_DIR` by hand.
+
+- A client (CLI, tray, phone) is signed in to several hubs at once, and
+  **stays connected to all of them**: port forwards and remote desktops on
+  one hub keep running while you work with another.
+- Every command works with **one** hub: the current one, `--hub NAME`, or
+  the hub a target names (`w1@work`). Nothing is ever guessed: a worker
+  name that only another hub knows is an error that says where it is.
+- Existing installs change nothing: the config dir they have is the hub
+  named `default`, and a machine with one hub never sees any of this.
+
+Non-goals (v1): operations between two hubs' workers (handoff, port links,
+`cp`, worker-to-worker transfers need both ends under one hub's CA - they
+are refused with an error saying so); a worker (longarmd) serving two hubs
+(section 6).
+
+## 2. Model: a hub is a config dir
+
+Everything a client keeps about a hub already lives in its config dir:
+`hub.toml`, the certificate (`tls/`), the trust keys, the tailnet node
+state (`tsnet*`), the hub's cached worker list (`hub-cache.json`),
+`workers.toml`, `known_hosts` and the address of its `longarm daemon`
+(`daemon.addr`). So a hub *is* a config dir:
+
+```
+~/.config/longarm/                 hub "default" (LONGARM_CONFIG_DIR, as before)
+~/.config/longarm/current-hub      the current hub's name (missing: default)
+~/.config/longarm/hubs/work/       hub "work"
+~/.config/longarm/hubs/home/       hub "home"
+```
+
+Hub names: lower-case letters, digits and dashes, up to 32 - no dots or
+colons, so `w1@work` never reads as the ad-hoc target `certname@host:port`
+(which always has a port), nor as a host name.
+
+Each hub's `longarm daemon` runs on its own (one per config dir, as
+before): two hubs in use means two daemons, each with its own tailnet node
+and hub connection. Their state does not mix and none of the connection
+code knows about other hubs. Everything Longarm starts for itself (the
+daemon, ssh's `ProxyCommand`) already passes `--config-dir` with the hub's
+dir.
+
+## 3. Which hub a command uses
+
+First match wins:
+
+1. `--config-dir DIR`: that dir, as before (naming a hub besides is an
+   error);
+2. `--hub NAME`, or `LONGARM_HUB=NAME`;
+3. a target `<worker>@<hub>`: its hub;
+4. the current hub (`longarm hub use NAME`), else `default`.
+
+`--hub` and a target naming different hubs is an error, and so are two
+targets on different hubs (`cp w1@work:a w2@home:b`). An unknown hub is an
+error listing the known ones - except for `login` and `join`, where
+`--hub NEW` creates it.
+
+### Targets `<worker>@<hub>`
+
+`<hub>` must name a hub this machine knows; anything else after an `@` is
+left alone (an ad-hoc `certname@host:port`, an e-mail). The suffix is
+removed before the command runs, so the rest of the CLI only sees targets
+of one hub. It is recognized where a worker (or a job) is named, never in
+a command given to a worker:
+
+| where | example |
+|---|---|
+| the first argument (not a command after `--`) | `exec w1@work -- make`, `attach w1@work`, `logs last@work` |
+| every argument of `ls`, `ssh-config`, `speedtest` | `ls w1@work w2@work` |
+| `<worker>@<hub>:<path>` in `put`, `get`, `sync`, `cp`, `link create` | `get w1@work:src/a.txt .` |
+| `--on`, `--to`, `--from`, `--worker` | `run --on w1@work -- make` |
+
+`exec w1 echo me@work` stays as it is: after the worker comes its command.
+
+### A name another hub knows
+
+`exec w9 -- x` on a hub without `w9`, when another hub's cached list (no
+network) has one: `no worker named w9 ...; hub work has one: w9@work`. It
+is not run there: the same command must never land on another company's
+machine because a name happened to be free here.
+
+## 4. Commands
+
+```sh
+longarm hub ls [--json]                      # * = current; address or "(not signed in)"
+longarm hub add work                         # an empty hub
+longarm --hub work login work.example.com    # sign in there (login --hub NEW creates it too)
+longarm hub use work                         # the current hub from now on
+longarm hub rm work                          # after longarm --hub work leave; stops its daemon
+longarm ls --all-hubs                        # every signed-in hub, one after the other
+longarm ls -A --json                         # {"default": {...}, "work": {...}}
+```
+
+`ssh-config` on a hub other than `default` writes `Host longarm-w1.work`:
+two hubs may both have a `w1`.
+
+The MCP server (`longarm mcp`) works with the hub it was started for
+(`longarm --hub work mcp`); `w1@hub` in its tools' arguments is a
+follow-up.
+
+## 5. Tray and phone (planned)
+
+**Tray.** One tray, as now (one instance). Its menu gets the hubs
+(`client.ListHubs`) and switches between them: the window, machine list and
+notifications show the selected hub; every signed-in hub's daemon keeps
+running (started as now, `longarm --config-dir <hub dir> daemon start`).
+"Add hub..." runs the tray's sign-in into a new hub dir. Notifications from
+a hub not on screen name it.
+
+**Phone app.** The core (`internal/mobile`) keeps one config dir; it gets
+the same layout below its files dir and one hub connection per signed-in
+hub. `/mapi/hubs` lists, adds and selects hubs; the machine cards show the
+selected hub, with a hub switcher in the app bar; sign-in can add a hub.
+
+## 6. Workers (not planned for v1)
+
+A machine can already run a second `longarmd` for another hub by hand: a
+service of another name (`longarmd service --name longarmd-work`), its own
+`--data-dir` and another `--listen` port (the admin worker does the same
+with `longarmd-admin` and 127.0.0.1:7702). With shared isolation (the
+default) both run their jobs as the same OS user - the same files and
+credentials, which is what one person with two hubs wants. What a
+supported setup needs first, see todo/multi-hub.md:
+
+- **updates**: both services run one installed copy; two hubs on
+  different versions or channels would update it back and forth;
+- **toolchains** are installed machine-wide: two hubs' profiles disagree;
+- **remote desktop**: the virtual display and audio drivers are per
+  machine;
+- **per-user isolation**: OS accounts are `la-<user>`; two hubs run by
+  different people may both have a `bob`, who must not share an account
+  (another `[isolation] account_prefix` for the second worker);
+- the tray manages one worker of this machine.

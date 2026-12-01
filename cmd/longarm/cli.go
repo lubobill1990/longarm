@@ -53,6 +53,8 @@ func newRootCmd() *cobra.Command {
 	}
 	root.PersistentFlags().StringVar(&configDir, "config-dir", client.DefaultConfigDir(),
 		"client config dir (workers.toml, tls/, ca/); env LONGARM_CONFIG_DIR")
+	root.PersistentFlags().StringVar(&hubFlag, "hub", "",
+		"the hub to use, of those this machine is signed in to (longarm hub ls); env LONGARM_HUB; default: the current hub (longarm hub use)")
 	root.PersistentFlags().StringVar(&transportPolicy, "transport", "",
 		"transport policy: race (default: all legs at once, first mTLS handshake wins) | tcp | tailscale | longnet (prefer); env LONGARM_TRANSPORT; persistent: longarm transport <policy>")
 	root.PersistentFlags().BoolVar(&noHub, "no-hub", os.Getenv("LONGARM_NO_HUB") == "1", "ignore the hub; talk to workers directly (env LONGARM_NO_HUB=1)")
@@ -71,7 +73,7 @@ func newRootCmd() *cobra.Command {
 	group("sessions", attachCmd(), sessionCmd(), sessionsCmd(), handoffCmd(), agentSessionsCmd())
 	group("files", putCmd(), getCmd(), cpCmd(), speedtestCmd(), syncCmd(), tailCmd(), forwardCmd(), linkCmd(), sshCmd(), sshConfigCmd())
 	group("workers", workerCmd(), infoCmd(), desktopCmd(), uiCmd())
-	group("account", whoamiCmd(), securityCmd(), deviceCmd(), panelLoginCmd(), joinCmd(), leaveCmd(), logoutCmd(), versionCmd(), notices.Cmd(), skillCmd())
+	group("account", hubCmd(), whoamiCmd(), securityCmd(), deviceCmd(), panelLoginCmd(), joinCmd(), leaveCmd(), logoutCmd(), versionCmd(), notices.Cmd(), skillCmd())
 	group("admin", adminCmd(), diagCmd(), mcpCmd())
 	// Plumbing: usable, not listed.
 	for _, c := range []*cobra.Command{daemonCmd(), poolCmd(), proxyCmd(), transportCmd(), firewallCmd(), trustCmd(), telemetryCmd()} {

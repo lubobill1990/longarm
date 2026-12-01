@@ -174,6 +174,7 @@ var cliFeatures = []string{
 	"input-seq-human",           // terminal replies are no input; sessions --json humanInputSeq
 	"ui-open",                   // ui open [page] [--worker|--job|--session|--agent] [--print-url] [--json] (docs/usage.md#opening-longarms-ui)
 	"cp",                        // cp <worker>:<path> <worker>:<path>: worker to worker, resumable (docs/usage.md#copy-between-workers-longarm-cp)
+	"multi-hub",                 // hub ls|add|use|rm, --hub / LONGARM_HUB, <worker>@<hub> targets, ls --all-hubs (docs/multi-hub.md)
 }
 
 func versionCmd() *cobra.Command {

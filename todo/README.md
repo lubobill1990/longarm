@@ -28,3 +28,4 @@ pull request description.
 | [security.md](security.md) | security review follow-ups that change behaviour or need a design |
 | [programs.md](programs.md) | programs driving Longarm: features, fixtures, session input (docs/programs.md) |
 | [mobile.md](mobile.md) | the phone app (docs/mobile.md) |
+| [multi-hub.md](multi-hub.md) | several hubs on one client (docs/multi-hub.md) |

@@ -36,10 +36,14 @@ func main() {
 	cli.start, cli.span = time.Now(), telemetry.NewSpan()
 	telemetry.SetFallback(cli.span)
 	root.SetContext(telemetry.WithSpan(context.Background(), cli.span))
-	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		if err := selectHub(cmd, args); err != nil { // first: everything below reads configDir
+			return err
+		}
 		noticeOK = allowUpdateNotice(cmd)
 		startTelemetry(cmd)
 		refreshSkillsOnce(cmd) // after an update: the skill copies Longarm installed follow
+		return nil
 	}
 	defer telemetry.Guard()
 	var validated bool
