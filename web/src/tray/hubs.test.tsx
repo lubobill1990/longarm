@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrayHub, TrayInfo } from '../api/local'
 import { Toasts } from '../components/common'
-import { AddHubCard, HubSwitch } from './Hubs'
+import { AddHubCard, HubSwitch, RemoveHub } from './Hubs'
 
 afterEach(() => {
   cleanup()
@@ -66,6 +66,28 @@ describe('HubSwitch', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled())
     const use = calls.find((c) => c.url === '/trayapi/hubs/use')
     expect(JSON.parse(String(use?.init?.body))).toEqual({ name: 'work' })
+  })
+})
+
+describe('RemoveHub', () => {
+  it('removes the hub after a confirmation, and not without', async () => {
+    const calls = mockFetch({ '/trayapi/hubs/remove': () => [200, { hub: 'default' }] })
+    const onChange = vi.fn()
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    render(
+      <Toasts>
+        <RemoveHub hub="work" onChange={onChange} />
+      </Toasts>,
+    )
+    fireEvent.click(screen.getByTestId('remove-hub'))
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(calls.length).toBe(0)
+    confirm.mockReturnValue(true)
+    fireEvent.click(screen.getByTestId('remove-hub'))
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    const rm = calls.find((c) => c.url === '/trayapi/hubs/remove')
+    expect(JSON.parse(String(rm?.init?.body))).toEqual({ name: 'work' })
   })
 })
 

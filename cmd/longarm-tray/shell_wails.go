@@ -440,8 +440,9 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	})
 	ctrl := tray.NewController(o, shell, startDaemon)
 	ctrl.Want = srv.WantDaemon
-	ctrl.Dir = srv.HubDir
+	ctrl.Dir, ctrl.Others = srv.HubDir, srv.OtherHubs
 	go ctrl.Run(cctx)
+	go ctrl.RunOthers(cctx)
 	go srv.WatchSignIn(cctx, shell.Notify)
 	go func() {
 		if err := srv.ServeControl(cctx); err != nil {

@@ -55,8 +55,10 @@
   phone app signs in to several hubs too: a Hub list on its machines page
   and "Add a hub…" (`/mapi/hubs`). So does the tray: a hub list in its
   title bar, "Add another hub…" on the Account tab (the client signs in
-  there; the worker stays with the machine's hub), every hub's daemon
-  kept running. Workers for two hubs follow (todo/multi-hub.md).
+  there; the worker stays with the machine's hub), "Remove this hub…",
+  every hub's daemon kept running and its notifications shown (named by
+  the hub when it isn't the one shown). Workers for two hubs follow
+  (todo/multi-hub.md).
 - **Job lists as summaries**: `FleetJobsRequest.summary` (and the daemon's
   `GET /v1/jobs?summary=1`) answers each job without the spec's argv, env,
   cwd, workspace, steer and agent auth - an agent job's prompt is in argv -

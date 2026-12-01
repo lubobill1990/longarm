@@ -145,6 +145,8 @@ export const trayApi = {
   hubs: () => get<TrayHub[]>('/trayapi/hubs'),
   hubUse: (name: string) => post<{ hub: string }>('/trayapi/hubs/use', { name }),
   hubAdd: (name: string, hub: string) => post<SignInState>('/trayapi/hubs/add', { name, hub }),
+  /** leave a hub other than the machine's and forget it; the default hub is shown after */
+  hubRemove: (name: string) => post<{ hub: string; notes?: string[] }>('/trayapi/hubs/remove', { name }),
   /** Longarm's license and the third-party notices (plain text) */
   licenses: () => get<string>('/trayapi/licenses'),
   attach: (worker: string, session?: string) => post('/trayapi/attach', { worker, session }),

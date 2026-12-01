@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { trayApi, type SignInState, type TrayInfo } from '../api/local'
 import { useAction, usePoll } from '../components/common'
+import { ask } from '../components/confirm'
 
 /**
  * Several hubs (docs/multi-hub.md): the hub the popup shows, in the title
@@ -37,7 +38,32 @@ export function HubSwitch({ info, onChange }: { info?: TrayInfo; onChange?: () =
 }
 
 /**
- * "Add a hub": another hub this machine's client signs in to (a company's
+ * "Remove this hub…" on the Account tab of a hub other than the machine's:
+ * this device leaves it (its sign-in there is revoked), its daemon stops
+ * and the hub is forgotten; the machine's hub is shown after.
+ */
+export function RemoveHub({ hub, onChange }: { hub: string; onChange?: () => void }) {
+  const { run, busy } = useAction()
+  return (
+    <p className="button-row">
+      <button
+        className="danger"
+        data-testid="remove-hub"
+        disabled={busy}
+        onClick={async () => {
+          const q = `Remove the hub "${hub}"? This device leaves it - its sign-in there is revoked - and the tray forgets it. Its workers keep running.`
+          if (!(await ask(q, { ok: 'Remove', danger: true }))) return
+          if (await run(() => trayApi.hubRemove(hub), `removed the hub ${hub}`)) onChange?.()
+        }}
+      >
+        Remove this hub…
+      </button>
+    </p>
+  )
+}
+
+/**
+ * "Add a hub":another hub this machine's client signs in to (a company's
  * next to your own); the worker stays with the machine's hub. The sign-in
  * starts at once, shown like any other.
  */
