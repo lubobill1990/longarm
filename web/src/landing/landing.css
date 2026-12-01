@@ -117,6 +117,16 @@ html.lp-root #root { height: auto; }
 .lp-auth { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .lp-auth-skel { margin-left: auto; width: 190px; height: 38px; border-radius: 999px; background: linear-gradient(90deg, var(--paper2), #fff, var(--paper2)); background-size: 200% 100%; animation: lp-shimmer 1.2s linear infinite; }
 @keyframes lp-shimmer { to { background-position: -200% 0; } }
+/* the language menu: right of the nav in the top bar (the sign-in follows it), last in the footer */
+.lp .lp-lang {
+  appearance: none; cursor: pointer; color: var(--ink2); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.2;
+  padding: 8px 28px 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23667' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 11px center;
+}
+.lp .lp-lang:hover { color: var(--ink); }
+.lp-top .lp-lang { margin-left: auto; }
+.lp-nowrap { white-space: nowrap; }
+.lp-top .lp-lang + .lp-auth, .lp-top .lp-lang + .lp-auth-skel { margin-left: 0; }
 .lp-who { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 14px; }
 .lp-avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 700 14px/1 var(--display); background: linear-gradient(135deg, var(--blue2), var(--blue)); }
 .lp-who-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -139,6 +149,9 @@ html.lp-root #root { height: auto; }
 .lp-eyebrow { display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 14px; font-weight: 500; color: var(--ink2); }
 .lp-pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--green); animation: lp-ping 2s infinite; }
 .lp-hero h1 { font-size: clamp(46px, 6.6vw, 92px); line-height: 0.98; font-weight: 800; letter-spacing: -0.035em; margin: 22px 0 22px; }
+/* CJK glyphs are wider: a smaller headline; Japanese breaks between phrases, not inside a word */
+html:lang(zh-CN) .lp-hero h1, html:lang(zh-TW) .lp-hero h1, html:lang(ja) .lp-hero h1 { font-size: clamp(40px, 5.2vw, 74px); line-height: 1.12; letter-spacing: 0; }
+html:lang(ja) .lp-hero h1 { font-size: clamp(36px, 4.3vw, 62px); word-break: keep-all; word-break: auto-phrase; }
 .lp-longarm { position: relative; display: inline-block; color: var(--blue); white-space: nowrap; }
 /* "long" stretches out like an arm and springs back, pushing "arm" along */
 .lp-stretch { display: inline-block; letter-spacing: -0.035em; animation: lp-stretch 4s var(--ease) 1.4s infinite; }
@@ -492,7 +505,12 @@ html.lp-root #root { height: auto; }
   .lp-feat.big { grid-column: auto; }
   .lp-workers { grid-template-columns: 1fr; }
   .lp-auth .lp-wide-only { display: none; }
+  /* no room in the top bar: the language menu is in the footer */
+  .lp-top .lp-lang { display: none; }
+  .lp-top .lp-lang + .lp-auth, .lp-top .lp-lang + .lp-auth-skel { margin-left: auto; }
 }
+/* Korean breaks between words, never inside one */
+html:lang(ko) .lp { word-break: keep-all; }
 
 @media (prefers-reduced-motion: reduce) {
   .lp *, .lp *::before, .lp *::after { animation: none !important; transition: none !important; }
