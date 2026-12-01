@@ -596,7 +596,7 @@ func (s *Server) signout(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	// another hub has the client only: this machine's worker stays
-	if s.onDefaultHub() && s.workerSignIn() &&exists(s.opts.LongarmdDataDir, longarmd.TLSDir, pki.NodeCertFile) {
+	if s.onDefaultHub() && s.workerSignIn() && exists(s.opts.LongarmdDataDir, longarmd.TLSDir, pki.NodeCertFile) {
 		o, err := s.runCmd(s.opts.LongarmdExe, "leave", "--data-dir", s.opts.LongarmdDataDir)
 		out = append(out, strings.TrimSpace(string(o)))
 		if err != nil {
