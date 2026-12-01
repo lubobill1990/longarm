@@ -11,13 +11,6 @@ docs/multi-hub.md section 5. Start: internal/tray/controller.go (the
 daemon it follows, `daemon.addr`), internal/tray/server.go, the sign-in in
 internal/signin.
 
-## The phone app signs in to several hubs
-
-`internal/mobile` keeps one config dir (`ConfigDir(filesDir)`) and one hub
-connection (`Core.session`). It should use the hub layout below that dir,
-one connection per signed-in hub, `/mapi/hubs` to list / add / select, and
-a hub switcher in the app (mobile/app/www). docs/multi-hub.md section 5.
-
 ## `<worker>@<hub>` in the MCP tools
 
 `longarm mcp` works with the hub it was started for (`--hub`); its tools'

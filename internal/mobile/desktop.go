@@ -111,8 +111,11 @@ func options(o *pb.DesktopOptions, into map[string]bool) {
 	}
 }
 
-// OpenDesktop opens a worker's desktop (one of the user's own).
+// OpenDesktop opens a worker's desktop (one of the user's own, on the
+// selected hub - and on that hub when it reconnects, whatever is selected
+// by then).
 func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*Desktop, error) {
+	hub := c.selected()
 	ctx, cancel := context.WithCancel(context.Background())
 	if o.MaxFPS <= 0 {
 		o.MaxFPS = 30
@@ -130,7 +133,7 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 			start.Quality = &pb.DesktopQuality{Preset: d.preset}
 		}
 		d.mu.Unlock()
-		cn, err := c.conn(ctx, worker) // a new one after Reconnect or a lost link
+		cn, err := c.conn(ctx, hub, worker) // a new one after Reconnect or a lost link
 		if err != nil {
 			return nil, err
 		}
@@ -143,7 +146,7 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 	st, err := open()
 	if err != nil {
 		cancel()
-		c.forget(worker, err)
+		c.forget(hub, worker, err)
 		return nil, err
 	}
 	d.st = st
@@ -161,14 +164,14 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 				if !switching {
 					ev.Note("reconnecting to " + worker + "…")
 				}
-				c.forget(worker, err)
+				c.forget(hub, worker, err)
 				ok := false
 				for i := 0; i < 60 && ctx.Err() == nil && !ok; i++ {
 					time.Sleep(min(time.Duration(i+1)*time.Second, 3*time.Second))
 					ns, oerr := open()
 					if oerr != nil {
 						err = oerr
-						c.forget(worker, oerr)
+						c.forget(hub, worker, oerr)
 						continue
 					}
 					d.mu.Lock()
@@ -185,7 +188,7 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 				msg := ""
 				if !errors.Is(err, io.EOF) && ctx.Err() == nil {
 					msg = err.Error()
-					c.forget(worker, err)
+					c.forget(hub, worker, err)
 				}
 				ev.Ended(msg)
 				return

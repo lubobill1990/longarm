@@ -161,7 +161,7 @@
     gap: 4px;
     margin-bottom: 10px;
   }
-  .m-field input {
+  .m-field :is(input, select) {
     font: inherit;
     padding: 10px 12px;
     color: var(--text);
@@ -495,7 +495,7 @@
     background: var(--m-well);
   }
   /* a field on the page: raised, as the cards are */
-  & .m-app .m-field input {
+  & .m-app .m-field :is(input, select) {
     background: var(--m-raised);
   }
   /* in the compose bubble: the bubble is the well */

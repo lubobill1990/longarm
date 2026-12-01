@@ -1,7 +1,7 @@
 # Several hubs on one client
 
 Status: the CLI is implemented (`longarm hub`, `--hub`, `<worker>@<hub>`,
-`ls --all-hubs`); the tray, the phone app and workers are not yet.
+`ls --all-hubs`) and so is the phone app; the tray and workers are not yet.
 Follow-ups: todo/multi-hub.md.
 
 ## 1. Goal
@@ -108,7 +108,7 @@ The MCP server (`longarm mcp`) works with the hub it was started for
 (`longarm --hub work mcp`); `w1@hub` in its tools' arguments is a
 follow-up.
 
-## 5. Tray and phone (planned)
+## 5. Tray (planned) and phone
 
 **Tray.** One tray, as now (one instance). Its menu gets the hubs
 (`client.ListHubs`) and switches between them: the window, machine list and
@@ -117,10 +117,15 @@ running (started as now, `longarm --config-dir <hub dir> daemon start`).
 "Add hub..." runs the tray's sign-in into a new hub dir. Notifications from
 a hub not on screen name it.
 
-**Phone app.** The core (`internal/mobile`) keeps one config dir; it gets
-the same layout below its files dir and one hub connection per signed-in
-hub. `/mapi/hubs` lists, adds and selects hubs; the machine cards show the
-selected hub, with a hub switcher in the app bar; sign-in can add a hub.
+**Phone app (implemented).** The core (`internal/mobile`) uses the same
+layout below its config dir and one hub connection per hub it uses. It
+shows the selected hub (`current-hub` in that dir; the phone has no CLI to
+share it with): `/mapi/hubs` lists, `/mapi/hubs/select` and `/add` select
+and add, the machines, sessions, terminals and desktops are the selected
+hub's (a desktop stays on the hub it was opened on). The machines page has
+a Hub list once there are two hubs, with "Add a hub…": a sign-in under a
+name of the phone's, selected when done; signing out of a hub other than
+`default` forgets it. docs/mobile.md "Several hubs".
 
 ## 6. Workers (not planned for v1)
 
