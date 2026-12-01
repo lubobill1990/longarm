@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.3"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0"
   }
 }
