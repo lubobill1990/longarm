@@ -5,7 +5,7 @@ import { ErrorBox } from '../components/common'
 /**
  * The panel's sign-in: one button per identity provider of the hub (GET
  * /auth/info: Microsoft work or school accounts, personal Microsoft
- * accounts, Google, Apple) with the panel account (user, password, TOTP)
+ * accounts, Google, Apple, GitHub) with the panel account (user, password, TOTP)
  * folded under them; without providers the panel account form only.
  */
 export function LoginPage({ onLogin }: { onLogin: () => void }) {

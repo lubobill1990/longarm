@@ -70,7 +70,7 @@ func loginCmd() *cobra.Command {
 	var az, force, noBrowser bool
 	c := &cobra.Command{
 		Use:   "login [hub]",
-		Short: "Enroll this worker as yours, signing in with your account (Microsoft, Google, Apple)",
+		Short: "Enroll this worker as yours, signing in with your account (Microsoft, Google, Apple, GitHub)",
 		Long: `Enroll this worker with longarm-hub as your own worker: usable by you only
 until you share it (longarm worker share), approved right away.
 
