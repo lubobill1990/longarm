@@ -16,6 +16,7 @@ failing assertion.
 | `e2e TestNodeIDs/rename_and_dispatch` | ubuntu-latest | the hub recorded the rename before the worker's listeners served the new certificate; fixed in #113 by waiting for the new name to answer |
 | `e2e TestProgramsFixtures` | ubuntu-latest | `worker-ls.json: nodes[].toolchain.updated_at is missing`: captured before the worker's first inventory; fixed by waiting for it |
 | `e2e TestExternalRelay` | ubuntu-latest (#118), windows-latest (#127), macos-latest (#209) | `timed out waiting for wa online on both relays` (ext_relay_test.go:158) |
+| `e2e TestOldReleaseCompat` | ubuntu-latest (#212) | `1_old_workers_reconnect_renew_run` failed without a message and `5_renamed_by_the_migration` panicked on an empty `ids["w-dead-2"]` (compat_old_test.go:559: the ID map was never filled); passed on the rerun and locally |
 | `e2e TestOldWorkerPortLinks/direct` | macos-latest (#115, #207), ubuntu-latest (#127) | `timed out waiting for ow -> nw (direct): the path in link ls` (compat_old_test.go:775; #207: `nw -> ow`, :787); the relayed links of the same test were up |
 | `e2e TestUIPanelAPI` | macos-latest (main after #142) | `auto submit 429 … wa: free 1.8 GB - reserved 0.0 GB < 2.0 GB needed`: the runner's free memory under the job's 2 GB gate; the test could ask for less |
 | `e2e TestUITraySmoke` | windows-latest (#142) | the daemon answered `0 workers, source none` before its first pool view; fixed in #142 (the smoke check waits for it) |

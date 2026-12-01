@@ -96,6 +96,10 @@ func InstanceWorkerName(host, name string) string {
 	if name == "" || host == "" {
 		return host
 	}
+	// node names are at most 63 characters: the host part gives way
+	if max := 63 - 1 - len(name); len(host) > max {
+		host = strings.TrimRight(host[:max], "-_.")
+	}
 	return host + "-" + name
 }
 

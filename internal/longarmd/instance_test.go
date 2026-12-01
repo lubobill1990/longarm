@@ -31,6 +31,11 @@ func TestInstanceNames(t *testing.T) {
 	if InstanceWorkerName("box", "") != "box" || InstanceWorkerName("box", "work") != "box-work" {
 		t.Fatal("worker names")
 	}
+	// a long host name (macOS runners) gives way: at most 63, no dash before the suffix
+	long := "sat12-bq165-f9704958-77e6-4a44-80c1-19bed0ec09ad-1e483b0be6f6"
+	if n := InstanceWorkerName(long, "work"); len(n) > 63 || !strings.HasSuffix(n, "-work") || strings.Contains(n, "--") {
+		t.Fatalf("long: %q (%d)", n, len(n))
+	}
 	if InstanceAccountPrefix("") != "la-" || InstanceAccountPrefix("work") != "lawork-" || InstanceAccountPrefix("home-lab") != "lahome-" {
 		t.Fatalf("prefixes: %q %q", InstanceAccountPrefix("work"), InstanceAccountPrefix("home-lab"))
 	}
