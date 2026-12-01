@@ -75,11 +75,26 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   and stays so. Routes are the URL's hash: the back gesture works.
 - **API** (`internal/mobile`, the token as a cookie the page's URL set):
   `GET /mapi/status`, `POST|GET /mapi/signin`, `POST /mapi/signout`,
-  `GET /mapi/machines` (the user's workers' NodeInfo), `GET|PUT /mapi/prefs`, and the longarm
+  `GET /mapi/machines` (the user's workers' NodeInfo), `GET|PUT /mapi/prefs`,
+  `GET /mapi/hubs`, `POST /mapi/hubs/select|add` (below), and the longarm
   daemon's session routes at the same paths -
   `/local/longarm/v1/workers/{w}/sessions` (list, start), `.../{name}`,
   `.../{name}/stop`, `.../{name}/attach` (WebSocket, internal/termws) - so
   web/src/api/sessions.ts serves both.
+- **Several hubs** (docs/multi-hub.md): the phone signs in to more than
+  one hub - a company's and your own - with the computer's layout below its
+  config dir (the dir itself is the hub `default`, the others
+  `hubs/<name>`, internal/client hubs.go) and one connection per hub, all
+  kept until the app goes to the background. The app shows one, the
+  selected hub (`current-hub` in the config dir): machines, sessions,
+  terminals and desktops are of that hub; a desktop stays on the hub it
+  was opened on. With two or more, a Hub list on the machines page
+  switches (`POST /mapi/hubs/select {name}`) and offers "Add a hub…"; with
+  one, "Add a hub" sits in the footer. Adding is a sign-in (`POST
+  /mapi/signin {hub, hubName}`) under a name of the phone's (`work`): the
+  hub is created, and selected once signed in. Signing out of a hub other
+  than `default` forgets it altogether (`POST /mapi/signout`, the selected
+  hub or `{hubName}`).
 - **The desktop** is native: the page links to
   `longarm-native://desktop?worker=W` (only when the app's URL says
   `desktop=1`), which the LongarmCore plugin catches (`shouldOverrideLoad`)

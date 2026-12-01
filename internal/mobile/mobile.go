@@ -64,26 +64,20 @@ type Core struct {
 
 	prefsMu sync.Mutex // prefs.go
 
-	mu      sync.Mutex
-	dialer  *client.Dialer
-	cfg     *client.Config
-	hub     *hubclient.Conn
-	user    string                  // the signed-in user (Whoami)
-	conns   map[string]*client.Conn // per worker, reused
-	nodes   []*pb.NodeInfo          // the user's workers, as last listed
-	nodesAt time.Time
-	signin  *signinState
+	mu     sync.Mutex
+	hubs   map[string]*hubState // by hub name (hubs.go)
+	signin *signinState
 }
 
 // Start serves on a free 127.0.0.1 port; dir is where longarm's config
-// (hub.toml, tls/) lives in the app's storage.
+// (hub.toml, tls/; other hubs below it) lives in the app's storage.
 func Start(dir string) (*Core, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	b := make([]byte, 16)
 	rand.Read(b)
-	c := &Core{dir: dir, token: hex.EncodeToString(b), conns: map[string]*client.Conn{}, log: slog.Default()}
+	c := &Core{dir: dir, token: hex.EncodeToString(b), hubs: map[string]*hubState{}, log: slog.Default()}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -158,19 +152,9 @@ func (c *Core) Reconnect() {
 }
 
 func (c *Core) dropLocked() {
-	for _, cn := range c.conns {
-		cn.Close()
+	for _, h := range c.hubs {
+		h.drop()
 	}
-	c.conns = map[string]*client.Conn{}
-	if c.hub != nil {
-		c.hub.Close()
-		c.hub = nil
-	}
-	if c.dialer != nil {
-		c.dialer.Close()
-		c.dialer = nil
-	}
-	c.user, c.nodes = "", nil
 }
 
 func (c *Core) routes() http.Handler {
@@ -180,6 +164,9 @@ func (c *Core) routes() http.Handler {
 	api.HandleFunc("GET /mapi/signin", c.signInState)
 	api.HandleFunc("POST /mapi/signout", c.signOut)
 	api.HandleFunc("GET /mapi/machines", c.machines)
+	api.HandleFunc("GET /mapi/hubs", c.listHubs)
+	api.HandleFunc("POST /mapi/hubs/select", c.selectHub)
+	api.HandleFunc("POST /mapi/hubs/add", c.addHub)
 	api.HandleFunc("GET /mapi/prefs", c.getPrefs)
 	api.HandleFunc("PUT /mapi/prefs", c.putPrefs)
 	const v1 = "/local/longarm/v1/workers/{worker}/sessions"
@@ -229,15 +216,16 @@ func (c *Core) auth(h http.Handler) http.Handler {
 	})
 }
 
-// session opens (once) the dialer and the hub connection with the device
-// certificate in dir.
-func (c *Core) session(ctx context.Context) (*hubclient.Conn, error) {
+// session opens (once) the dialer and the connection to the named hub with
+// the device certificate in its dir.
+func (c *Core) session(ctx context.Context, name string) (*hubclient.Conn, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.hub != nil {
-		return c.hub, nil
+	hs := c.stateLocked(name)
+	if hs.hub != nil {
+		return hs.hub, nil
 	}
-	cfg, err := client.LoadConfig(c.dir)
+	cfg, err := client.LoadConfig(c.hubDir(name))
 	if err != nil {
 		return nil, err
 	}
@@ -259,22 +247,28 @@ func (c *Core) session(ctx context.Context) (*hubclient.Conn, error) {
 		d.Close()
 		return nil, err
 	}
-	c.cfg, c.dialer, c.hub, c.user = cfg, d, h, me.GetUser()
+	hs.cfg, hs.dialer, hs.hub, hs.user = cfg, d, h, me.GetUser()
 	return h, nil
 }
 
 var errNotSignedIn = errors.New("not signed in")
 
+// status is GET /mapi/status: the selected hub's sign-in (hubName: its
+// name, hubs: how many there are).
 func (c *Core) status(w http.ResponseWriter, r *http.Request) {
-	st := map[string]any{"version": version.Version}
-	hub, _ := signin.DefaultHub()
-	if cfg, err := client.LoadConfig(c.dir); err == nil && cfg.Hub.Address != "" {
+	name := c.selected()
+	st := map[string]any{"version": version.Version, "hubName": name, "hubs": len(client.ListHubs(c.dir))}
+	hub := ""
+	if name == client.DefaultHubName {
+		hub, _ = signin.DefaultHub()
+	}
+	if cfg, err := client.LoadConfig(c.hubDir(name)); err == nil && cfg.Hub.Address != "" {
 		hub = cfg.Hub.Address
 	}
 	st["hub"] = hub
-	if _, err := c.session(r.Context()); err == nil {
+	if _, err := c.session(r.Context(), name); err == nil {
 		c.mu.Lock()
-		st["signedIn"], st["user"] = true, c.user
+		st["signedIn"], st["user"] = true, c.stateLocked(name).user
 		c.mu.Unlock()
 	} else {
 		st["signedIn"] = false
@@ -285,17 +279,17 @@ func (c *Core) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// owned is the user's own workers (the hub's list, filtered); fresh
-// within maxAge.
-func (c *Core) owned(ctx context.Context, maxAge time.Duration) ([]*pb.NodeInfo, error) {
+// owned is the user's own workers on the named hub (the hub's list,
+// filtered); fresh within maxAge.
+func (c *Core) owned(ctx context.Context, hub string, maxAge time.Duration) ([]*pb.NodeInfo, error) {
 	c.mu.Lock()
-	if c.nodes != nil && time.Since(c.nodesAt) < maxAge {
-		n := c.nodes
+	if hs := c.stateLocked(hub); hs.nodes != nil && time.Since(hs.nodesAt) < maxAge {
+		n := hs.nodes
 		c.mu.Unlock()
 		return n, nil
 	}
 	c.mu.Unlock()
-	h, err := c.session(ctx)
+	h, err := c.session(ctx, hub)
 	if err != nil {
 		return nil, err
 	}
@@ -308,14 +302,15 @@ func (c *Core) owned(ctx context.Context, maxAge time.Duration) ([]*pb.NodeInfo,
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	hs := c.stateLocked(hub)
 	var out []*pb.NodeInfo
 	for _, n := range r.GetNodes() {
-		if n.GetRole() == "worker" && n.GetOwner() == c.user && n.GetState() == "approved" {
+		if n.GetRole() == "worker" && n.GetOwner() == hs.user && n.GetState() == "approved" {
 			out = append(out, n)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].GetName() < out[j].GetName() })
-	c.nodes, c.nodesAt = out, time.Now()
+	hs.nodes, hs.nodesAt = out, time.Now()
 	return out, nil
 }
 
@@ -324,7 +319,7 @@ var mo = protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: false}
 // machines is GET /mapi/machines: the user's workers as the hub knows them
 // (NodeInfo with its metrics; the frontend's PoolWorker shape).
 func (c *Core) machines(w http.ResponseWriter, r *http.Request) {
-	nodes, err := c.owned(r.Context(), 0)
+	nodes, err := c.owned(r.Context(), c.selected(), 0)
 	if err != nil {
 		httpError(w, err)
 		return
@@ -332,15 +327,15 @@ func (c *Core) machines(w http.ResponseWriter, r *http.Request) {
 	writeProto(w, http.StatusOK, &pb.ListNodesResponse{Nodes: nodes})
 }
 
-// conn dials one of the user's own workers (once; reused).
-func (c *Core) conn(ctx context.Context, name string) (*client.Conn, error) {
+// conn dials one of the user's own workers on the named hub (once; reused).
+func (c *Core) conn(ctx context.Context, hub, name string) (*client.Conn, error) {
 	c.mu.Lock()
-	if cn := c.conns[name]; cn != nil {
+	if cn := c.stateLocked(hub).conns[name]; cn != nil {
 		c.mu.Unlock()
 		return cn, nil
 	}
 	c.mu.Unlock()
-	nodes, err := c.owned(ctx, time.Minute)
+	nodes, err := c.owned(ctx, hub, time.Minute)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +354,7 @@ func (c *Core) conn(ctx context.Context, name string) (*client.Conn, error) {
 	}
 	wk.TrustName = name
 	c.mu.Lock()
-	d := c.dialer
+	d := c.stateLocked(hub).dialer
 	c.mu.Unlock()
 	if d == nil {
 		return nil, errNotSignedIn
@@ -370,32 +365,34 @@ func (c *Core) conn(ctx context.Context, name string) (*client.Conn, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if old := c.conns[name]; old != nil { // dialed twice at once
+	hs := c.stateLocked(hub)
+	if old := hs.conns[name]; old != nil { // dialed twice at once
 		cn.Close()
 		return old, nil
 	}
-	c.conns[name] = cn
+	hs.conns[name] = cn
 	return cn, nil
 }
 
 // forget drops a worker's connection when a call on it failed for the
 // connection's sake (dial again next time).
-func (c *Core) forget(name string, err error) {
+func (c *Core) forget(hub, name string, err error) {
 	if s := status.Code(err); s != codes.Unavailable && s != codes.DeadlineExceeded && s != codes.Canceled {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if cn := c.conns[name]; cn != nil {
+	hs := c.stateLocked(hub)
+	if cn := hs.conns[name]; cn != nil {
 		cn.Close()
-		delete(c.conns, name)
+		delete(hs.conns, name)
 	}
 }
 
-// sessionsCall runs f on the worker's Sessions service.
+// sessionsCall runs f on the worker's Sessions service (the selected hub's).
 func (c *Core) sessionsCall(r *http.Request, f func(ctx context.Context, sc pb.SessionsClient) (proto.Message, error)) (proto.Message, error) {
-	worker := r.PathValue("worker")
-	cn, err := c.conn(r.Context(), worker)
+	hub, worker := c.selected(), r.PathValue("worker")
+	cn, err := c.conn(r.Context(), hub, worker)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +400,7 @@ func (c *Core) sessionsCall(r *http.Request, f func(ctx context.Context, sc pb.S
 	defer cancel()
 	m, err := f(ctx, cn.Sessions())
 	if err != nil {
-		c.forget(worker, err)
+		c.forget(hub, worker, err)
 	}
 	return m, err
 }
@@ -502,7 +499,7 @@ func (c *Core) stopSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Core) attach(w http.ResponseWriter, r *http.Request) {
-	cn, err := c.conn(r.Context(), r.PathValue("worker"))
+	cn, err := c.conn(r.Context(), c.selected(), r.PathValue("worker"))
 	if err != nil {
 		httpError(w, err)
 		return
@@ -521,20 +518,37 @@ type signinState struct {
 }
 
 // startSignIn signs this phone in as a device of the user (browser
-// pairing: a link and a code to approve with).
+// pairing: a link and a code to approve with) at the selected hub, or at
+// hubName (a new one is added; signed in, it is the selected hub).
 func (c *Core) startSignIn(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Hub  string `json:"hub"`
-		Name string `json:"name"` // this phone's name at the hub
+		Hub     string `json:"hub"`
+		Name    string `json:"name"`    // this phone's name at the hub
+		HubName string `json:"hubName"` // which of the phone's hubs (docs/multi-hub.md)
 	}
 	json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req)
-	if req.Hub == "" {
+	hubName := req.HubName
+	if hubName == "" {
+		hubName = c.selected()
+	}
+	if !client.ValidHubName(hubName) {
+		http.Error(w, "hub name: lower-case letters, digits and dashes", http.StatusBadRequest)
+		return
+	}
+	if req.Hub == "" && hubName == client.DefaultHubName {
 		req.Hub, _ = signin.DefaultHub()
 	}
 	if req.Hub == "" {
 		http.Error(w, "which hub?", http.StatusBadRequest)
 		return
 	}
+	if !client.HubExists(c.dir, hubName) {
+		if _, err := client.AddHub(c.dir, hubName); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	dir := c.hubDir(hubName)
 	c.mu.Lock()
 	if c.signin != nil && !c.signin.Done {
 		c.mu.Unlock()
@@ -543,7 +557,7 @@ func (c *Core) startSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	st := &signinState{Step: "starting"}
 	c.signin = st
-	c.dropLocked() // the new certificate replaces the old one
+	c.stateLocked(hubName).drop() // the new certificate replaces the old one
 	c.mu.Unlock()
 	set := func(f func(*signinState)) {
 		c.mu.Lock()
@@ -555,7 +569,7 @@ func (c *Core) startSignIn(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		_, err := signin.SignIn(ctx, signin.Options{
 			Hub:        req.Hub,
-			Client:     client.DeviceTarget{ConfigDir: c.dir, Force: true},
+			Client:     client.DeviceTarget{ConfigDir: dir, Force: true},
 			DeviceName: req.Name,
 			Method:     signin.MethodLink,
 			Replace:    true,
@@ -563,6 +577,9 @@ func (c *Core) startSignIn(w http.ResponseWriter, r *http.Request) {
 			Progress: func(p signin.Progress) { set(func(s *signinState) { s.Step, s.Message = string(p.Step), p.Message }) },
 			Code:     func(k signin.Code) { set(func(s *signinState) { s.URL, s.Code = k.URL, k.Code }) },
 		})
+		if err == nil {
+			client.SetCurrentHub(c.dir, hubName)
+		}
 		set(func(s *signinState) {
 			s.Done = true
 			if err != nil {
@@ -583,14 +600,37 @@ func (c *Core) signInState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// signOut forgets this phone's certificate and hub (the hub keeps the
-// device until it is removed there: longarm admin nodes).
+// signOut forgets this phone's certificate and hub - the selected hub's,
+// or {hubName}'s - (the hub keeps the device until it is removed there:
+// longarm admin nodes). A hub other than default goes altogether; the app
+// then shows default.
 func (c *Core) signOut(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		HubName string `json:"hubName"`
+	}
+	json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req)
+	name := req.HubName
+	if name == "" {
+		name = c.selected()
+	}
+	if !client.ValidHubName(name) || !client.HubExists(c.dir, name) {
+		http.Error(w, "no hub named "+name, http.StatusNotFound)
+		return
+	}
 	c.mu.Lock()
-	c.dropLocked()
+	c.stateLocked(name).drop()
+	delete(c.hubs, name)
 	c.mu.Unlock()
-	for _, p := range []string{"tls", "hub.toml", "workers.toml"} {
-		os.RemoveAll(filepath.Join(c.dir, p))
+	dir := c.hubDir(name)
+	if name == client.DefaultHubName {
+		for _, p := range []string{"tls", "hub.toml", "workers.toml"} {
+			os.RemoveAll(filepath.Join(dir, p))
+		}
+	} else {
+		os.RemoveAll(dir)
+		if c.selected() == client.DefaultHubName {
+			client.SetCurrentHub(c.dir, client.DefaultHubName) // current-hub named it
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"signedIn": false})
 }
