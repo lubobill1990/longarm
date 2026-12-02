@@ -348,6 +348,29 @@ the workers that answered has it".
   configured or it does not answer (it is asked even if an earlier longarm
   found it down).
 
+### Job lists come a page at a time
+
+Nothing fetches job lists in the background. A list is asked for when it is
+shown, a page at a time: the newest **10** jobs, and the next (older) page
+with the previous one's cursor - the panel's and the tray's "Load older
+jobs" (or scrolling to it), `longarm jobs --limit N` page by page.
+`Fleet.ListJobs` and `GET /api/jobs` answer `{jobs, next}`: `limit`
+(default 10; at most 200 summaries, 50 whole jobs), `before=<next>` for the
+next page (`next` is empty after the last one), and **summaries** unless
+`full` is set: a job without its env, cwd, workspace, agent credentials,
+the steer message and transcript, and with its command abbreviated (8
+arguments of 60 characters - an agent's prompt is in it). A job's details
+come when it is opened (`Fleet.GetJob`, `GET /api/jobs/<id>`,
+`longarm jobs --id`); `longarm jobs --json` keeps sending whole jobs.
+Event streams (`Fleet.Events`, `GET /api/events`) send summaries too unless
+`full` or one `job` is asked for. The tray's "job done" notifications come
+from the job events the local `longarm daemon` already receives (one list of
+the active jobs when they start), and the daemon counts your active jobs
+from them; neither polls a list. Older hubs ignore all of it and send whole
+lists (`limit` 0 = all). The phone app asks for its machines only
+(`ListNodes` with `owned`) and without the metrics' process lists
+(`summary`).
+
 So `longarm jobs --hub-only --json --id <job>` answers "unknown job" (exit 3)
 and "hub unreachable" (exit 69) apart. Workers report their jobs to the hub
 as they change; a job submitted a moment ago can be missing from the index
