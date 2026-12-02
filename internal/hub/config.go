@@ -121,6 +121,7 @@ type Config struct {
 	Telemetry TelemetryConfig `toml:"telemetry"`
 	// Diagnostics: where uploaded diagnostic bundles are stored (diag.go).
 	Diagnostics DiagConfig  `toml:"diagnostics"`
+	Traffic     TrafficConfig `toml:"traffic"` // traffichistory.go
 	Auth        AuthConfig  `toml:"auth"` // entra.go
 	Links       LinksConfig `toml:"links"`
 	// Updates: how long an update of a worker may take before the hub
@@ -451,6 +452,9 @@ func (c *Config) applyDefaults() error {
 	}
 	if c.Web.SessionTTL.Duration <= 0 {
 		c.Web.SessionTTL.Duration = 12 * time.Hour
+	}
+	if c.Traffic.RetentionDays <= 0 {
+		c.Traffic.RetentionDays = 90
 	}
 	if c.Heartbeat.Interval.Duration <= 0 {
 		c.Heartbeat.Interval.Duration = 2 * time.Second

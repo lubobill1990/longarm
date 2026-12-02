@@ -3077,6 +3077,22 @@ are folded into `(other users)`. Every 10 minutes the hub also logs the
 period's top talkers (`traffic: period` / `traffic: top`, with names), so
 `docker logs longarm-hub | grep traffic:` answers "who sends what" on the
 host.
+**Traffic history**: every minute the hub adds the counters' growth to
+its database as bytes per UTC hour, kind (`grpc`: the fleet API; `relay`:
+the embedded relay; `http`: the panel, its API, sign-in and downloads -
+bodies, not headers), user, node and detail (the gRPC method; for `http`
+`api`, `panel`, `signin`, `downloads` or `meta`). Each hour's bytes are
+attributed to a user when they are written - a worker's to its owner
+(none: a shared worker), a client's to its user, a panel login's to its
+tenant, pages nobody signed in to to nobody - and stay theirs when the
+machine changes hands. `GET /api/traffic/history?days=30&step=day&by=kind`
+(`step` `hour`, `day` or `all`; `by` any of `kind`, `user`, `node`,
+`detail`) shows a user the bytes attributed to them and an administrator
+everybody's (`&user=<name>`: one user's). `bytes_out` is what the hub
+sent - what a cloud's egress costs: with `[traffic] egress_usd_per_gb`
+set the answer has the estimate `egress_usd`. Hours older than `[traffic]
+retention_days` (default 90) are deleted. Direct paths between nodes
+cost the hub nothing and are not in it yet (todo/traffic.md).
 **The hub's links**: every link to the source repository and to feedback
 on the hub's pages and in longarm-tray follows the hub. `[web] repo_url`
 (`LONGARM_HUB_WEB_REPO_URL`; Azure: `--repo-url`) is the repository - the
