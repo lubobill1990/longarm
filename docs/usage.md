@@ -3092,7 +3092,9 @@ everybody's (`&user=<name>`: one user's). `bytes_out` is what the hub
 sent - what a cloud's egress costs: with `[traffic] egress_usd_per_gb`
 set the answer has the estimate `egress_usd`. Hours older than `[traffic]
 retention_days` (default 90) are deleted. Direct paths between nodes
-cost the hub nothing and are not in it yet (todo/traffic.md).
+cost the hub nothing and are not in it yet (todo/traffic.md). The panel's
+**Traffic** page shows it: bytes per day and kind, per user
+(administrators), per machine and per method or page, with the estimate.
 **The hub's links**: every link to the source repository and to feedback
 on the hub's pages and in longarm-tray follows the hub. `[web] repo_url`
 (`LONGARM_HUB_WEB_REPO_URL`; Azure: `--repo-url`) is the repository - the
