@@ -103,6 +103,7 @@ export function MobileApp() {
 
 // ---------------------------------------------------------------- reconnecting
 
+const SHOW_AFTER = 1500 // failing this long: the note shows
 const STILL = 30_000 // failing this long: the error shows too
 
 /**
@@ -126,15 +127,19 @@ function useRetry(p: { error?: string; reload: () => void }): number | undefined
   return since
 }
 
-/** Reconnecting: a quiet note while it tries again; the error only when it keeps failing. */
+/**
+ * Reconnecting: a quiet note while it tries again - after a moment (a quick
+ * reconnect shows nothing), floating over the page (the list doesn't move);
+ * the error only when it keeps failing.
+ */
 function Reconnecting({ since, error, to }: { since?: number; error?: string; to: string }) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (since === undefined) return
-    const t = setInterval(() => tick((n) => n + 1), 5000)
+    const t = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [since])
-  if (since === undefined) return null
+  if (since === undefined || Date.now() - since < SHOW_AFTER) return null
   const long = Date.now() - since > STILL
   return (
     <div className="m-reconnect" role="status">
