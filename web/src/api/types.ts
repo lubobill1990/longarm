@@ -465,7 +465,7 @@ export interface UserFleetSummary {
 /** A row of GET /api/traffic/history (internal/hub/traffichistory.go). */
 export interface TrafficHistoryRow {
   t: string // the bucket's start
-  kind?: string // grpc, relay, http
+  kind?: string // grpc, relay, http; p2p: between machines
   user?: string
   node?: string // "(other users)": machines an administrator doesn't see
   node_id?: string
@@ -482,8 +482,10 @@ export interface TrafficHistory {
   by: string[]
   user?: string // whose rows ("" = everybody's: an administrator)
   rows: TrafficHistoryRow[]
-  bytes_in: number
+  bytes_in: number // the hub's own (grpc, relay, http)
   bytes_out: number
+  p2p_bytes_in?: number // between machines: not the hub's (kind p2p)
+  p2p_bytes_out?: number
   egress_usd_per_gb?: number
   egress_usd?: number
 }

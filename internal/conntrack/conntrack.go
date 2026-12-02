@@ -18,6 +18,17 @@ import (
 type Tracker struct {
 	mu    sync.Mutex
 	conns map[*conn]*x509.Certificate
+	// Count, if set (before serving), is asked at every handshake where
+	// the connection's bytes go: the peer certificate and the transport
+	// connection under TLS (its path); nil = not counted.
+	Count func(peer *x509.Certificate, raw net.Conn) Meter
+}
+
+// Meter counts a connection's bytes after TLS: read from the peer, written
+// to it.
+type Meter interface {
+	Read(n int)
+	Write(n int)
 }
 
 // New returns an empty tracker.
@@ -67,6 +78,9 @@ func (c *creds) ServerHandshake(raw net.Conn) (net.Conn, credentials.AuthInfo, e
 		return nc, ai, nil
 	}
 	tc := &conn{Conn: nc, t: c.t}
+	if c.t.Count != nil {
+		tc.m = c.t.Count(ti.State.PeerCertificates[0], raw)
+	}
 	c.t.mu.Lock()
 	c.t.conns[tc] = ti.State.PeerCertificates[0]
 	c.t.mu.Unlock()
@@ -80,7 +94,24 @@ func (c *creds) Clone() credentials.TransportCredentials {
 type conn struct {
 	net.Conn
 	t    *Tracker
+	m    Meter // nil: not counted
 	once sync.Once
+}
+
+func (c *conn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 && c.m != nil {
+		c.m.Read(n)
+	}
+	return n, err
+}
+
+func (c *conn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if n > 0 && c.m != nil {
+		c.m.Write(n)
+	}
+	return n, err
 }
 
 func (c *conn) Close() error {

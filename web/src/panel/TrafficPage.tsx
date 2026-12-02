@@ -4,24 +4,39 @@ import type { TrafficHistory, TrafficHistoryRow } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
 import { fmtBytes } from '../lib/format'
 
-// the kinds of traffic the hub counts (internal/hub/traffichistory.go)
+// the kinds of traffic the hub sends itself (internal/hub/traffichistory.go)
 const KINDS: [string, string][] = [
   ['grpc', 'fleet API'],
   ['relay', 'relay'],
   ['http', 'web'],
 ]
 
+// p2p: what machines move between them, counted by the worker reached -
+// not the hub's traffic, so never in "sent" or the cost
+const P2P = 'between machines'
+
 const PERIODS = [1, 7, 30, 90]
 
-/** Bytes per kind of the rows that share a key. */
+interface Sums {
+  out: Record<string, number> // the hub's bytes sent, per kind
+  total: number // the hub sent
+  totalIn: number // the hub received
+  p2p: number // between machines, both ways
+}
+
+/** The bytes of the rows that share a key. */
 function byKey(rows: TrafficHistoryRow[], key: (r: TrafficHistoryRow) => string) {
-  const m = new Map<string, { out: Record<string, number>; total: number; totalIn: number }>()
+  const m = new Map<string, Sums>()
   for (const r of rows) {
     const k = key(r)
     let a = m.get(k)
     if (!a) {
-      a = { out: {}, total: 0, totalIn: 0 }
+      a = { out: {}, total: 0, totalIn: 0, p2p: 0 }
       m.set(k, a)
+    }
+    if (r.kind === 'p2p') {
+      a.p2p += r.bytes_in + r.bytes_out
+      continue
     }
     const kind = r.kind ?? ''
     a.out[kind] = (a.out[kind] ?? 0) + r.bytes_out
@@ -40,9 +55,10 @@ function usd(bytes: number, h?: TrafficHistory): string {
 /**
  * The hub's traffic history (GET /api/traffic/history): what it sent and
  * received per day and kind, per user (administrators), per machine and
- * per method or page. A user sees the bytes attributed to them - their
- * workers, devices and panel logins; an administrator everybody's, other
- * users' machines only as "(other users)" with multi-tenancy.
+ * per method or page, and apart from it what machines moved between them.
+ * A user sees the bytes attributed to them - their workers, devices and
+ * panel logins, the connections they opened; an administrator everybody's,
+ * other users' machines only as "(other users)" with multi-tenancy.
  */
 export function TrafficPage({ admin }: { admin: boolean }) {
   const [days, setDays] = useState(30)
@@ -58,11 +74,36 @@ export function TrafficPage({ admin }: { admin: boolean }) {
   const perDay = [...byKey(d?.rows ?? [], (r) => r.t.slice(0, 10)).entries()].sort((a, b) => b[0].localeCompare(a[0])) // newest first
   const perUser = [...byKey(users.data?.rows ?? [], (r) => r.user ?? '').entries()].sort((a, b) => b[1].total - a[1].total)
   const perNode = [...byKey(nodes.data?.rows ?? [], (r) => r.node ?? '').entries()]
-    .sort((a, b) => b[1].total - a[1].total)
+    .sort((a, b) => b[1].total + b[1].p2p - (a[1].total + a[1].p2p))
     .slice(0, 20)
   const perDetail = (details.data?.rows ?? []).slice().sort((a, b) => b.bytes_out - a.bytes_out).slice(0, 20)
-  const kindCells = (out: Record<string, number>) => KINDS.map(([k]) => <td key={k}>{fmtBytes(out[k] ?? 0)}</td>)
   const priced = !!d?.egress_usd_per_gb
+  const p2pTotal = (d?.p2p_bytes_in ?? 0) + (d?.p2p_bytes_out ?? 0)
+  const head = (first: string) => (
+    <tr>
+      <th>{first}</th>
+      {KINDS.map(([k, l]) => (
+        <th key={k}>{l}</th>
+      ))}
+      <th>sent</th>
+      <th>received</th>
+      {priced && <th>cost</th>}
+      <th className="muted">{P2P}</th>
+    </tr>
+  )
+  const cells = (a: Sums) => (
+    <>
+      {KINDS.map(([k]) => (
+        <td key={k}>{fmtBytes(a.out[k] ?? 0)}</td>
+      ))}
+      <td>
+        <b>{fmtBytes(a.total)}</b>
+      </td>
+      <td>{fmtBytes(a.totalIn)}</td>
+      {priced && <td>{usd(a.total, d)}</td>}
+      <td className="muted">{fmtBytes(a.p2p)}</td>
+    </>
+  )
   return (
     <div>
       <div className="page-title">
@@ -86,39 +127,30 @@ export function TrafficPage({ admin }: { admin: boolean }) {
       <ErrorBox error={daily.error ?? users.error ?? nodes.error ?? details.error} />
       {d && (
         <p data-testid="traffic-total">
-          Sent <b>{fmtBytes(d.bytes_out)}</b>, received <b>{fmtBytes(d.bytes_in)}</b>
+          The hub sent <b>{fmtBytes(d.bytes_out)}</b>, received <b>{fmtBytes(d.bytes_in)}</b>
           {priced && (
             <>
               {' '}
               - egress about <b>{usd(d.bytes_out, d)}</b> at ${d.egress_usd_per_gb}/GB
             </>
           )}
-          .
+          .{p2pTotal > 0 && <> Machines moved {fmtBytes(p2pTotal)} between them.</>}
         </p>
       )}
       <p className="muted small">
         Sent is what the hub sends - what a cloud's egress costs. Fleet API: the machines' connections to the hub; relay:
-        connections between machines that found no direct path; web: this panel, sign-in and downloads. Direct connections
-        between machines don't pass the hub and are not here.
+        connections between machines that found no direct path; web: this panel, sign-in and downloads. {P2P}: what
+        machines moved between them, both ways, counted by the worker they reached (direct paths cost the hub nothing;
+        relayed ones are in relay too).
       </p>
 
-      <h3 className="muted">Per day (sent)</h3>
+      <h3 className="muted">Per day</h3>
       <table className="grid" data-testid="traffic-days">
-        <thead>
-          <tr>
-            <th>day</th>
-            {KINDS.map(([k, l]) => (
-              <th key={k}>{l}</th>
-            ))}
-            <th>sent</th>
-            <th>received</th>
-            {priced && <th>cost</th>}
-          </tr>
-        </thead>
+        <thead>{head('day')}</thead>
         <tbody>
           {perDay.length === 0 && d && (
             <tr>
-              <td colSpan={priced ? 7 : 6} className="muted">
+              <td colSpan={priced ? 8 : 7} className="muted">
                 No traffic in this period.
               </td>
             </tr>
@@ -126,12 +158,7 @@ export function TrafficPage({ admin }: { admin: boolean }) {
           {perDay.map(([day, a]) => (
             <tr key={day} data-testid={`traffic-day-${day}`}>
               <td className="mono">{day}</td>
-              {kindCells(a.out)}
-              <td>
-                <b>{fmtBytes(a.total)}</b>
-              </td>
-              <td>{fmtBytes(a.totalIn)}</td>
-              {priced && <td>{usd(a.total, d)}</td>}
+              {cells(a)}
             </tr>
           ))}
         </tbody>
@@ -140,30 +167,15 @@ export function TrafficPage({ admin }: { admin: boolean }) {
       {admin && (
         <>
           <h3 className="muted" style={{ marginTop: 24 }}>
-            Per user (sent)
+            Per user
           </h3>
           <table className="grid" data-testid="traffic-users">
-            <thead>
-              <tr>
-                <th>user</th>
-                {KINDS.map(([k, l]) => (
-                  <th key={k}>{l}</th>
-                ))}
-                <th>sent</th>
-                <th>received</th>
-                {priced && <th>cost</th>}
-              </tr>
-            </thead>
+            <thead>{head('user')}</thead>
             <tbody>
               {perUser.map(([u, a]) => (
                 <tr key={u || '-'} data-testid={`traffic-user-${u || 'none'}`}>
                   <td>{u || <span className="muted">no user (shared workers, pages before sign-in)</span>}</td>
-                  {kindCells(a.out)}
-                  <td>
-                    <b>{fmtBytes(a.total)}</b>
-                  </td>
-                  <td>{fmtBytes(a.totalIn)}</td>
-                  {priced && <td>{usd(a.total, d)}</td>}
+                  {cells(a)}
                 </tr>
               ))}
             </tbody>
@@ -175,42 +187,27 @@ export function TrafficPage({ admin }: { admin: boolean }) {
         {admin ? 'Machines' : 'Your machines'}
       </h3>
       <table className="grid" data-testid="traffic-nodes">
-        <thead>
-          <tr>
-            <th>machine</th>
-            {KINDS.slice(0, 2).map(([k, l]) => (
-              <th key={k}>{l}</th>
-            ))}
-            <th>sent</th>
-            <th>received</th>
-          </tr>
-        </thead>
+        <thead>{head('machine')}</thead>
         <tbody>
           {perNode
             .filter(([n]) => n !== '')
             .map(([n, a]) => (
               <tr key={n}>
                 <td className="mono">{n}</td>
-                {KINDS.slice(0, 2).map(([k]) => (
-                  <td key={k}>{fmtBytes(a.out[k] ?? 0)}</td>
-                ))}
-                <td>
-                  <b>{fmtBytes(a.total)}</b>
-                </td>
-                <td>{fmtBytes(a.totalIn)}</td>
+                {cells(a)}
               </tr>
             ))}
         </tbody>
       </table>
 
       <h3 className="muted" style={{ marginTop: 24 }}>
-        What it is (API methods, web pages)
+        What it is (API methods, web pages, paths between machines)
       </h3>
       <table className="grid" data-testid="traffic-details">
         <thead>
           <tr>
             <th>kind</th>
-            <th>method / page</th>
+            <th>method / page / path</th>
             <th>sent</th>
             <th>received</th>
           </tr>
@@ -218,7 +215,7 @@ export function TrafficPage({ admin }: { admin: boolean }) {
         <tbody>
           {perDetail.map((r) => (
             <tr key={`${r.kind}/${r.detail}`}>
-              <td>{KINDS.find(([k]) => k === r.kind)?.[1] ?? r.kind}</td>
+              <td>{r.kind === 'p2p' ? P2P : (KINDS.find(([k]) => k === r.kind)?.[1] ?? r.kind)}</td>
               <td className="mono">{r.detail || '–'}</td>
               <td>
                 <b>{fmtBytes(r.bytes_out)}</b>

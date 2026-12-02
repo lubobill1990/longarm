@@ -3091,8 +3091,15 @@ machine changes hands. `GET /api/traffic/history?days=30&step=day&by=kind`
 everybody's (`&user=<name>`: one user's). `bytes_out` is what the hub
 sent - what a cloud's egress costs: with `[traffic] egress_usd_per_gb`
 set the answer has the estimate `egress_usd`. Hours older than `[traffic]
-retention_days` (default 90) are deleted. Direct paths between nodes
-cost the hub nothing and are not in it yet (todo/traffic.md). The panel's
+retention_days` (default 90) are deleted. Kind `p2p` is what nodes move
+between them (exec, attach, cp, handoff, forwards, port links): each
+worker counts the connections other nodes open to it - per peer and
+path (`direct`, `relay`, `peer-relay`, `derp`, `tailnet`, `tcp`), after
+TLS, loopback and the hub left out - and reports the growth every 30
+seconds; the hub attributes it to the user of the node that connected.
+It costs the hub nothing (relayed connections are also in `relay`), so
+`bytes_in`/`bytes_out` and the estimate leave it out (`p2p_bytes_in`,
+`p2p_bytes_out`), and the API always keeps `kind` apart. The panel's
 **Traffic** page shows it: bytes per day and kind, per user
 (administrators), per machine and per method or page, with the estimate.
 **The hub's links**: every link to the source repository and to feedback

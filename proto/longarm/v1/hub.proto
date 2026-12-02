@@ -290,7 +290,28 @@ message NodeReport {
     HubReply reply = 8;
     // Port links this worker listens for (as "from"): state and counters.
     PortLinkReport port_links = 9;
+    // What other nodes' connections to this worker carried since the
+    // last report (the hub's traffic history, kind p2p).
+    PeerTraffic peer_traffic = 10;
   }
+}
+
+// PeerTraffic is the growth of a worker's byte counters of the
+// connections other nodes opened to it (clients, port links of other
+// workers), per peer and path; loopback connections are not counted.
+// Counted on the accepting side only, every connection once.
+message PeerTraffic {
+  repeated PeerBytes peers = 1;
+}
+
+message PeerBytes {
+  string peer = 1; // the peer certificate's identity ("client/alice-laptop")
+  string peer_id = 2; // its node ID ("" for certificates without one)
+  // how the bytes went: direct, relay, peer-relay, derp (longnet's live
+  // path), tailnet, tcp
+  string path = 3;
+  uint64 bytes_in = 4; // from the peer (after TLS)
+  uint64 bytes_out = 5; // to the peer
 }
 
 // HubReply answers a HubCommand that carries a request_id.

@@ -472,6 +472,7 @@ describe('multi-tenancy', () => {
         hist([
           { t: '2026-12-01T00:00:00Z', kind: 'grpc', bytes_in: 1e6, bytes_out: 5e8 },
           { t: '2026-12-01T00:00:00Z', kind: 'relay', bytes_in: 1e6, bytes_out: 5e8 },
+          { t: '2026-12-01T00:00:00Z', kind: 'p2p', bytes_in: 3e6, bytes_out: 2e6 },
           { t: '2026-12-02T00:00:00Z', kind: 'http', bytes_in: 1e6, bytes_out: 1e9 },
         ]),
       ],
@@ -498,7 +499,7 @@ describe('multi-tenancy', () => {
     render(<PanelApp />)
     expect((await screen.findByTestId('traffic-total')).textContent).toContain('$0.20')
     const day = await screen.findByTestId('traffic-day-2026-12-01')
-    expect(Array.from(day.querySelectorAll('td')).map((td) => td.textContent)).toEqual(['2026-12-01', '477M', '477M', '0B', '954M', '2M', '$0.10'])
+    expect(Array.from(day.querySelectorAll('td')).map((td) => td.textContent)).toEqual(['2026-12-01', '477M', '477M', '0B', '954M', '2M', '$0.10', '5M'])
     // newest day first
     expect(screen.getByTestId('traffic-days').querySelector('tbody tr')?.getAttribute('data-testid')).toBe('traffic-day-2026-12-02')
     expect((await screen.findByTestId('traffic-user-bob')).textContent).toContain('1.4G')

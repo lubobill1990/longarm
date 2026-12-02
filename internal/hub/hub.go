@@ -123,6 +123,7 @@ type Hub struct {
 	// traffic history (traffichistory.go): the panel's HTTP counters, and
 	// what of the counters is in the store
 	httpTraffic httpTraffic
+	peerBytes   peerBytes // workers' connections from other nodes (p2p)
 	hist        trafficHistory
 
 	addrMu sync.Mutex
