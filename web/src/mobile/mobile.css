@@ -540,13 +540,21 @@
     background: var(--m-fill-down);
   }
   /* reconnecting (back from another app): a quiet note, not an error */
+  /* over the page, under the header: nothing below it moves */
   .m-reconnect {
+    position: fixed;
+    z-index: 6;
+    top: calc(64px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 32px);
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 14px;
-    margin-bottom: 10px;
-    border-radius: 14px;
+    padding: 10px 16px;
+    border-radius: 16px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
     background: var(--m-raised);
     color: var(--text-2);
     font-size: 14px;

@@ -74,6 +74,13 @@ describe('scrollBy (one finger on the phone)', () => {
     scrollBy(term, -2, (s) => sent.push(s))
     expect(sent).toEqual(['\x1b[<65;1;1M\x1b[<65;1;1M'])
   })
+  it('sends wheel reports on the normal screen too while the program asks for the mouse (Claude Code), at the cell given', () => {
+    const { term, scrolled } = fake('normal', 'vt200')
+    const sent: string[] = []
+    scrollBy(term, 1, (s) => sent.push(s), { col: 12, row: 7 })
+    expect(sent).toEqual(['\x1b[<64;12;7M'])
+    expect(scrolled).toEqual([])
+  })
   it('sends arrow keys to a full-screen program otherwise', () => {
     const sent: string[] = []
     scrollBy(fake('alternate').term, 1, (s) => sent.push(s))

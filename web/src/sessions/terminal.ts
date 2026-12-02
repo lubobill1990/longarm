@@ -92,10 +92,11 @@ export function termTheme(el: HTMLElement): ITheme {
 }
 
 /**
- * One finger scrolls (the phone app): the scrollback on the normal screen;
- * a full-screen program (the alternate screen: vim, less, Claude Code)
- * gets wheel reports when it asked for the mouse, else arrow keys - what a
- * mouse wheel does in a desktop terminal. A tap is a click for a program
+ * One finger scrolls (the phone app) as a mouse wheel does in a desktop
+ * terminal: a program that asked for the mouse (Claude Code, Copilot CLI -
+ * on either screen, and only while they ask) gets wheel reports at the
+ * cell under the finger; otherwise the scrollback on the normal screen,
+ * arrow keys on the alternate one (vim, less). A tap is a click for a program
  * that asked for the mouse (Claude Code, Copilot CLI): tapClick.
  */
 export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) => void) {
@@ -103,12 +104,14 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
   let lastY: number | undefined
   let acc = 0
   let start: { x: number; y: number; t: number } | undefined // a tap, until the finger moves
+  let at: { x: number; y: number } | undefined // where the finger went down: the wheel's cell
   el.addEventListener(
     'touchstart',
     (e) => {
       lastY = e.touches.length === 1 ? e.touches[0].clientY : undefined
       acc = 0
       start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : undefined
+      at = start
     },
     { passive: true },
   )
@@ -125,7 +128,8 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
       const lines = Math.trunc(acc / cell) // > 0: the finger went down - back in time
       if (lines === 0) return
       acc -= lines * cell
-      scrollBy(term, lines, send)
+      const screen = term.element?.querySelector('.xterm-screen')
+      scrollBy(term, lines, send, screen && at ? cellAt(term, screen.getBoundingClientRect(), at.x, at.y) : undefined)
     },
     { passive: false },
   )
@@ -161,22 +165,30 @@ export function tapClick(
 ): boolean {
   const mode = term.modes.mouseTrackingMode
   if (mode === 'none' || !r.width || !r.height) return false
-  const clamp = (v: number, max: number) => Math.min(Math.max(v, 1), max)
-  const col = clamp(Math.floor(((x - r.left) / r.width) * term.cols) + 1, term.cols)
-  const row = clamp(Math.floor(((y - r.top) / r.height) * term.rows) + 1, term.rows)
+  const { col, row } = cellAt(term, r, x, y)
   send(`\x1b[<0;${col};${row}M` + (mode === 'x10' ? '' : `\x1b[<0;${col};${row}m`))
   return true
 }
 
-/** scrollBy: lines > 0 up (older), < 0 down. */
-export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'>, lines: number, send: (s: string) => void) {
-  if (term.buffer.active.type === 'normal') {
-    term.scrollLines(-lines)
-    return
+/** cellAt: the cell (1-based) under (x, y) in the screen's rectangle r. */
+export function cellAt(term: Pick<Terminal, 'cols' | 'rows'>, r: { left: number; top: number; width: number; height: number }, x: number, y: number) {
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, 1), max)
+  return {
+    col: clamp(Math.floor(((x - r.left) / r.width) * term.cols) + 1, term.cols),
+    row: clamp(Math.floor(((y - r.top) / r.height) * term.rows) + 1, term.rows),
   }
+}
+
+/** scrollBy: lines > 0 up (older), < 0 down; at: the cell for wheel reports (1;1 without). */
+export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'>, lines: number, send: (s: string) => void, at?: { col: number; row: number }) {
   const n = Math.abs(lines)
   if (term.modes.mouseTrackingMode !== 'none') {
-    send(`\x1b[<${lines > 0 ? 64 : 65};1;1M`.repeat(n)) // SGR wheel up / down
+    const c = at ?? { col: 1, row: 1 }
+    send(`\x1b[<${lines > 0 ? 64 : 65};${c.col};${c.row}M`.repeat(n)) // SGR wheel up / down
+    return
+  }
+  if (term.buffer.active.type === 'normal') {
+    term.scrollLines(-lines)
     return
   }
   const app = term.modes.applicationCursorKeysMode
@@ -209,6 +221,17 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
   if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))))
+  if (opts.touch) {
+    // xterm focuses its hidden textarea on a tap: on a phone that brings up
+    // the keyboard - the key bar's button does that (mobile/KeyBar)
+    const ta = term.textarea
+    if (ta) {
+      ta.setAttribute('inputmode', 'none')
+      ta.readOnly = true
+      ta.tabIndex = -1
+      ta.addEventListener('focus', () => ta.blur())
+    }
+  }
   return {
     write: (d) => term.write(d),
     reset: () => term.reset(),
