@@ -55,8 +55,9 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   as internal/webui): the tray's machine cards (metrics, state, versions;
   charts from the samples the page has seen), a machine's sessions with
   "New terminal" (the worker's shell; Claude Code / Copilot CLI with the
-  worker's own sign-in), the terminal (TerminalView): one finger scrolls,
-  a tap is a click for a program that asked for the mouse (Claude Code,
+  worker's own sign-in), the terminal (TerminalView): one finger scrolls (a mouse
+  wheel: wheel reports at the finger's cell while the program asks for the
+  mouse, else the scrollback), a tap is a click for a program that asked for the mouse (Claude Code,
   Copilot CLI: SGR reports) - it doesn't bring up the keyboard: the key
   bar's keyboard button does; the phone's keyboard types straight into the
   terminal through an invisible input (xterm's own
