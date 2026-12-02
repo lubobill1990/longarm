@@ -111,6 +111,12 @@ func TestTrafficHistory(t *testing.T) {
 	if users["bob"] != 1010 || users["carol"] == 0 || everybody.User != "" || everybody.Step != "all" {
 		t.Errorf("admin's history %+v", everybody)
 	}
+	// multi-tenancy: an admin sees other users' bytes, not their machines
+	for _, r := range history(admin, "by=user,node&step=all").Rows {
+		if r.User == "bob" && (r.Node != otherUsers || r.NodeID != "" || r.BytesOut != 1010) {
+			t.Errorf("admin sees bob's machines: %+v", r)
+		}
+	}
 	if code, _ := get(admin, "/api/traffic/history?by=nope"); code != 400 {
 		t.Errorf("unknown column: %d", code)
 	}

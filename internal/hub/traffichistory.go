@@ -324,6 +324,28 @@ func (h *Hub) runTrafficHistory(ctx context.Context) {
 
 // ---------------------------------------------------------------- API
 
+// maskTrafficNodes names the nodes of rows not attributed to user
+// otherUsers and adds up the rows that become equal (order kept).
+func maskTrafficNodes(rows []store.TrafficSample, user string) []store.TrafficSample {
+	out := rows[:0:0]
+	at := map[store.TrafficSample]int{} // a row without its bytes -> its index in out
+	for _, r := range rows {
+		if r.User != user && (r.Node != "" || r.NodeID != "") {
+			r.Node, r.NodeID = otherUsers, ""
+		}
+		k := r
+		k.BytesIn, k.BytesOut = 0, 0
+		if i, ok := at[k]; ok {
+			out[i].BytesIn += r.BytesIn
+			out[i].BytesOut += r.BytesOut
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, r)
+	}
+	return out
+}
+
 // TrafficHistoryRow is a row of GET /api/traffic/history.
 type TrafficHistoryRow struct {
 	Time     time.Time `json:"t"` // the bucket's start
@@ -375,7 +397,7 @@ func (h *Hub) apiTrafficHistory(w http.ResponseWriter, r *http.Request, user str
 	if b := qs.Get("by"); b != "" {
 		q.By = strings.Split(b, ",")
 	}
-	if v.Admin {
+	if h.panelAdmin(user) {
 		q.User, q.AllUsers = qs.Get("user"), qs.Get("user") == ""
 	} else {
 		q.User = v.User // "" (no tenant): nothing
@@ -384,6 +406,11 @@ func (h *Hub) apiTrafficHistory(w http.ResponseWriter, r *http.Request, user str
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if !v.Admin {
+		// with multi-tenancy an administrator sees other users' bytes per
+		// user, not their machines (docs/security.md "What admins see")
+		rows = maskTrafficNodes(rows, v.User)
 	}
 	out := TrafficHistory{Since: q.Since, Until: now, Step: step, By: q.By, User: q.User, Rows: make([]TrafficHistoryRow, 0, len(rows)),
 		EgressUSDPerGB: h.cfg.Traffic.EgressUSDPerGB}
