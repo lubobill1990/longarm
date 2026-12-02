@@ -135,12 +135,14 @@ export const hubApi = {
   authInfo: () => get<{ entra?: boolean; mode?: string; providers?: AuthProvider[]; feedback_url?: string; repo_url?: string }>('/auth/info'),
   /** the newest release of a channel (stable when none: preview, dev) */
   latestRelease: (channel?: string) => get<LatestRelease>(`/releases/latest.json${channel && channel !== 'stable' ? `?channel=${channel}` : ''}`),
-  jobs: (q: { worker?: string; states?: string[]; limit?: number } = {}) => {
+  /** a page of job summaries, newest first (the hub's default: 10); next continues (before) */
+  jobs: (q: { worker?: string; states?: string[]; limit?: number; before?: string } = {}) => {
     const p = new URLSearchParams()
     if (q.worker) p.set('worker', q.worker)
     for (const s of q.states ?? []) p.append('state', s)
     if (q.limit) p.set('limit', String(q.limit))
-    return get<{ jobs?: FleetJob[] }>(`/api/jobs?${p}`).then((r) => r.jobs ?? [])
+    if (q.before) p.set('before', q.before)
+    return get<{ jobs?: FleetJob[]; next?: string }>(`/api/jobs?${p}`).then((r) => ({ jobs: r.jobs ?? [], next: r.next ?? '' }))
   },
   job: (id: string, worker?: string) => get<FleetJob>(`/api/jobs/${enc(id)}${worker ? `?worker=${enc(worker)}` : ''}`),
   submit: (body: { worker: string; command: string; name?: string; cwd?: string; require?: Record<string, string> }) =>

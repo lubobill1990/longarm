@@ -64,6 +64,13 @@ type daemon struct {
 	fw     fwcheck.Cache // Windows Firewall verdict for this longarm.exe
 	connMu sync.Mutex
 	conns  map[string]*client.Conn // direct job operations, by worker
+
+	// this client's active jobs (worker/id -> worker), kept from the
+	// hub's job events while they flow (myLive); else counted by asking
+	// (daemon_pool.go countMyJobs)
+	myMu     sync.Mutex
+	myActive map[string]string
+	myLive   atomic.Bool
 }
 
 type daemonForward struct {
@@ -198,6 +205,9 @@ func (d *daemon) Events(req *pb.EventsRequest, st pb.LocalClient_EventsServer) e
 			if req.JobId != "" && ev.Job.GetJob().GetSpec().GetId() != req.JobId {
 				continue
 			}
+			if req.Mine && ev.Kind == "job" && ev.Job.GetJob().GetSpec().GetSubmittedBy() != d.identity() {
+				continue
+			}
 			if err := st.Send(ev); err != nil {
 				return err
 			}
@@ -236,6 +246,7 @@ func (d *daemon) relayHubEvents(ctx context.Context) {
 					d.mon.HubNode(n)
 				}
 			}
+			d.seedMyJobs(ctx) // then the job events keep the count
 			start := time.Now()
 			for {
 				var ev *pb.FleetEvent
@@ -250,6 +261,9 @@ func (d *daemon) relayHubEvents(ctx context.Context) {
 				if ev.NodeInfo != nil && (ev.Kind == "node" || ev.Kind == "metrics") {
 					d.mon.HubNode(ev.NodeInfo)
 				}
+				if ev.Kind == "job" {
+					d.myJobEvent(ev.Job)
+				}
 				d.mu.Lock()
 				for ch := range d.subs {
 					select {
@@ -259,6 +273,7 @@ func (d *daemon) relayHubEvents(ctx context.Context) {
 				}
 				d.mu.Unlock()
 			}
+			d.myLive.Store(false) // until the next subscription seeds it again
 			if time.Since(start) > 2*time.Second {
 				bo.Connected()
 			}

@@ -892,6 +892,13 @@ message ListNodesRequest {
   // in its certificate - e.g. a worker the node ID migration renamed, whose
   // older longarmd keeps its certificate's name.
   bool node_ids = 2;
+  // Summaries for a list polled every few seconds: without the metrics'
+  // process lists (top_cpu, top_mem), the toolchain report and the tailnet
+  // state. Older hubs ignore it.
+  bool summary = 3;
+  // Only the workers the caller's user owns (the phone app's machines).
+  // Older hubs ignore it: filter what comes back too.
+  bool owned = 4;
 }
 
 message ListNodesResponse {
@@ -909,15 +916,22 @@ message FleetJob {
 message FleetJobsRequest {
   string worker = 1; // "" = all; a target: name, ID, ID prefix, id:<prefix>, name:<name>
   repeated JobState states = 2;
-  int32 limit = 3; // applied after every filter
+  // A page: the newest jobs after every filter. 0 = 10; hubs that page
+  // cap it (FleetJobsResponse.next continues). Older hubs: 0 = all.
+  int32 limit = 3;
   // Only jobs whose spec.submitted_by is this ("" = all) - "my jobs"
   // without the hub sending everyone else's (limit counts these only).
   string submitted_by = 4;
-  // Summaries: each job without what a list doesn't show - the spec's
-  // argv, env, cwd, workspace, steer, agent auth (agents' prompts are in
-  // argv) - for lists polled every few seconds; Fleet.GetJob has it all.
-  // Older hubs ignore it and send everything.
+  // Summaries were opt-in; hubs that page send summaries unless full is
+  // set (summary is then ignored). A summary is a job without what a
+  // list doesn't show: env, cwd, workspace, agent auth, the steer
+  // message and transcript; argv abbreviated (agents' prompts are in
+  // it). Fleet.GetJob has it all.
   bool summary = 5;
+  // The next page: FleetJobsResponse.next of the previous one.
+  string before = 6;
+  // Whole jobs instead of summaries (a page of at most 50).
+  bool full = 7;
 }
 
 message FleetJobsResponse {
@@ -925,6 +939,9 @@ message FleetJobsResponse {
   // The hub applied submitted_by (older hubs ignore it, and their limit
   // then counts other submitters' jobs too).
   bool submitted_by_applied = 2;
+  // The cursor of the next (older) page: FleetJobsRequest.before; "" =
+  // this was the last one (older hubs: always "").
+  string next = 3;
 }
 
 message FleetJobRequest {
@@ -938,6 +955,13 @@ message EventsRequest {
   // before the hub stops - reconnect promptly, it is not an outage.
   repeated string kinds = 1;
   string job_id = 2; // only this job
+  // Whole jobs in job events. Without it (and without job_id) hubs that
+  // page send summaries (FleetJobsRequest.full); older hubs send whole
+  // jobs either way.
+  bool full = 3;
+  // The local daemon's LocalClient.Events only: job events of the jobs
+  // this client submitted (ClientJobsRequest.mine). The hub ignores it.
+  bool mine = 4;
 }
 
 message FleetEvent {

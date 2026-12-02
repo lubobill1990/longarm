@@ -4,10 +4,13 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"longarm/internal/pki"
@@ -58,11 +61,36 @@ func (h *Hub) ListNodesFor(v tenancy.Caller, all bool) []*pb.NodeInfo {
 }
 
 func (s *fleetServer) ListNodes(ctx context.Context, req *pb.ListNodesRequest) (*pb.ListNodesResponse, error) {
-	nodes := s.h.ListNodesFor(s.h.viewer(callerFrom(ctx)), req.All)
+	v := s.h.viewer(callerFrom(ctx))
+	nodes := s.h.ListNodesFor(v, req.All)
+	if req.Owned || req.Summary {
+		kept := nodes[:0]
+		for _, n := range nodes {
+			if req.Owned && (n.GetRole() != string(pki.RoleWorker) || n.GetOwner() == "" || n.GetOwner() != v.User) {
+				continue
+			}
+			if req.Summary {
+				n = nodeSummary(n)
+			}
+			kept = append(kept, n)
+		}
+		nodes = kept
+	}
 	if !req.NodeIds {
 		legacyNames(nodes)
 	}
 	return &pb.ListNodesResponse{Nodes: nodes}, nil
+}
+
+// nodeSummary is n without what a list polled every few seconds doesn't
+// show (ListNodesRequest.summary): a copy, n may share the hub's metrics.
+func nodeSummary(n *pb.NodeInfo) *pb.NodeInfo {
+	s := proto.Clone(n).(*pb.NodeInfo)
+	if s.Metrics != nil {
+		s.Metrics.TopCpu, s.Metrics.TopMem = nil, nil
+	}
+	s.Toolchain, s.Tailnet = nil, nil
+	return s
 }
 
 // legacyNames lists nodes for a client before node IDs: under the name in
@@ -82,8 +110,17 @@ func (h *Hub) ListJobs(req *pb.FleetJobsRequest) []*pb.FleetJob {
 	return h.ListJobsFor(tenancy.Caller{Admin: true}, req)
 }
 
-// ListJobsFor is ListJobs as v may see it (own and team-shared jobs).
+// ListJobsFor is ListJobs as v may see it (own and team-shared jobs):
+// req.Limit 0 = all, req.Before the jobs older than that cursor (an
+// invalid one: none). The APIs page it (jobsPage).
 func (h *Hub) ListJobsFor(v tenancy.Caller, req *pb.FleetJobsRequest) []*pb.FleetJob {
+	var cur jobCursor
+	if req.Before != "" {
+		var ok bool
+		if cur, ok = parseJobCursor(req.Before); !ok {
+			return nil
+		}
+	}
 	p := h.projector(v)
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -105,6 +142,9 @@ func (h *Hub) ListJobsFor(v tenancy.Caller, req *pb.FleetJobsRequest) []*pb.Flee
 				continue
 			}
 			if !canSeeJob(v, e.job) {
+				continue
+			}
+			if req.Before != "" && !cur.after(e.job) {
 				continue
 			}
 			fj := p.fleetJob(h.fleetJobLocked(w, e))
@@ -131,22 +171,104 @@ func (h *Hub) ListJobsFor(v tenancy.Caller, req *pb.FleetJobsRequest) []*pb.Flee
 	return out
 }
 
+// summaryArgs and summaryArgLen abbreviate a summary's argv: enough to
+// show the command and tell an agent job (sched.TypeOf), not its prompt.
+const (
+	summaryArgs   = 8
+	summaryArgLen = 60
+)
+
 // jobSummary is fj without what a job list doesn't show
 // (FleetJobsRequest.summary): new messages, the cached job is untouched.
 func jobSummary(fj *pb.FleetJob) *pb.FleetJob {
 	j, sp := fj.GetJob(), fj.GetJob().GetSpec()
-	return &pb.FleetJob{Worker: fj.Worker, UpdatedAt: fj.UpdatedAt, WorkerOnline: fj.WorkerOnline, WorkerId: fj.WorkerId,
-		Job: &pb.Job{
-			Spec: &pb.JobSpec{Id: sp.GetId(), Name: sp.GetName(), SubmittedBy: sp.GetSubmittedBy(), Owner: sp.GetOwner(),
-				ShareTeams: sp.GetShareTeams(), Labels: sp.GetLabels()},
-			State: j.GetState(), HasExitCode: j.GetHasExitCode(), ExitCode: j.GetExitCode(),
-			CreatedAt: j.GetCreatedAt(), StartedAt: j.GetStartedAt(), EndedAt: j.GetEndedAt(),
-			LogSize: j.GetLogSize(), Reason: j.GetReason(), Orphaned: j.GetOrphaned(),
-		}}
+	var argv []string
+	for i, a := range sp.GetArgv() {
+		if i == summaryArgs {
+			argv = append(argv, "…")
+			break
+		}
+		if r := []rune(a); len(r) > summaryArgLen {
+			a = string(r[:summaryArgLen]) + "…"
+		}
+		argv = append(argv, a)
+	}
+	s := &pb.Job{
+		Spec: &pb.JobSpec{Id: sp.GetId(), Name: sp.GetName(), SubmittedBy: sp.GetSubmittedBy(), Owner: sp.GetOwner(),
+			ShareTeams: sp.GetShareTeams(), Labels: sp.GetLabels(), Argv: argv, AgentAuth: sp.GetAgentAuth()},
+		State: j.GetState(), HasExitCode: j.GetHasExitCode(), ExitCode: j.GetExitCode(),
+		CreatedAt: j.GetCreatedAt(), StartedAt: j.GetStartedAt(), EndedAt: j.GetEndedAt(),
+		LogSize: j.GetLogSize(), Reason: j.GetReason(), Orphaned: j.GetOrphaned(),
+	}
+	if st := j.GetSteer(); st != nil {
+		s.Steer = &pb.SteerState{State: st.GetState(), Turns: st.GetTurns()}
+	}
+	return &pb.FleetJob{Worker: fj.Worker, UpdatedAt: fj.UpdatedAt, WorkerOnline: fj.WorkerOnline, WorkerId: fj.WorkerId, Job: s}
+}
+
+// Pages of job lists (FleetJobsRequest.limit, before, full): the newest
+// first, 10 by default; summaries unless full.
+const (
+	jobsPageDefault = 10
+	jobsPageMax     = 200 // summaries
+	jobsPageMaxFull = 50
+)
+
+// jobCursor is a position in the newest-first order: created_at, then id.
+type jobCursor struct {
+	created int64 // unix nanoseconds
+	id      string
+}
+
+func (c jobCursor) String() string { return strconv.FormatInt(c.created, 10) + ":" + c.id }
+
+func parseJobCursor(s string) (jobCursor, bool) {
+	t, id, ok := strings.Cut(s, ":")
+	n, err := strconv.ParseInt(t, 10, 64)
+	if !ok || err != nil || id == "" {
+		return jobCursor{}, false
+	}
+	return jobCursor{created: n, id: id}, true
+}
+
+// after: j comes after c in the newest-first order (it is older).
+func (c jobCursor) after(j *pb.Job) bool {
+	t := j.GetCreatedAt().AsTime().UnixNano()
+	return t < c.created || t == c.created && j.GetSpec().GetId() < c.id
+}
+
+// jobsPage is ListJobsFor as the APIs give it: one page of summaries (or
+// whole jobs, req.full) and the cursor of the next one.
+func (h *Hub) jobsPage(v tenancy.Caller, req *pb.FleetJobsRequest) (*pb.FleetJobsResponse, error) {
+	if req.Before != "" {
+		if _, ok := parseJobCursor(req.Before); !ok {
+			return nil, status.Error(codes.InvalidArgument, "before: not a cursor of this hub (FleetJobsResponse.next)")
+		}
+	}
+	q := proto.Clone(req).(*pb.FleetJobsRequest)
+	q.Summary = !req.Full
+	ceil := jobsPageMax
+	if req.Full {
+		ceil = jobsPageMaxFull
+	}
+	n := int(req.Limit)
+	if n <= 0 {
+		n = jobsPageDefault
+	}
+	n = min(n, ceil)
+	q.Limit = int32(n + 1) // one more: is there a next page?
+	jobs := h.ListJobsFor(v, q)
+	resp := &pb.FleetJobsResponse{Jobs: jobs, SubmittedByApplied: req.SubmittedBy != ""}
+	if len(jobs) > n {
+		resp.Jobs = jobs[:n]
+		last := jobs[n-1].GetJob()
+		resp.Next = jobCursor{created: last.GetCreatedAt().AsTime().UnixNano(), id: last.GetSpec().GetId()}.String()
+	}
+	return resp, nil
 }
 
 func (s *fleetServer) ListJobs(ctx context.Context, req *pb.FleetJobsRequest) (*pb.FleetJobsResponse, error) {
-	return &pb.FleetJobsResponse{Jobs: s.h.ListJobsFor(s.h.viewer(callerFrom(ctx)), req), SubmittedByApplied: req.SubmittedBy != ""}, nil
+	return s.h.jobsPage(s.h.viewer(callerFrom(ctx)), req)
 }
 
 // GetJob finds a job.
@@ -248,6 +370,9 @@ func (h *Hub) EventsFor(ctx context.Context, v tenancy.Caller, req *pb.EventsReq
 	}
 	sub := h.bus.subscribeFiltered(kinds, req.JobId, h.eventFilter(v))
 	defer h.bus.unsubscribe(sub)
+	// a stream of every job: summaries unless whole jobs are asked for
+	// (one job's stream is a detail view: whole)
+	summaries := !req.Full && req.JobId == ""
 	for {
 		select {
 		case <-ctx.Done():
@@ -255,6 +380,10 @@ func (h *Hub) EventsFor(ctx context.Context, v tenancy.Caller, req *pb.EventsReq
 		case ev, ok := <-sub.ch:
 			if !ok {
 				return status.Error(codes.Unavailable, "hub event stream closed")
+			}
+			if summaries && ev.Job != nil {
+				ev = &pb.FleetEvent{Time: ev.Time, Kind: ev.Kind, Node: ev.Node, NodeId: ev.NodeId, NodeInfo: ev.NodeInfo,
+					Message: ev.Message, Job: jobSummary(ev.Job)} // ev is shared with other subscribers
 			}
 			if err := send(ev); err != nil {
 				return err
