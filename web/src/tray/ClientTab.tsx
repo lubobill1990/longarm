@@ -34,9 +34,9 @@ const FIND_PAGES = 20
  * if it turns up (a job just submitted).
  */
 export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpenedJob?: () => void } = {}) {
-  // "": every worker; else the jobs that run on that one (the hub filters)
+  // "": every worker; else the loaded jobs that run on that one
   const [only, setOnly] = useState('')
-  const jobs = useJobPages((before) => longarmApi.jobs({ mine: true, summary: true, worker: only, before }), [only])
+  const jobs = useJobPages((before) => longarmApi.jobs({ mine: true, summary: true, before }), [])
   const { refresh } = jobs
   useEffect(() => {
     const t = setInterval(() => !document.hidden && refresh(), 3000)
@@ -61,16 +61,8 @@ export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpene
     }
   }, [openJob, jobs.list, jobs.loaded, jobs.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   const { run, busy } = useAction()
-  // the workers seen so far: a filtered list shows only its own
-  const [seen, setSeen] = useState<string[]>([])
-  useEffect(() => {
-    setSeen((old) => {
-      const all = [...new Set([...old, ...jobs.list.map((j) => j.worker)])].sort()
-      return all.length === old.length ? old : all
-    })
-  }, [jobs.list])
-  const workers = [...new Set([...seen, ...(only ? [only] : [])])].sort()
-  const shown = jobs.list
+  const workers = [...new Set([...jobs.list.map((j) => j.worker), ...(only ? [only] : [])])].sort()
+  const shown = jobs.list.filter((j) => !only || j.worker === only)
   const data = jobs.loaded ? jobs.list : undefined
   return (
     <div>
@@ -157,14 +149,14 @@ export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpene
               </td>
             </tr>
           )}
-          {data !== undefined && data.length === 0 && only && (
+          {data !== undefined && data.length > 0 && shown.length === 0 && (
             <tr className="placeholder">
               <td colSpan={5}>
                 <EmptyState compact icon={<IconTerminal size={20} />} title={`No jobs on ${only}`} />
               </td>
             </tr>
           )}
-          {data !== undefined && data.length === 0 && !only && (
+          {data !== undefined && data.length === 0 && (
             <tr className="placeholder">
               <td colSpan={5}>
                 <EmptyState compact icon={<IconTerminal size={20} />} title="No jobs from this computer yet">

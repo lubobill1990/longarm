@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"longarm/internal/hub/store"
@@ -82,11 +83,9 @@ func TestJobsPages(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond) // subscribed
 		h.mu.Lock()
-		j := js[3]
-		j.State = pb.JobState_JOB_STATE_FAILED
-		if full {
-			j.State = pb.JobState_JOB_STATE_KILLED
-		}
+		j := proto.Clone(js[3]).(*pb.Job) // a new job each time: an event
+		j.Spec.Id = fmt.Sprintf("E%v", full)
+		j.State = pb.JobState_JOB_STATE_RUNNING
 		h.applyJobsLocked(h.nodeLocked("w1"), &pb.JobsReport{Jobs: []*pb.Job{j}})
 		h.mu.Unlock()
 		ev, err := st.Recv()

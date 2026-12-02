@@ -9,9 +9,8 @@ export interface JobPage {
 
 export const jobKey = (j: FleetJob) => `${j.worker}/${j.job.spec.id}`
 
-/** Newest first: created_at, then id (the hub's order). */
-export const newestFirst = (a: FleetJob, b: FleetJob) =>
-  (b.job.created_at ?? '').localeCompare(a.job.created_at ?? '') || b.job.spec.id.localeCompare(a.job.spec.id)
+/** Newest first by created_at (a stable sort: ties keep the order the hub sent, by id). */
+export const newestFirst = (a: FleetJob, b: FleetJob) => (b.job.created_at ?? '').localeCompare(a.job.created_at ?? '')
 
 /**
  * Jobs a page at a time: the newest page when deps change, more() for the
