@@ -518,7 +518,7 @@ describe('multi-tenancy', () => {
       '/api/traffic/history': () => [200, empty],
     })
     render(<PanelApp />)
-    expect((await screen.findByTestId('traffic-days')).textContent).toContain('No traffic')
+    await waitFor(() => expect(screen.getByTestId('traffic-days').textContent).toContain('No traffic'))
     expect(screen.queryByTestId('traffic-users')).toBeNull()
     expect(calls.some((c) => c.url.includes('by=user'))).toBe(false)
   })
