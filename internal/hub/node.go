@@ -280,6 +280,10 @@ func (h *Hub) handleReport(n *node, sess *nodeSession, m *pb.NodeReport) {
 		h.advanceReleaseLocked()
 	case *pb.NodeReport_PortLinks:
 		h.applyPortLinkReportLocked(n, x.PortLinks)
+	case *pb.NodeReport_PeerTraffic:
+		if n.rec.Role == string(pki.RoleWorker) { // only workers accept connections from nodes
+			h.peerBytes.add(n, x.PeerTraffic)
+		}
 	case *pb.NodeReport_Reply:
 		h.deliverReplyLocked(n, sess, x.Reply)
 	case *pb.NodeReport_Hello:

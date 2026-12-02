@@ -546,12 +546,16 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	}
 	sampler := &metrics.Sampler{Interval: 2 * time.Second, JobsFn: st.spaces.RunningJobs, DiskPath: cfg.DataDir}
 
+	// connections from other nodes: counted for the hub (peertraffic.go)
+	peers := newPeerTraffic()
+	conns := conntrack.New()
+	conns.Count = peers.meter
 	srv := &server.Server{
 		Name: bundle.Identity.Name, Version: version.Version, DataDir: cfg.DataDir, StartedAt: time.Now(),
 		SelfCert: func() *x509.Certificate { return reloader.Bundle().Cert.Leaf },
 		Spaces:   st.spaces, Policy: policy, LogMaxBytes: cfg.MaxLogBytes, Sampler: sampler,
 		Audit: audit, Log: log, Shutdown: cancel,
-		Revoked: revoked, Conns: conntrack.New(), Access: cfg.Access, WorkerAccess: workerAccess,
+		Revoked: revoked, Conns: conns, Access: cfg.Access, WorkerAccess: workerAccess,
 		ForwardTargets: cfg.Forward.Targets, Trust: trustSrc,
 		MaxTails: cfg.Files.MaxTails, MaxTailsPerUser: cfg.Files.MaxTailsPerUser, AdminWorker: adminWorker,
 		Desktop:     &desktop.Detector{},
@@ -764,7 +768,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		sampler: sampler, revoked: revoked, labels: cfg.Hub.Labels, log: log.With("component", "hub"),
 		admin: adminWorker,
 		audit: srv.Audit, remoteJobs: cfg.Hub.RemoteJobs, hideJobDetails: !cfg.HubJobDetails, trust: trustSrc, trustStore: trustStore,
-		stop: cancel, logMaxBytes: cfg.MaxLogBytes, tel: wtel,
+		stop: cancel, logMaxBytes: cfg.MaxLogBytes, tel: wtel, peers: peers,
 		restart:   func() { cancelCause(update.ErrRestart) },
 		nameBound: hasLongnetListener(cfg.Listen),
 		endpoints: func() []string {

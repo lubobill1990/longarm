@@ -13,6 +13,7 @@ package hub
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"longarm/internal/hub/store"
 	"longarm/internal/pki"
+	pb "longarm/proto/longarm/v1"
 )
 
 // trafficFlushEvery is how often the counters' growth is written to the
@@ -172,8 +174,67 @@ func (h *Hub) countHTTP(next http.Handler) http.Handler {
 // ---------------------------------------------------------------- history
 
 // histKey is one counter the history follows: a gRPC method of a node, a
-// node's relay sessions, an HTTP row (panel: its panel account).
-type histKey struct{ kind, nodeID, node, detail, panel string }
+// node's relay sessions, an HTTP row (panel: its panel account), a
+// worker's connections from a peer on a path (p2p: peer, peerID).
+type histKey struct{ kind, nodeID, node, detail, panel, peer, peerID string }
+
+// ---------------------------------------------------------------- p2p
+
+// p2pPaths are the paths workers report (anything else: "other"), and
+// p2pMaxRows bounds one worker's rows: a worker can't grow the hub's
+// memory or history without end.
+var p2pPaths = map[string]bool{"direct": true, "relay": true, "peer-relay": true, "derp": true, "tailnet": true, "tcp": true, "unknown": true}
+
+const p2pMaxRows = 512
+
+// peerBytes adds up the workers' peer traffic reports (each the growth
+// since the last one; longarmd's peertraffic.go) into totals since the
+// hub started, per worker, peer and path.
+type peerBytes struct {
+	mu     sync.Mutex
+	rows   map[histKey][2]uint64
+	ofNode map[string]int // rows per worker
+}
+
+func (p *peerBytes) add(n *node, r *pb.PeerTraffic) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.rows == nil {
+		p.rows, p.ofNode = map[histKey][2]uint64{}, map[string]int{}
+	}
+	for _, b := range r.GetPeers() {
+		path := b.GetPath()
+		if !p2pPaths[path] {
+			path = "other"
+		}
+		peer, peerID := b.GetPeer(), b.GetPeerId()
+		if len(peer) > 200 || len(peerID) > 64 {
+			peer, peerID = "", ""
+		}
+		k := histKey{kind: "p2p", nodeID: n.rec.ID, node: n.rec.Role + "/" + n.rec.Name, detail: path, peer: peer, peerID: peerID}
+		v, ok := p.rows[k]
+		if !ok {
+			if p.ofNode[n.rec.ID] >= p2pMaxRows {
+				k.peer, k.peerID = "", "" // the rest as one row (nobody's)
+				v, ok = p.rows[k]
+			}
+			if !ok {
+				p.ofNode[n.rec.ID]++
+			}
+		}
+		p.rows[k] = [2]uint64{v[0] + b.GetBytesIn(), v[1] + b.GetBytesOut()}
+	}
+}
+
+func (p *peerBytes) snapshot() map[histKey][2]uint64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	m := make(map[histKey][2]uint64, len(p.rows))
+	for k, v := range p.rows {
+		m[k] = v
+	}
+	return m
+}
 
 // trafficHistory: the totals already written per counter (the largest
 // seen: a relay node's total can dip for a moment, and must not count
@@ -208,6 +269,9 @@ func (h *Hub) trafficTotals() map[histKey][2]uint64 {
 	}
 	for k, v := range h.httpTraffic.snapshot() {
 		add(histKey{kind: "http", detail: k.class, panel: k.user}, v[0], v[1])
+	}
+	for k, v := range h.peerBytes.snapshot() {
+		add(k, v[0], v[1])
 	}
 	return m
 }
@@ -271,9 +335,12 @@ func (h *Hub) flushTraffic(now time.Time) error {
 		}
 		h.mu.Lock()
 		for i, r := range rows {
-			if r.k.kind == "http" {
+			switch r.k.kind {
+			case "http":
 				samples[i].User = tenants[r.k.panel]
-			} else {
+			case "p2p": // the user of the node that opened the connection
+				samples[i].User = h.trafficUserLocked(r.k.peerID, r.k.peer)
+			default:
 				samples[i].User = h.trafficUserLocked(r.k.nodeID, r.k.node)
 			}
 		}
@@ -365,12 +432,16 @@ type TrafficHistory struct {
 	Step  string    `json:"step"` // hour, day or all
 	By    []string  `json:"by"`
 	// User: whose rows these are ("" = everybody's: an admin)
-	User           string              `json:"user,omitempty"`
-	Rows           []TrafficHistoryRow `json:"rows"`
-	BytesIn        uint64              `json:"bytes_in"`
-	BytesOut       uint64              `json:"bytes_out"`
-	EgressUSDPerGB float64             `json:"egress_usd_per_gb,omitempty"`
-	EgressUSD      float64             `json:"egress_usd,omitempty"` // BytesOut at that price
+	User string              `json:"user,omitempty"`
+	Rows []TrafficHistoryRow `json:"rows"`
+	// BytesIn, BytesOut: the hub's own (grpc, relay, http); the p2p rows,
+	// between nodes, cost the hub nothing and are summed apart
+	BytesIn        uint64  `json:"bytes_in"`
+	BytesOut       uint64  `json:"bytes_out"`
+	P2PBytesIn     uint64  `json:"p2p_bytes_in,omitempty"`
+	P2PBytesOut    uint64  `json:"p2p_bytes_out,omitempty"`
+	EgressUSDPerGB float64 `json:"egress_usd_per_gb,omitempty"`
+	EgressUSD      float64 `json:"egress_usd,omitempty"` // BytesOut at that price
 }
 
 // apiTrafficHistory serves GET /api/traffic/history?days=30&step=day&by=kind,user
@@ -397,6 +468,9 @@ func (h *Hub) apiTrafficHistory(w http.ResponseWriter, r *http.Request, user str
 	if b := qs.Get("by"); b != "" {
 		q.By = strings.Split(b, ",")
 	}
+	if !slices.Contains(q.By, "kind") { // p2p never adds to the hub's bytes
+		q.By = append(q.By, "kind")
+	}
 	if h.panelAdmin(user) {
 		q.User, q.AllUsers = qs.Get("user"), qs.Get("user") == ""
 	} else {
@@ -417,6 +491,11 @@ func (h *Hub) apiTrafficHistory(w http.ResponseWriter, r *http.Request, user str
 	for _, s := range rows {
 		out.Rows = append(out.Rows, TrafficHistoryRow{Time: s.Hour, Kind: s.Kind, User: s.User, Node: s.Node, NodeID: s.NodeID,
 			Detail: s.Detail, BytesIn: s.BytesIn, BytesOut: s.BytesOut})
+		if s.Kind == "p2p" {
+			out.P2PBytesIn += s.BytesIn
+			out.P2PBytesOut += s.BytesOut
+			continue
+		}
 		out.BytesIn += s.BytesIn
 		out.BytesOut += s.BytesOut
 	}

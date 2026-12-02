@@ -3,6 +3,7 @@ package hub
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -150,5 +151,76 @@ func TestTrafficHistoryBase(t *testing.T) {
 	}
 	if out != 120 {
 		t.Errorf("written %d, want 100 + 20", out)
+	}
+}
+
+// TestTrafficHistoryP2P: a worker's peer traffic is attributed to the user
+// of the node that connected, unknown paths fold into "other", a worker's
+// rows are bounded, and the API keeps p2p out of the hub's bytes.
+func TestTrafficHistoryP2P(t *testing.T) {
+	th := newTenancyHub(t)
+	h := th.h
+	wb := &node{rec: &store.Node{Name: "wb", Role: "worker", State: stateApproved, Owner: "bob"}}
+	h.mu.Lock()
+	h.putTestNode(wb)
+	h.putTestNode(&node{rec: &store.Node{Name: "alice-laptop", Role: "client", State: stateApproved, User: "alice"}})
+	h.mu.Unlock()
+	h.peerBytes.add(wb, &pb.PeerTraffic{Peers: []*pb.PeerBytes{
+		{Peer: "client/alice-laptop", Path: "direct", BytesIn: 10, BytesOut: 1000},
+		{Peer: "client/alice-laptop", Path: "direct", BytesOut: 1}, // the same row grows
+		{Peer: "client/nobody", Path: "warp-drive", BytesOut: 5},
+	}})
+	h.traffic.counter(trafficKey{method: "/m", node: "worker/wb"}).out.Add(7)
+	now := time.Now()
+	if err := h.flushTraffic(now); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := h.store.Traffic(store.TrafficQuery{Since: now.Add(-time.Hour), Until: now.Add(time.Hour), By: []string{"kind", "user", "node", "detail"}, AllUsers: true})
+	got := map[string]uint64{}
+	for _, r := range rows {
+		got[r.Kind+" "+r.User+" "+r.Node+" "+r.Detail] = r.BytesOut
+	}
+	if got["p2p alice worker/wb direct"] != 1001 || got["p2p  worker/wb other"] != 5 || got["grpc bob worker/wb /m"] != 7 {
+		t.Fatalf("rows %v", got)
+	}
+
+	// the API: p2p apart from the hub's bytes, kind always kept apart
+	if _, err := AddUser(h.store, "admin1", "admin-password-1", false); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := h.store.GetUser("admin1")
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	code, _ := TOTP(u.TOTPSecret, time.Now())
+	body, _ := json.Marshal(map[string]string{"user": "admin1", "password": "admin-password-1", "totp": code})
+	resp, err := c.Post("http://"+h.Addr("http")+"/api/login", "application/json", bytes.NewReader(body))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("login: %v %v", err, resp)
+	}
+	resp.Body.Close()
+	resp, err = c.Get("http://" + h.Addr("http") + "/api/traffic/history?by=user&step=all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hist TrafficHistory
+	json.NewDecoder(resp.Body).Decode(&hist)
+	resp.Body.Close()
+	if hist.P2PBytesOut != 1006 || hist.BytesOut < 7 || hist.BytesOut >= 1000 || len(hist.By) != 2 || hist.By[1] != "kind" {
+		t.Fatalf("history %+v", hist)
+	}
+	for _, r := range hist.Rows {
+		if r.Kind == "" {
+			t.Errorf("a row without its kind: %+v", r)
+		}
+	}
+
+	// a worker's rows are bounded: the rest add up in one row of nobody
+	many := &pb.PeerTraffic{}
+	for i := range p2pMaxRows + 50 {
+		many.Peers = append(many.Peers, &pb.PeerBytes{Peer: fmt.Sprintf("client/c%d", i), Path: "relay", BytesOut: 1})
+	}
+	h.peerBytes.add(wb, many)
+	if n := len(h.peerBytes.snapshot()); n > p2pMaxRows+1 {
+		t.Fatalf("%d rows for one worker", n)
 	}
 }
