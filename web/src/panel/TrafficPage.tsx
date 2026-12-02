@@ -55,7 +55,7 @@ export function TrafficPage({ admin }: { admin: boolean }) {
   const nodes = usePoll(() => hubApi.trafficHistory(days, 'all', ['node', 'kind']), 60000, [days])
   const details = usePoll(() => hubApi.trafficHistory(days, 'all', ['kind', 'detail']), 60000, [days])
   const d = daily.data
-  const perDay = [...byKey(d?.rows ?? [], (r) => r.t.slice(0, 10)).entries()].reverse() // newest first
+  const perDay = [...byKey(d?.rows ?? [], (r) => r.t.slice(0, 10)).entries()].sort((a, b) => b[0].localeCompare(a[0])) // newest first
   const perUser = [...byKey(users.data?.rows ?? [], (r) => r.user ?? '').entries()].sort((a, b) => b[1].total - a[1].total)
   const perNode = [...byKey(nodes.data?.rows ?? [], (r) => r.node ?? '').entries()]
     .sort((a, b) => b[1].total - a[1].total)
