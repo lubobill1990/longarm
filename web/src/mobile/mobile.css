@@ -411,6 +411,7 @@
   .m-head-right {
     display: flex;
     justify-content: flex-end;
+    gap: 6px;
   }
 
   /* the machines: cards with the latest numbers and their buttons */
@@ -724,5 +725,38 @@
   & .m-app .m-btn.danger,
   & .m-desk .m-btn.danger {
     color: var(--red-ink, var(--red));
+  }
+}
+
+/* the terminal's font size: Aa in its bar, a panel under it */
+:root[data-app="tray"] {
+  & .m-aa {
+    font: 600 14px var(--font, system-ui);
+  }
+  & .m-app .m-aa.on {
+    --btn: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & .m-fontpanel {
+    position: absolute;
+    z-index: 7;
+    top: calc(52px + env(safe-area-inset-top));
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 16px;
+    background: var(--m-raised);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+  }
+  & .m-fontsize {
+    min-width: 24px;
+    text-align: center;
+    font-size: 15px;
+  }
+  & .m-app .m-key:disabled,
+  & .m-app .m-link:disabled {
+    opacity: 0.4;
   }
 }
