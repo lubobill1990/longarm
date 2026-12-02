@@ -307,20 +307,36 @@ func (SCM) Start(name string) error { return platform.StartService(name) }
 type Schtasks struct{}
 
 func schtasks(args ...string) error {
+	_, err := schtasksOut(args...)
+	return err
+}
+
+func schtasksOut(args ...string) ([]byte, error) {
 	sys, err := windows.GetSystemDirectory()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd := exec.Command(filepath.Join(sys, "schtasks.exe"), args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("schtasks %s: %v: %s", args[0], err, strings.TrimSpace(string(out)))
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("schtasks %s: %v: %s", args[0], err, strings.TrimSpace(string(out)))
 	}
-	return nil
+	return out, nil
 }
 
 func (Schtasks) Exists(name string) bool { return schtasks("/Query", "/TN", name) == nil }
 func (Schtasks) Run(name string) error   { return schtasks("/Run", "/TN", name) }
+
+// List: every task (CSV, the name first; "\" is the root folder, where
+// Longarm's tasks are) whose name starts with prefix.
+func (Schtasks) List(prefix string) []string {
+	out, err := schtasksOut("/Query", "/FO", "CSV", "/NH")
+	if err != nil {
+		return nil
+	}
+	return TasksWithPrefix(out, prefix)
+}
 
 // RawCommandLine is this process's command line as Windows Installer
 // passed it (the data after DataMarker is taken verbatim).

@@ -207,8 +207,10 @@ for the others. Each per-user worker records its accounts in
 one instance's accounts are also kept from another's.
 
 **Installers.** The MSI upgrade restarts instance services (they are in
-the machine's registry); a session-mode instance comes back with its
-task's 5-minute repetition. The deb/rpm `postinst` restarts instance
+the machine's registry) and every worker task of each user it stopped -
+`LongarmWorker-<sid>` and each `LongarmWorker-<sid>-<instance>`, found by
+name in Task Scheduler (a session-mode instance is recorded in the user's
+own registry, which the installer doesn't read). The deb/rpm `postinst` restarts instance
 services and `prerm` stops them, leaves their hubs and removes their
 units (`longarmd instance units`, plumbing). Instance system dirs below
 ProgramData or /var/lib are created locked down like the system data dir.

@@ -25,6 +25,7 @@ func (s *nopSched) Delete(n string) error { s.calls = append(s.calls, "delete "+
 func (s *nopSched) Run(n string) error    { s.calls = append(s.calls, "run "+n); return nil }
 func (s *nopSched) End(n string) error    { s.calls = append(s.calls, "end "+n); return nil }
 func (s *nopSched) Exists(string) bool    { return false }
+func (s *nopSched) List(string) []string  { return nil }
 
 // TestMSIStepsPolicy: the elevated steps refuse what a non-administrator
 // may not ask for - a repair or change of the installed product, a worker

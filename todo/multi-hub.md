@@ -37,18 +37,13 @@ instance's state and hub, and add one: `instance add`, its sign-in (client
 sign-in's flow with an instance `DataDir` and an explicit hub), install as
 a session task. docs/multi-hub.md section 6.
 
-## Worker instances and the MSI
+## Worker instances and the MSI uninstall
 
-- MSI uninstall removes the primary's service and session task only;
-  instance services and tasks stay, pointing at a deleted longarmd.exe.
-  The uninstall custom action could run `longarmd instance units` (as the
-  deb's prerm does) and remove them.
-- An MSI upgrade restarts instance services (machine registry), but not a
-  session-mode instance's task: those are in the user's own registry
-  (`~/.longarm-instances.json`), which the SYSTEM-run installer doesn't
-  read; the task's 5-minute repetition brings it back. Recording session
-  instances in the machine registry too (the elevated install step) would
-  let `msiupgrade.Restart` run them at once.
+MSI uninstall removes the primary's service and session task only;
+instance services and tasks stay, pointing at a deleted longarmd.exe. The
+uninstall custom action could run `longarmd instance units` (as the deb's
+prerm does) and remove them - the session tasks it can find by name
+(`msiupgrade.TasksWithPrefix`, as the upgrade's restart does).
 
 ## Instances and machine-wide services
 

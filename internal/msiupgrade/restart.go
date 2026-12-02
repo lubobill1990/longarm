@@ -1,6 +1,8 @@
 package msiupgrade
 
 import (
+	"bytes"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +21,51 @@ type Services interface {
 type Tasks interface {
 	Exists(name string) bool
 	Run(name string) error
+	// List: the names of the tasks that start with prefix.
+	List(prefix string) []string
+}
+
+// workerTasks are user sid's worker tasks: the worker's and every worker
+// instance's (LongarmWorker-<sid>-<instance>, docs/multi-hub.md section 6).
+// Found by name, not by a registry: a session-mode instance is recorded in
+// the user's own one, which the installer doesn't read.
+func workerTasks(t Tasks, sid string) []string {
+	base := WorkerTaskName(sid)
+	var out []string
+	if t.Exists(base) {
+		out = append(out, base)
+	}
+	for _, n := range t.List(base + "-") {
+		if n != base {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// TasksWithPrefix are the task names in out (schtasks /Query /FO CSV /NH:
+// the name first, "\name" for the root folder) that start with prefix.
+func TasksWithPrefix(out []byte, prefix string) []string {
+	r := csv.NewReader(bytes.NewReader(out))
+	r.FieldsPerRecord = -1
+	var names []string
+	seen := map[string]bool{}
+	for {
+		rec, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil || len(rec) == 0 {
+			continue
+		}
+		n := strings.TrimPrefix(rec[0], `\`)
+		if strings.Contains(n, `\`) || !strings.HasPrefix(n, prefix) || seen[n] {
+			continue // another folder's
+		}
+		seen[n] = true
+		names = append(names, n)
+	}
+	return names
 }
 
 // StopServices stops the services of names that run and returns those.
@@ -84,15 +131,16 @@ func Restart(r *Record, o RestartOptions) error {
 	}
 	mine := func(sid string) bool { return o.OnlySID == "" || strings.EqualFold(sid, o.OnlySID) }
 	for _, sid := range r.Workers {
-		name := WorkerTaskName(sid)
-		if !mine(sid) || !o.Tasks.Exists(name) {
+		if !mine(sid) {
 			continue
 		}
-		if err := o.Tasks.Run(name); err != nil {
-			errs = append(errs, fmt.Errorf("start %s: %w", name, err))
-			continue
+		for _, name := range workerTasks(o.Tasks, sid) {
+			if err := o.Tasks.Run(name); err != nil {
+				errs = append(errs, fmt.Errorf("start %s: %w", name, err))
+				continue
+			}
+			fmt.Fprintf(o.Log, "started %s\n", name)
 		}
-		fmt.Fprintf(o.Log, "started %s\n", name)
 	}
 	for _, sid := range r.Trays {
 		if !mine(sid) || strings.EqualFold(sid, o.SkipTray) {

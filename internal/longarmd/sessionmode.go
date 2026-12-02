@@ -284,6 +284,9 @@ type TaskScheduler interface {
 	Run(name string) error
 	End(name string) error
 	Exists(name string) bool
+	// List: the tasks whose names start with prefix (a user's worker and
+	// worker-instance tasks, for the MSI's restart).
+	List(prefix string) []string
 }
 
 // SessionInstallOptions for InstallSessionTask.

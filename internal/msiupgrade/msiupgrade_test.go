@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -277,6 +278,52 @@ type fakeTasks struct {
 }
 
 func (t *fakeTasks) Exists(n string) bool { return t.exist[n] }
+func (t *fakeTasks) List(p string) []string {
+	var out []string
+	for n := range t.exist {
+		if strings.HasPrefix(n, p) {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// After an upgrade every worker task of a user runs: the worker's and each
+// worker instance's (LongarmWorker-<sid>-<instance>), not another user's.
+func TestRestartInstanceTasks(t *testing.T) {
+	tasks := &fakeTasks{exist: map[string]bool{
+		WorkerTaskName(alice): true, WorkerTaskName(alice) + "-personal": true, WorkerTaskName(alice) + "-work2": true,
+		WorkerTaskName(bob) + "-x": true,
+	}}
+	rec := &Record{Workers: []string{alice}}
+	if err := Restart(rec, RestartOptions{Services: &fakeServices{running: map[string]bool{}}, Tasks: tasks}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{WorkerTaskName(alice), WorkerTaskName(alice) + "-personal", WorkerTaskName(alice) + "-work2"}
+	if !reflect.DeepEqual(tasks.ran, want) {
+		t.Fatalf("ran %v, want %v", tasks.ran, want)
+	}
+	// an instance alone (no primary session worker)
+	tasks = &fakeTasks{exist: map[string]bool{WorkerTaskName(alice) + "-personal": true}}
+	Restart(rec, RestartOptions{Services: &fakeServices{running: map[string]bool{}}, Tasks: tasks})
+	if !reflect.DeepEqual(tasks.ran, []string{WorkerTaskName(alice) + "-personal"}) {
+		t.Fatalf("instance only: ran %v", tasks.ran)
+	}
+}
+
+func TestTasksWithPrefix(t *testing.T) {
+	out := []byte(`"\LongarmWorker-S-1-5-21-1-2-3-1001","N/A","Running"
+"\LongarmWorker-S-1-5-21-1-2-3-1001-personal","N/A","Ready"
+"\LongarmWorker-S-1-5-21-1-2-3-1001-personal","12/2/2026 1:00:00 AM","Ready"
+"\Microsoft\Windows\LongarmWorker-S-1-5-21-1-2-3-1001-x","N/A","Ready"
+"\LongarmTray-S-1-5-21-1-2-3-1001","N/A","Ready"
+`)
+	got := TasksWithPrefix(out, "LongarmWorker-S-1-5-21-1-2-3-1001-")
+	if !reflect.DeepEqual(got, []string{"LongarmWorker-S-1-5-21-1-2-3-1001-personal"}) {
+		t.Fatalf("got %v", got)
+	}
+}
 func (t *fakeTasks) Run(n string) error {
 	t.ran = append(t.ran, n)
 	return nil

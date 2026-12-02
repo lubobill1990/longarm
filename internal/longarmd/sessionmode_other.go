@@ -39,6 +39,7 @@ func (Schtasks) Delete(string) error           { return errSessionWindowsOnly }
 func (Schtasks) Run(string) error              { return errSessionWindowsOnly }
 func (Schtasks) End(string) error              { return errSessionWindowsOnly }
 func (Schtasks) Exists(string) bool            { return false }
+func (Schtasks) List(string) []string          { return nil }
 
 // CurrentUserSID is Windows-only.
 func CurrentUserSID() (string, error) { return "", errSessionWindowsOnly }
