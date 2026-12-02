@@ -76,6 +76,7 @@ func (h *Hub) httpHandler() http.Handler {
 	}
 	api("POST /api/logout", h.apiLogout)
 	admin("GET /api/traffic", h.apiTraffic)
+	api("GET /api/traffic/history", h.apiTrafficHistory) // users: their own
 	api("GET /api/me", func(w http.ResponseWriter, r *http.Request, user string) {
 		writeJSON(w, h.meInfo(r, user))
 	})
@@ -195,7 +196,7 @@ func (h *Hub) httpHandler() http.Handler {
 	h.entraRoutes(mux)
 	h.linkRoutes(mux)
 	h.portLinkRoutes(api)
-	return securityHeaders(mux)
+	return h.countHTTP(securityHeaders(mux)) // traffichistory.go
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -407,6 +408,7 @@ func (h *Hub) requireUser(fn func(http.ResponseWriter, *http.Request, string)) h
 			httpError(w, http.StatusUnauthorized, "login required")
 			return
 		}
+		noteHTTPUser(r, user) // its bytes count as this account's
 		if h.panelDisabled(user) {
 			httpError(w, http.StatusForbidden, "this user is disabled")
 			return

@@ -105,6 +105,12 @@ oauth_secret_file = "/etc/longarm-hub/tailscale-oauth.secret"   # root:longarm-h
 # connection_string = "InstrumentationKey=...;IngestionEndpoint=https://<region>.in.applicationinsights.azure.com/"
 # enabled = true
 
+# Traffic history (docs/usage.md "Traffic history"): bytes per hour, kind and user,
+# GET /api/traffic/history.
+# [traffic]
+# retention_days = 90              # hours older than this are deleted
+# egress_usd_per_gb = 0.087        # the hub's cloud egress price: cost estimates
+
 # Diagnostic bundles (`longarm diag --upload`, `longarmd diag --upload`; docs/usage.md
 # "Bug reports / diagnostics"). Without blob_url the hub refuses uploads (users attach
 # the local zip by hand). Readable by admins (`longarm admin diag ls|get`).
