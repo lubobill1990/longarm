@@ -2,15 +2,15 @@
 
 The hub keeps its traffic per hour, kind, user and node
 (internal/hub/traffichistory.go, docs/usage.md "Traffic history"), served
-as JSON by `GET /api/traffic/history`.
+as JSON by `GET /api/traffic/history` and on the panel's Traffic page
+(web/src/panel/TrafficPage.tsx).
 
-## A panel page
+## A CLI and the live view
 
-Nobody reads JSON: the panel (web/src/panel/) needs a "Traffic" page -
-a user's own bytes per day and kind; for administrators every user's,
-ranked, with the egress estimate of `[traffic] egress_usd_per_gb`, and
-the live `GET /api/traffic` for "who is it right now". A CLI next to it
-(`longarm admin traffic --days 30 --by user`) for exports.
+`longarm traffic --days 30 --by user` (a gRPC method mirroring the HTTP
+one, for exports and scripts); and on the Traffic page the live `GET
+/api/traffic` for "who is it right now" (the history lags a minute and
+has no rates).
 
 ## Direct paths between nodes
 
