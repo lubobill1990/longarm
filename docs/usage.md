@@ -167,7 +167,7 @@ longarm admin shutdown w1                          # admin role only; jobs keep 
 longarm logs last -f                               # your most recent job; a job is also a unique prefix or
 longarm kill 7K3M9Q2A                              #   suffix of its id (the tray shows the last 8 characters)
 longarm logs -s a1 [-f]                            # a session's transcript (also: logs w1 a1 --session)
-longarm jobs [--mine | --all] [--limit N]          # the newest 20 (0 = all); admin certificates: only yours unless --all
+longarm jobs [--mine | --all] [--limit N]          # the newest 10 (0 = all); admin certificates: only yours unless --all
 longarm doctor [--json]                            # checklist: sign-in, hub, daemon, firewall, your workers
 ```
 
@@ -292,7 +292,7 @@ test against.
 | `tail` | `longarm tail` |
 | `run-session` | `run` / `exec --session` |
 | `job-id-short` | `logs` / `wait` / `kill` / `jobs --id` take a unique prefix or suffix of a job id, or `last` |
-| `jobs-mine` | `jobs --mine` / `--all` (the table's defaults: 20 rows, admins their own jobs) |
+| `jobs-mine` | `jobs --mine` / `--all` (the table's defaults: 10 rows, admins their own jobs) |
 | `doctor-json` | `longarm doctor --json` / `longarmd doctor --json` (see [`doctor --json`](#doctor---json)) |
 | `worker-update` | `longarm worker update <worker> [--latest\|--version X] [--wait] [--json] [--auto on\|off]` (the worker must also support it: `machine-update` in its `Node.Info` features), see [Updating](#updating-longarm-worker-update-and-the-longarm-update-service) |
 | `ls-version` | `longarm ls` has the VERSION column; `ls --json` carries `version` and `updateAvailable` (`{"version", "reason"}`) |
@@ -342,11 +342,34 @@ the workers that answered has it".
   list - exit 3 always means the job does not exist.
 - `--mine` / `--all`, `--limit N`: only your own jobs / everything you may
   see, at most N. Without them `--json` lists every job you may see, as
-  before; the table (without `--json`) shows the newest 20, and for an admin
+  before; the table (without `--json`) shows the newest 10, and for an admin
   certificate only the admin's own jobs.
 - `--hub-only`: ask the hub only, never the workers: exit 69 when no hub is
   configured or it does not answer (it is asked even if an earlier longarm
   found it down).
+
+### Job lists come a page at a time
+
+Nothing fetches job lists in the background. A list is asked for when it is
+shown, a page at a time: the newest **10** jobs, and the next (older) page
+with the previous one's cursor - the panel's and the tray's "Load older
+jobs" (or scrolling to it), `longarm jobs --limit N` page by page.
+`Fleet.ListJobs` and `GET /api/jobs` answer `{jobs, next}`: `limit`
+(default 10; at most 200 summaries, 50 whole jobs), `before=<next>` for the
+next page (`next` is empty after the last one), and **summaries** unless
+`full` is set: a job without its env, cwd, workspace, agent credentials,
+the steer message and transcript, and with its command abbreviated (8
+arguments of 60 characters - an agent's prompt is in it). A job's details
+come when it is opened (`Fleet.GetJob`, `GET /api/jobs/<id>`,
+`longarm jobs --id`); `longarm jobs --json` keeps sending whole jobs.
+Event streams (`Fleet.Events`, `GET /api/events`) send summaries too unless
+`full` or one `job` is asked for. The tray's "job done" notifications come
+from the job events the local `longarm daemon` already receives (one list of
+the active jobs when they start), and the daemon counts your active jobs
+from them; neither polls a list. Older hubs ignore all of it and send whole
+lists (`limit` 0 = all). The phone app asks for its machines only
+(`ListNodes` with `owned`) and without the metrics' process lists
+(`summary`).
 
 So `longarm jobs --hub-only --json --id <job>` answers "unknown job" (exit 3)
 and "hub unreachable" (exit 69) apart. Workers report their jobs to the hub

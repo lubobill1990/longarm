@@ -5016,7 +5016,14 @@ type ListNodesRequest struct {
 	// expects that name in its certificate) a node is listed under the name
 	// in its certificate - e.g. a worker the node ID migration renamed, whose
 	// older longarmd keeps its certificate's name.
-	NodeIds       bool `protobuf:"varint,2,opt,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	NodeIds bool `protobuf:"varint,2,opt,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	// Summaries for a list polled every few seconds: without the metrics'
+	// process lists (top_cpu, top_mem), the toolchain report and the tailnet
+	// state. Older hubs ignore it.
+	Summary bool `protobuf:"varint,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	// Only the workers the caller's user owns (the phone app's machines).
+	// Older hubs ignore it: filter what comes back too.
+	Owned         bool `protobuf:"varint,4,opt,name=owned,proto3" json:"owned,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5061,6 +5068,20 @@ func (x *ListNodesRequest) GetAll() bool {
 func (x *ListNodesRequest) GetNodeIds() bool {
 	if x != nil {
 		return x.NodeIds
+	}
+	return false
+}
+
+func (x *ListNodesRequest) GetSummary() bool {
+	if x != nil {
+		return x.Summary
+	}
+	return false
+}
+
+func (x *ListNodesRequest) GetOwned() bool {
+	if x != nil {
+		return x.Owned
 	}
 	return false
 }
@@ -5189,15 +5210,22 @@ type FleetJobsRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Worker string                 `protobuf:"bytes,1,opt,name=worker,proto3" json:"worker,omitempty"` // "" = all; a target: name, ID, ID prefix, id:<prefix>, name:<name>
 	States []JobState             `protobuf:"varint,2,rep,packed,name=states,proto3,enum=longarm.v1.JobState" json:"states,omitempty"`
-	Limit  int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"` // applied after every filter
+	// A page: the newest jobs after every filter. 0 = 10; hubs that page
+	// cap it (FleetJobsResponse.next continues). Older hubs: 0 = all.
+	Limit int32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	// Only jobs whose spec.submitted_by is this ("" = all) - "my jobs"
 	// without the hub sending everyone else's (limit counts these only).
 	SubmittedBy string `protobuf:"bytes,4,opt,name=submitted_by,json=submittedBy,proto3" json:"submitted_by,omitempty"`
-	// Summaries: each job without what a list doesn't show - the spec's
-	// argv, env, cwd, workspace, steer, agent auth (agents' prompts are in
-	// argv) - for lists polled every few seconds; Fleet.GetJob has it all.
-	// Older hubs ignore it and send everything.
-	Summary       bool `protobuf:"varint,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	// Summaries were opt-in; hubs that page send summaries unless full is
+	// set (summary is then ignored). A summary is a job without what a
+	// list doesn't show: env, cwd, workspace, agent auth, the steer
+	// message and transcript; argv abbreviated (agents' prompts are in
+	// it). Fleet.GetJob has it all.
+	Summary bool `protobuf:"varint,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	// The next page: FleetJobsResponse.next of the previous one.
+	Before string `protobuf:"bytes,6,opt,name=before,proto3" json:"before,omitempty"`
+	// Whole jobs instead of summaries (a page of at most 50).
+	Full          bool `protobuf:"varint,7,opt,name=full,proto3" json:"full,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5267,14 +5295,31 @@ func (x *FleetJobsRequest) GetSummary() bool {
 	return false
 }
 
+func (x *FleetJobsRequest) GetBefore() string {
+	if x != nil {
+		return x.Before
+	}
+	return ""
+}
+
+func (x *FleetJobsRequest) GetFull() bool {
+	if x != nil {
+		return x.Full
+	}
+	return false
+}
+
 type FleetJobsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Jobs  []*FleetJob            `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
 	// The hub applied submitted_by (older hubs ignore it, and their limit
 	// then counts other submitters' jobs too).
 	SubmittedByApplied bool `protobuf:"varint,2,opt,name=submitted_by_applied,json=submittedByApplied,proto3" json:"submitted_by_applied,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The cursor of the next (older) page: FleetJobsRequest.before; "" =
+	// this was the last one (older hubs: always "").
+	Next          string `protobuf:"bytes,3,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FleetJobsResponse) Reset() {
@@ -5319,6 +5364,13 @@ func (x *FleetJobsResponse) GetSubmittedByApplied() bool {
 		return x.SubmittedByApplied
 	}
 	return false
+}
+
+func (x *FleetJobsResponse) GetNext() string {
+	if x != nil {
+		return x.Next
+	}
+	return ""
 }
 
 type FleetJobRequest struct {
@@ -5378,8 +5430,15 @@ type EventsRequest struct {
 	// "job", "node", "queue", "metrics", "hub"; empty = job, node, queue.
 	// "hub" (only when asked for): {kind "hub", message "restarting"} right
 	// before the hub stops - reconnect promptly, it is not an outage.
-	Kinds         []string `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
-	JobId         string   `protobuf:"bytes,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"` // only this job
+	Kinds []string `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	JobId string   `protobuf:"bytes,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"` // only this job
+	// Whole jobs in job events. Without it (and without job_id) hubs that
+	// page send summaries (FleetJobsRequest.full); older hubs send whole
+	// jobs either way.
+	Full bool `protobuf:"varint,3,opt,name=full,proto3" json:"full,omitempty"`
+	// The local daemon's LocalClient.Events only: job events of the jobs
+	// this client submitted (ClientJobsRequest.mine). The hub ignores it.
+	Mine          bool `protobuf:"varint,4,opt,name=mine,proto3" json:"mine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5426,6 +5485,20 @@ func (x *EventsRequest) GetJobId() string {
 		return x.JobId
 	}
 	return ""
+}
+
+func (x *EventsRequest) GetFull() bool {
+	if x != nil {
+		return x.Full
+	}
+	return false
+}
+
+func (x *EventsRequest) GetMine() bool {
+	if x != nil {
+		return x.Mine
+	}
+	return false
 }
 
 type FleetEvent struct {
@@ -13140,10 +13213,12 @@ const file_longarm_v1_hub_proto_rawDesc = "" +
 	"\vfinished_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\x18\n" +
 	"\aattempt\x18\x13 \x01(\tR\aattempt\x12\x18\n" +
-	"\amessage\x18\x14 \x01(\tR\amessage\"?\n" +
+	"\amessage\x18\x14 \x01(\tR\amessage\"o\n" +
 	"\x10ListNodesRequest\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12\x19\n" +
-	"\bnode_ids\x18\x02 \x01(\bR\anodeIds\"?\n" +
+	"\bnode_ids\x18\x02 \x01(\bR\anodeIds\x12\x18\n" +
+	"\asummary\x18\x03 \x01(\bR\asummary\x12\x14\n" +
+	"\x05owned\x18\x04 \x01(\bR\x05owned\"?\n" +
 	"\x11ListNodesResponse\x12*\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x14.longarm.v1.NodeInfoR\x05nodes\"\xc2\x01\n" +
 	"\bFleetJob\x12\x16\n" +
@@ -13152,22 +13227,27 @@ const file_longarm_v1_hub_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
 	"\rworker_online\x18\x04 \x01(\bR\fworkerOnline\x12\x1b\n" +
-	"\tworker_id\x18\x05 \x01(\tR\bworkerId\"\xab\x01\n" +
+	"\tworker_id\x18\x05 \x01(\tR\bworkerId\"\xd7\x01\n" +
 	"\x10FleetJobsRequest\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12,\n" +
 	"\x06states\x18\x02 \x03(\x0e2\x14.longarm.v1.JobStateR\x06states\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12!\n" +
 	"\fsubmitted_by\x18\x04 \x01(\tR\vsubmittedBy\x12\x18\n" +
-	"\asummary\x18\x05 \x01(\bR\asummary\"o\n" +
+	"\asummary\x18\x05 \x01(\bR\asummary\x12\x16\n" +
+	"\x06before\x18\x06 \x01(\tR\x06before\x12\x12\n" +
+	"\x04full\x18\a \x01(\bR\x04full\"\x83\x01\n" +
 	"\x11FleetJobsResponse\x12(\n" +
 	"\x04jobs\x18\x01 \x03(\v2\x14.longarm.v1.FleetJobR\x04jobs\x120\n" +
-	"\x14submitted_by_applied\x18\x02 \x01(\bR\x12submittedByApplied\"9\n" +
+	"\x14submitted_by_applied\x18\x02 \x01(\bR\x12submittedByApplied\x12\x12\n" +
+	"\x04next\x18\x03 \x01(\tR\x04next\"9\n" +
 	"\x0fFleetJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06worker\x18\x02 \x01(\tR\x06worker\"<\n" +
+	"\x06worker\x18\x02 \x01(\tR\x06worker\"d\n" +
 	"\rEventsRequest\x12\x14\n" +
 	"\x05kinds\x18\x01 \x03(\tR\x05kinds\x12\x15\n" +
-	"\x06job_id\x18\x02 \x01(\tR\x05jobId\"\xf2\x01\n" +
+	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x12\n" +
+	"\x04full\x18\x03 \x01(\bR\x04full\x12\x12\n" +
+	"\x04mine\x18\x04 \x01(\bR\x04mine\"\xf2\x01\n" +
 	"\n" +
 	"FleetEvent\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x12\n" +

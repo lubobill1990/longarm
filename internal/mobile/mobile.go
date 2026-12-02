@@ -299,7 +299,7 @@ func (c *Core) owned(ctx context.Context, maxAge time.Duration) ([]*pb.NodeInfo,
 	if err != nil {
 		return nil, err
 	}
-	r, err := h.Fleet().ListNodes(ctx, &pb.ListNodesRequest{NodeIds: true})
+	r, err := h.Fleet().ListNodes(ctx, &pb.ListNodesRequest{NodeIds: true, Owned: true, Summary: true})
 	if err != nil {
 		if status.Code(err) == codes.Unavailable {
 			c.Reconnect() // the hub connection broke: a new one next time

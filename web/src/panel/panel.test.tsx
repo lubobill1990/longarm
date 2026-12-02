@@ -801,6 +801,30 @@ describe('sign-in, machines, updates', () => {
     expect(calls.some((c) => c.url.includes('/kill'))).toBe(false) // refused: nothing killed
   })
 
+  it('Jobs: a page at a time; Load older jobs asks for the next; the filters go to the hub', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    history.pushState(null, '', '/jobs')
+    const job = (id: string, at: string) => ({ worker: 'wa', job: { spec: { id, name: id, owner: 'alice' }, state: 'JOB_STATE_DONE', created_at: at } })
+    const calls = mockFetch({
+      '/api/me': () => [200, userMe],
+      '/api/jobs?before=c1': () => [200, { jobs: [job('old', '2026-11-01T00:00:00Z')] }],
+      '/api/jobs?state=failed': () => [200, { jobs: [] }],
+      '/api/jobs': () => [200, { jobs: [job('new', '2026-12-01T00:00:00Z')], next: 'c1' }],
+      '/api/nodes': () => [200, { nodes: [] }],
+    })
+    render(<PanelApp />)
+    expect(await screen.findByTestId('job-new')).toBeTruthy()
+    expect(screen.queryByTestId('job-old')).toBeNull()
+    expect(calls.filter((c) => c.url.startsWith('/api/jobs')).map((c) => c.url)).toEqual(['/api/jobs?'])
+    fireEvent.click(screen.getByTestId('load-more'))
+    expect(await screen.findByTestId('job-old')).toBeTruthy()
+    const rows = Array.from(screen.getByTestId('jobs').querySelectorAll('tbody > tr')).map((r) => r.getAttribute('data-testid'))
+    expect(rows).toEqual(['job-new', 'job-old'])
+    expect(screen.queryByTestId('load-more')).toBeNull() // the last page
+    fireEvent.change(screen.getByLabelText('state filter'), { target: { value: 'failed' } })
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/jobs?state=failed')).toBe(true))
+  })
+
   it('empty My jobs links to Get Longarm and My machines', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
     history.pushState(null, '', '/jobs')
