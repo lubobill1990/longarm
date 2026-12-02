@@ -29,4 +29,4 @@ pull request description.
 | [programs.md](programs.md) | programs driving Longarm: features, fixtures, session input (docs/programs.md) |
 | [mobile.md](mobile.md) | the phone app (docs/mobile.md) |
 | [i18n.md](i18n.md) | languages beyond the public pages (web/src/i18n) |
-| [traffic.md](traffic.md) | traffic accounting: the panel page, direct paths (docs/usage.md "Traffic history") |
+| [traffic.md](traffic.md) | traffic accounting: a CLI, what between machines leaves out (docs/usage.md "Traffic history") |

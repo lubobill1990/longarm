@@ -12,15 +12,15 @@ one, for exports and scripts); and on the Traffic page the live `GET
 /api/traffic` for "who is it right now" (the history lags a minute and
 has no rates).
 
-## Direct paths between nodes
+## Between machines: what isn't counted
 
-What nodes send each other directly (exec, cp, handoff, port links over
-`tcp/direct`) costs the hub nothing, but it is what users actually move.
-longarmd counts only port links (internal/longarmd/portlinks.go
-`BytesSent`/`BytesReceived`). Nodes would count every connection of
-longnet by peer and path (direct or relay) and report the growth with
-their metrics (a new field: the gRPC API only grows); the hub stores it
-as kind `p2p` (attributed like the node's other bytes).
+Kind `p2p` (internal/longarmd/peertraffic.go) counts the gRPC
+connections a worker accepts. Not in it: the worker's SSH listeners
+(`longarmd.go`, served outside gRPC - off in per-user mode), and a
+report that couldn't be sent (a hub session ending) is not repeated. A
+longnet connection's bytes go to the path it has when they flow; the
+split counts bytes after TLS, not QUIC packets (longnet/node.go
+`writePath` counts packets per path, not per peer).
 
 ## Headers and TLS
 
