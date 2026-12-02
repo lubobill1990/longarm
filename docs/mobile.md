@@ -55,10 +55,12 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   as internal/webui): the tray's machine cards (metrics, state, versions;
   charts from the samples the page has seen), a machine's sessions with
   "New terminal" (the worker's shell; Claude Code / Copilot CLI with the
-  worker's own sign-in), the terminal (TerminalView): one finger scrolls,
-  a tap is a click for a program that asked for the mouse (Claude Code,
-  Copilot CLI: SGR reports) and brings up the phone's keyboard, which
-  types straight into the terminal through an invisible input (xterm's own
+  worker's own sign-in), the terminal (TerminalView): one finger scrolls (a mouse
+  wheel: wheel reports at the finger's cell while the program asks for the
+  mouse, else the scrollback), a tap is a click for a program that asked for the mouse (Claude Code,
+  Copilot CLI: SGR reports) - it doesn't bring up the keyboard: the key
+  bar's keyboard button does; the phone's keyboard types straight into the
+  terminal through an invisible input (xterm's own
   input doubles letters with Android keyboards); a toolbar (Esc, Tab, Ctrl,
   arrows, Ctrl+C, paste, compose a text and send it whole), the app's own
   keyboard (F1-F12, Ins / Del, Home / End, PgUp / PgDn, Ctrl / Shift / Alt).
