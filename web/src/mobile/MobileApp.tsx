@@ -416,8 +416,8 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
           )
         }
       />
-      {/* a tap on the terminal brings up the phone's keyboard (a drag scrolls) */}
-      <div className="m-term" onClick={() => ime.current?.focus()}>
+      {/* a tap doesn't bring up the keyboard (the key bar's button does): it clicks for a program that asked for the mouse; a drag scrolls */}
+      <div className="m-term">
         <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />
       </div>
       <KeyBar keys={keys} ime={ime} />

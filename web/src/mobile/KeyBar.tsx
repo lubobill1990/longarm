@@ -5,10 +5,10 @@ import type { KeyTarget, Mods } from './keys'
 // The keyboard on a phone (docs/mobile.md), for the terminal and - in the
 // native viewer's DeskBar - the remote desktop (keys: what it types into):
 //
-// - the phone's own keyboard types straight into the terminal: tapping the
-//   terminal focuses an invisible input that sends what is typed as it
-//   goes (an IME's composition - pinyin - when it is committed) and keeps
-//   itself empty;
+// - the phone's own keyboard types straight into the terminal (the toolbar's
+//   keyboard button brings it up; a tap on the terminal doesn't): an
+//   invisible input sends what is typed as it goes (an IME's composition -
+//   pinyin - when it is committed) and keeps itself empty;
 // - a toolbar over it: arrows, Enter, Esc, Tab, Ctrl for the next key,
 //   Ctrl+C, paste (these scroll sideways; a tap keeps the phone's keyboard
 //   up); at its right end a compose box (type or paste a whole text, send
@@ -297,11 +297,11 @@ export function KeyBar({
         {/* the scroller is taller than its clip: iOS shows its scroll bar anyway */}
         <div className="m-keys-clip">
           <div className="m-keys-scroll">
-            {arrow('up', true)}
-            {arrow('down', true)}
-            {arrow('left', true)}
-            {arrow('right', true)}
-            {btn('Enter', key('enter'), { icon: <IconEnter size={18} />, round: true })}
+            {arrow('up')}
+            {arrow('down')}
+            {arrow('left')}
+            {arrow('right')}
+            {btn('Enter', key('enter'), { icon: <IconEnter size={18} /> })}
             {btn('Esc', key('esc'))}
             {btn('Tab', key('tab'))}
             {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}

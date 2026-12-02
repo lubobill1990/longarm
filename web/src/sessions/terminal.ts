@@ -209,6 +209,17 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
   if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))))
+  if (opts.touch) {
+    // xterm focuses its hidden textarea on a tap: on a phone that brings up
+    // the keyboard - the key bar's button does that (mobile/KeyBar)
+    const ta = term.textarea
+    if (ta) {
+      ta.setAttribute('inputmode', 'none')
+      ta.readOnly = true
+      ta.tabIndex = -1
+      ta.addEventListener('focus', () => ta.blur())
+    }
+  }
   return {
     write: (d) => term.write(d),
     reset: () => term.reset(),
