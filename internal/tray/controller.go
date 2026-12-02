@@ -129,32 +129,64 @@ func (c *Controller) Apply(v *pb.PoolView, now time.Time) {
 	}
 }
 
+// jobsLoop follows this client's jobs for the "agent session ended"
+// notifications: the daemon's job events (it has them from the hub
+// anyway), never a polled list - one list of the active jobs when the
+// stream starts, as the base the events are compared with.
 func (c *Controller) jobsLoop(ctx context.Context, addrFile string) {
-	t := time.NewTicker(10 * time.Second)
-	defer t.Stop()
-	for {
-		if cc, err := localapi.DialFile(addrFile, "longarm daemon"); err == nil {
-			cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			r, err := pb.NewLocalClientClient(cc).ListJobs(cctx, &pb.ClientJobsRequest{Mine: true, Limit: 100})
-			cancel()
-			cc.Close()
-			if err == nil {
-				c.mu.Lock()
-				notes := c.rules.Jobs(r.Jobs)
-				c.mu.Unlock()
-				if LoadPrefs(c.opts.LongarmConfigDir).MuteJobs {
-					notes = nil
-				}
-				for _, n := range notes {
-					c.shell.Notify(n.Title, n.Body)
-				}
-			}
-		}
+	for ctx.Err() == nil {
+		c.followJobs(ctx, addrFile)
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(10 * time.Second): // the daemon restarts, or isn't there yet
 		}
+	}
+}
+
+// jobsBase bounds the list of active jobs a stream starts from.
+const jobsBase = 200
+
+func (c *Controller) followJobs(ctx context.Context, addrFile string) {
+	cc, err := localapi.DialFile(addrFile, "longarm daemon")
+	if err != nil {
+		return
+	}
+	defer cc.Close()
+	lc := pb.NewLocalClientClient(cc)
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st, err := lc.Events(sctx, &pb.EventsRequest{Kinds: []string{"job"}, Mine: true})
+	if err != nil {
+		return
+	}
+	// subscribed first: nothing ends unseen between the list and the stream
+	lctx, lcancel := context.WithTimeout(ctx, 20*time.Second)
+	r, err := lc.ListJobs(lctx, &pb.ClientJobsRequest{Mine: true, Active: true, Summary: true, Limit: jobsBase})
+	lcancel()
+	if err == nil {
+		c.jobNotes(r.Jobs)
+	}
+	for {
+		ev, err := st.Recv()
+		if err != nil {
+			return
+		}
+		if ev.Job != nil {
+			c.jobNotes([]*pb.FleetJob{ev.Job})
+		}
+	}
+}
+
+func (c *Controller) jobNotes(jobs []*pb.FleetJob) {
+	c.mu.Lock()
+	notes := c.rules.Jobs(jobs)
+	c.mu.Unlock()
+	if LoadPrefs(c.opts.LongarmConfigDir).MuteJobs {
+		return
+	}
+	for _, n := range notes {
+		c.shell.Notify(n.Title, n.Body)
 	}
 }
 

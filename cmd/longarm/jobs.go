@@ -819,7 +819,7 @@ configured or no answer exits 69. --id <job> lists that job alone and exits
 3 when it is not known (to the hub; with the fallback: to the workers that
 answered). See docs/usage.md#jobs---json.
 
-The table shows the newest 20 jobs (--limit N; 0 = all). For an admin
+The table shows the newest 10 jobs (--limit N; 0 = all). For an admin
 certificate it shows only yours unless --all. With multi-tenancy admins see
 jobs like any user (their own and those shared with their teams); on a hub
 without it, everybody's. --mine shows only yours for anyone (without it you
@@ -867,7 +867,7 @@ also see jobs shared with your teams). --json lists every job you may see unless
 				h = s.optionalHub(ctx)
 			}
 			if h != nil {
-				rows, err = hubJobs(ctx, h, worker, jobID, want, v.fetch)
+				rows, err = hubJobs(ctx, h, worker, jobID, want, v.fetch, asJSON)
 				switch {
 				case err == nil:
 					source = "hub"
@@ -964,7 +964,7 @@ also see jobs shared with your teams). --json lists every job you may see unless
 
 // hubJobs lists jobs from the hub's index (id: that job only, whatever
 // its state; a NotFound answer is an empty list).
-func hubJobs(ctx context.Context, h *hubclient.Conn, worker, id string, want []pb.JobState, limit int) ([]*pb.FleetJob, error) {
+func hubJobs(ctx context.Context, h *hubclient.Conn, worker, id string, want []pb.JobState, limit int, full bool) ([]*pb.FleetJob, error) {
 	ctx, cancel := context.WithTimeout(ctx, hubTimeout)
 	defer cancel()
 	if id != "" {
@@ -977,12 +977,38 @@ func hubJobs(ctx context.Context, h *hubclient.Conn, worker, id string, want []p
 		}
 		return []*pb.FleetJob{fj}, nil
 	}
-	resp, err := h.Fleet().ListJobs(ctx, &pb.FleetJobsRequest{Worker: worker, States: want, Limit: int32(limit)})
-	if err != nil {
-		return nil, err
+	// summaries (the table's columns) or whole jobs (full: --json), page by
+	// page until limit (0 = all)
+	var out []*pb.FleetJob
+	before := ""
+	for {
+		page := hubJobsPage
+		if full {
+			page = hubJobsPageFull
+		}
+		switch {
+		case limit > 0:
+			page = min(page, limit-len(out))
+		case before == "":
+			page = 0 // all: older hubs send everything, paging ones their first page
+		}
+		resp, err := h.Fleet().ListJobs(ctx, &pb.FleetJobsRequest{Worker: worker, States: want, Limit: int32(page), Before: before, Summary: !full, Full: full})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, resp.Jobs...)
+		if resp.Next == "" || limit > 0 && len(out) >= limit { // older hubs: everything in one
+			return out, nil
+		}
+		before = resp.Next
 	}
-	return resp.Jobs, nil
 }
+
+// hubJobsPage is the page hubJobs asks for (the hub's largest of summaries).
+const (
+	hubJobsPage     = 200
+	hubJobsPageFull = 50 // whole jobs (--json)
+)
 
 // workerJobs lists jobs from the workers directly (worker "" = every known
 // worker); unreachable names the workers that did not answer. With one

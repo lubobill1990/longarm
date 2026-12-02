@@ -209,28 +209,30 @@ describe('longarm ui open pages', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: 'This worker' }).getAttribute('aria-selected')).toBe('true'))
   })
 
-  it('?tab=jobs&job=ID of a job older than the last 50: shown after them and opened; an unknown one: a note', async () => {
+  it('?tab=jobs&job=ID of a job older than the first page: older pages load until it is there, then it opens; an unknown one: a note', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
-    const newer = Array.from({ length: 50 }, (_, i) => fleetJob(`01JZC${String(i).padStart(21, '0')}`, `new${i}`))
+    const newer = Array.from({ length: 10 }, (_, i) => fleetJob(`01JZC${String(9 - i).padStart(21, '0')}`, `new${i}`))
     const calls = mockFetch({
       '/trayapi/info': () => [200, info({ client: { running: true } })],
-      // summaries (no command); an open job's details come by themselves
-      '/local/longarm/v1/jobs?mine=1&summary=1&limit=50': () => [200, { jobs: newer }],
-      '/local/longarm/v1/jobs?mine=1&summary=1': () => [200, { jobs: [...newer, fleetJob('01JZAAAAAAAAAAAAAAAAAAOLD1', 'old')] }],
+      // pages of summaries (no command); an open job's details come by themselves
+      '/local/longarm/v1/jobs?mine=1&summary=1&before=c1': () => [200, { jobs: [fleetJob('01JZAAAAAAAAAAAAAAAAAAOLD1', 'old')], next: '' }],
+      '/local/longarm/v1/jobs?mine=1&summary=1': () => [200, { jobs: newer, next: 'c1' }],
       '/local/longarm/v1/jobs/01JZAAAAAAAAAAAAAAAAAAOLD1?worker=w1': () => [200, fleetJob('01JZAAAAAAAAAAAAAAAAAAOLD1', 'old')],
     })
     history.replaceState(null, '', '/tray?tab=jobs&job=01JZAAAAAAAAAAAAAAAAAAOLD1')
     render(<TrayApp />)
     const row = await screen.findByRole('row', { name: /old on w1/ })
     await waitFor(() => expect(row.getAttribute('aria-expanded')).toBe('true'))
-    expect(calls.some((c) => c.url === '/local/longarm/v1/jobs?mine=1&summary=1')).toBe(true)
+    expect(calls.some((c) => c.url === '/local/longarm/v1/jobs?mine=1&summary=1&before=c1')).toBe(true)
     await waitFor(() => expect(calls.some((c) => c.url === '/local/longarm/v1/jobs/01JZAAAAAAAAAAAAAAAAAAOLD1?worker=w1')).toBe(true))
     expect(screen.queryByTestId('job-missing')).toBeNull()
+    // no list without a limit: every list asks for a page
+    expect(calls.some((c) => c.url.startsWith('/local/longarm/v1/jobs?') && c.url.includes('limit=0'))).toBe(false)
     cleanup()
     history.replaceState(null, '', '/tray?tab=jobs&job=nope')
     render(<TrayApp />)
     expect((await screen.findByTestId('job-missing')).textContent).toContain('nope')
-    expect(screen.getAllByRole('row', { name: /^new\d+ on w1/ })).toHaveLength(50)
+    expect(screen.getAllByRole('row', { name: /^(new\d+|old) on w1/ })).toHaveLength(11)
   })
 
   it('findJob: the id, a unique start or end of it, else the name', () => {

@@ -98,7 +98,7 @@ func ambiguousJobError(arg string, hits []*pb.FleetJob) error {
 // hub's index, else the known workers (worker "" = all).
 func (s *session) jobsForLookup(ctx context.Context, worker string) []*pb.FleetJob {
 	if h := s.optionalHub(ctx); h != nil {
-		rows, err := hubJobs(ctx, h, worker, "", nil, jobLookupLimit)
+		rows, err := hubJobs(ctx, h, worker, "", nil, jobLookupLimit, false)
 		if err == nil {
 			return rows
 		}
@@ -166,7 +166,7 @@ func logsSessionArgs(flag string, args []string) (session bool, name string, res
 }
 
 // defaultJobsLimit: rows of the jobs table without --limit.
-const defaultJobsLimit = 20
+const defaultJobsLimit = 10
 
 // jobsViewOpts are the flags that decide which jobs `longarm jobs` shows.
 type jobsViewOpts struct {
