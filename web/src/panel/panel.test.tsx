@@ -281,7 +281,7 @@ describe('multi-tenancy', () => {
     job: { spec: { id, argv: ['make', 'test'], owner, submitted_by: `client/${owner}`, share_teams: share }, state: 'JOB_STATE_RUNNING', created_at: '2026-01-01T00:00:00Z' },
   })
 
-  it('shows user-role logins only My jobs, My machines, Nodes, Port links, Get Longarm and Me (with quota and usage)', async () => {
+  it('shows user-role logins only My jobs, My machines, Nodes, Port links, Traffic, Get Longarm and Me (with quota and usage)', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
     history.pushState(null, '', '/login')
     const calls = mockFetch({
@@ -293,7 +293,7 @@ describe('multi-tenancy', () => {
     render(<PanelApp />)
     expect(await screen.findByRole('heading', { name: 'My jobs' })).toBeTruthy()
     const nav = screen.getByRole('navigation')
-    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['My jobs', 'My machines', 'Nodes', 'Port links', 'Get Longarm', 'Me'])
+    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['My jobs', 'My machines', 'Nodes', 'Port links', 'Traffic', 'Get Longarm', 'Me'])
     fireEvent.click(screen.getByText('Nodes'))
     expect(await screen.findByTestId('node-wa')).toBeTruthy()
     expect(screen.queryByText('Drain')).toBeNull()
