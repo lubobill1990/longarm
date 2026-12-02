@@ -122,7 +122,7 @@ type Config struct {
 	// Diagnostics: where uploaded diagnostic bundles are stored (diag.go).
 	Diagnostics DiagConfig    `toml:"diagnostics"`
 	Traffic     TrafficConfig `toml:"traffic"` // traffichistory.go
-	Auth        AuthConfig    `toml:"auth"` // entra.go
+	Auth        AuthConfig    `toml:"auth"`    // entra.go
 	Links       LinksConfig   `toml:"links"`
 	// Updates: how long an update of a worker may take before the hub
 	// says it didn't finish (updatestate.go).
