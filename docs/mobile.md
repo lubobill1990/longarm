@@ -71,6 +71,8 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   filled buttons (icons round, words rounded rectangles), no borders; the
   WKWebView's form row over the keyboard is removed (iOS). Back from
   another app the lists say they reconnect rather than show an error.
+  The font size (9-20, 12 by default; one for every terminal, kept by the
+  core as the theme): Aa in the terminal's bar, or pinch the terminal.
   A theme switch (the phone's, light, dark) colours the terminal too; the
   core keeps it (`/mapi/prefs`: the page's own storage has a new origin, a
   new port, at every start). No zoom: iOS zooms in on a field under 16 px

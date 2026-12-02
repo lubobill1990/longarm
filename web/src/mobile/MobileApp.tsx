@@ -385,7 +385,42 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
 
 // ---------------------------------------------------------------- terminal
 
+const FONT = { min: 9, max: 20, def: 12 } // the terminal's font size (px)
+const clampFont = (n: number) => Math.min(FONT.max, Math.max(FONT.min, Math.round(n)))
+
+/** The terminal's font size: one for every terminal on the phone, kept by the core (mobileApi.prefs, as the theme). */
+function useTermFont(): [number, (n: number, keep?: boolean) => void] {
+  const [size, setSize] = useState(FONT.def)
+  useEffect(() => {
+    mobileApi
+      .prefs()
+      .then((p) => p.termFont && setSize(clampFont(Number(p.termFont) || FONT.def)))
+      .catch(() => {}) // an older core: the default
+  }, [])
+  const set = useCallback((n: number, keep = true) => {
+    const v = clampFont(n)
+    setSize(v)
+    if (keep) mobileApi.setPrefs({ termFont: v === FONT.def ? '' : String(v) }).catch(() => {})
+  }, [])
+  return [size, set]
+}
+
 function Terminal({ worker, session }: { worker: string; session: string }) {
+  const [font, setFont] = useTermFont()
+  const [fontPanel, setFontPanel] = useState(false)
+  // two fingers: the size follows the pinch, kept when the fingers go
+  const pinchBase = useRef(font)
+  const pinchLast = useRef(font)
+  const fontNow = useRef(font)
+  fontNow.current = font
+  const pinch = useCallback(
+    (phase: 'start' | 'move' | 'end', scale: number) => {
+      if (phase === 'start') pinchBase.current = pinchLast.current = fontNow.current
+      else if (phase === 'move') setFont((pinchLast.current = clampFont(pinchBase.current * scale)), false)
+      else setFont(pinchLast.current)
+    },
+    [setFont],
+  )
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
   const bracketed = useRef<() => boolean>(undefined)
   const ime = useRef<HTMLInputElement>(null)
@@ -414,16 +449,36 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
         back
         center
         right={
-          hasNativeDesktop() && (
-            <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
-              <IconDesktop size={18} />
+          <>
+            <button className={`m-icon m-aa${fontPanel ? ' on' : ''}`} aria-label="Font size" title="Font size (or pinch the terminal)" onClick={() => setFontPanel(!fontPanel)}>
+              Aa
             </button>
-          )
+            {hasNativeDesktop() && (
+              <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
+                <IconDesktop size={18} />
+              </button>
+            )}
+          </>
         }
       />
+      {fontPanel && (
+        <div className="m-fontpanel" role="dialog" aria-label="Font size">
+          <button className="m-key" aria-label="Smaller" disabled={font <= FONT.min} onClick={() => setFont(font - 1)}>
+            A−
+          </button>
+          <span className="m-fontsize mono">{font}</span>
+          <button className="m-key" aria-label="Bigger" disabled={font >= FONT.max} onClick={() => setFont(font + 1)}>
+            A+
+          </button>
+          <button className="m-link small" disabled={font === FONT.def} onClick={() => setFont(FONT.def)}>
+            Reset
+          </button>
+          <span className="muted small">or pinch</span>
+        </div>
+      )}
       {/* a tap doesn't bring up the keyboard (the key bar's button does): it clicks for a program that asked for the mouse; a drag scrolls */}
       <div className="m-term">
-        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />
+        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} />
       </div>
       <KeyBar keys={keys} ime={ime} />
     </div>
