@@ -71,6 +71,9 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   filled buttons (icons round, words rounded rectangles), no borders; the
   WKWebView's form row over the keyboard is removed (iOS). Back from
   another app the lists say they reconnect rather than show an error.
+  Your own keys at the end of the toolbar: + adds one - modifiers and a
+  key (Ctrl+R, F5, Ctrl+Shift+T) - for the terminal and the desktop alike,
+  kept by the core (prefs "shortcuts"; web/src/mobile/Shortcuts.tsx).
   The font size (9-20, 12 by default; one for every terminal, kept by the
   core as the theme): Aa in the terminal's bar, or pinch the terminal.
   A theme switch (the phone's, light, dark) colours the terminal too; the
