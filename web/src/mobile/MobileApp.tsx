@@ -405,6 +405,11 @@ function useTermFont(): [number, (n: number, keep?: boolean) => void] {
   return [size, set]
 }
 
+/** keepFocus: a press that isn't on a field leaves the focus (and the phone's keyboard) where it is. */
+const keepFocus = (e: React.PointerEvent | React.MouseEvent) => {
+  if (!(e.target as HTMLElement).closest('input, textarea, select')) e.preventDefault()
+}
+
 function Terminal({ worker, session }: { worker: string; session: string }) {
   const [font, setFont] = useTermFont()
   const [fontPanel, setFontPanel] = useState(false)
@@ -442,7 +447,11 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
     }
   }, [])
   return (
-    <div className="m-termpage" style={{ height: v.h, top: v.top }}>
+    // The phone's keyboard comes and goes by the key bar's buttons only: a
+    // tap anywhere else on the page (the terminal, the bar, Aa) doesn't move
+    // the focus - moving it took the keyboard down. Fields keep theirs
+    // (compose).
+    <div className="m-termpage" style={{ height: v.h, top: v.top }} onPointerDownCapture={keepFocus} onMouseDownCapture={keepFocus}>
       <Header
         title={session}
         sub={worker}
