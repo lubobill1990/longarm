@@ -318,7 +318,32 @@ function Machine({ worker }: { worker: string }) {
       setBusy(false)
     }
   }
-  const sessions = (ss.data ?? []).slice().sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  // Stop answers at once: the row shows "Stopping…" while the worker ends
+  // the session (Ctrl-C, then the end: seconds), and goes when it has -
+  // not on the next poll, which may still list it, ended
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set())
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const stop = async (name: string) => {
+    if (!confirm(`Stop ${name}? Its program gets Ctrl-C, then is ended.`)) return
+    setError(undefined)
+    setStopping((s) => new Set(s).add(name))
+    try {
+      await mobileApi.stop(worker, name)
+      setGone((s) => new Set(s).add(name))
+      ss.reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setStopping((s) => {
+        const n = new Set(s)
+        n.delete(name)
+        return n
+      })
+    }
+  }
+  const sessions = (ss.data ?? [])
+    .filter((s) => !gone.has(s.name))
+    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return (
     <>
       <Header title={worker} sub="Sessions" back />
@@ -346,18 +371,18 @@ function Machine({ worker }: { worker: string }) {
         {!ss.data && !ss.error && <Skeleton lines={3} label={`connecting to ${worker}…`} />}
         {ss.data && sessions.length === 0 && <p className="muted">No sessions on {worker}. A new terminal keeps running when you leave it: come back to it here (or with longarm attach on a computer).</p>}
         {sessions.map((s) => (
-          <SessionRow key={s.name} worker={worker} s={s} onStopped={ss.reload} />
+          <SessionRow key={s.name} worker={worker} s={s} stopping={stopping.has(s.name)} onStop={() => stop(s.name)} />
         ))}
       </div>
     </>
   )
 }
 
-function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSession; onStopped: () => void }) {
+function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: LongarmSession; stopping: boolean; onStop: () => void }) {
   const ended = !!s.ended_at || s.state === 'JOB_STATE_SUCCEEDED' || s.state === 'JOB_STATE_FAILED'
   const cmd = (s.argv ?? []).join(' ') || 'shell'
   return (
-    <div className="m-card m-session" onClick={() => go('w', worker, 's', s.name)}>
+    <div className="m-card m-session" data-stopping={stopping || undefined} onClick={() => !stopping && go('w', worker, 's', s.name)}>
       <IconTerminal size={16} />
       <div className="m-sinfo">
         <div className="m-name">{s.name}</div>
@@ -368,15 +393,20 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
       </div>
       {!ended && (
         <button
-          className="m-link small"
-          onClick={async (e) => {
+          className="m-link small m-stop"
+          disabled={stopping}
+          onClick={(e) => {
             e.stopPropagation()
-            if (!confirm(`Stop ${s.name}? Its program gets Ctrl-C, then is ended.`)) return
-            await mobileApi.stop(worker, s.name)
-            onStopped()
+            onStop()
           }}
         >
-          Stop
+          {stopping ? (
+            <>
+              <span className="m-spin small" aria-hidden="true" /> Stopping…
+            </>
+          ) : (
+            'Stop'
+          )}
         </button>
       )}
     </div>

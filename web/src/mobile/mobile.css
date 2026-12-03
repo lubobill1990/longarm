@@ -760,3 +760,24 @@
     opacity: 0.4;
   }
 }
+
+/* a session being stopped: dimmed, its button says so */
+:root[data-app="tray"] {
+  & .m-session[data-stopping] {
+    opacity: 0.55;
+  }
+  & .m-app .m-stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .m-app .m-stop:disabled {
+    opacity: 1;
+    color: var(--text-2);
+  }
+  & .m-spin.small {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+  }
+}
