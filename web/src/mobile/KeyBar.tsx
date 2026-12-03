@@ -138,8 +138,17 @@ export function KeyBar({
       reset()
       setMode('system')
     }
+    // The keyboard goes by the key bar's buttons only (they change the mode
+    // first): a blur while it is up - a tap that took the focus (iOS, the
+    // terminal's own hidden textarea) - takes the focus back at once, in
+    // the same tap, so the keyboard stays. Not when the app goes away.
     const onBlur = () => {
-      if (modeRef.current === 'system') setMode('none')
+      if (modeRef.current !== 'system') return
+      if (document.visibilityState === 'visible' && el.isConnected) {
+        el.focus()
+        if (document.activeElement === el) return
+      }
+      setMode('none')
     }
     el.addEventListener('beforeinput', onBefore)
     el.addEventListener('keydown', onKey)
@@ -173,12 +182,12 @@ export function KeyBar({
     ime.current?.focus()
   }
   const appKeyboard = () => {
+    setMode('keys') // first: the blur that follows is ours
     ime.current?.blur()
-    setMode('keys')
   }
   const hide = () => {
+    setMode('none') // first: the blur that follows is ours
     ime.current?.blur()
-    setMode('none')
   }
   if (api) api.current = { show: () => systemKeyboard(), hide: () => hide() }
   const pasteClipboard = async () => {

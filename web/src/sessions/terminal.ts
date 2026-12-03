@@ -249,6 +249,7 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
     if (ta) {
       ta.setAttribute('inputmode', 'none')
       ta.readOnly = true
+      ta.disabled = true // xterm's own focus() calls can't take it
       ta.tabIndex = -1
       ta.addEventListener('focus', () => ta.blur())
     }
