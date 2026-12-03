@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
-import { IconArrow, IconBackspace, IconClose, IconCompose, IconEnter, IconKeyboard, IconKeyboardSwitch, IconPaste } from '../components/icons'
+import { IconArrow, IconBackspace, IconClose, IconCompose, IconEnter, IconKeyboard, IconKeyboardSwitch, IconPaste, IconPlus } from '../components/icons'
 import type { KeyTarget, Mods } from './keys'
+import { modsOf, ShortcutEditor, shortcutLabel, useShortcuts } from './Shortcuts'
 
 // The keyboard on a phone (docs/mobile.md), for the terminal and - in the
 // native viewer's DeskBar - the remote desktop (keys: what it types into):
@@ -12,7 +13,8 @@ import type { KeyTarget, Mods } from './keys'
 // - a toolbar over it: arrows, Enter, Esc, Tab, Ctrl for the next key,
 //   Ctrl+C, paste (these scroll sideways; a tap keeps the phone's keyboard
 //   up); at its right end a compose box (type or paste a whole text, send
-//   it at once), the app's own keyboard, hide;
+//   it at once), the app's own keyboard, hide; the user's own keys and +
+//   to add them at the end of the keys (Shortcuts.tsx);
 // - the app's own keyboard, two pages to swipe between - signs, digits and
 //   letters; Esc, F1-F12, Ins / Del, Home / End, PgUp / PgDn, arrows - with
 //   Ctrl, Shift and Alt (the desktop: and Win) for the next key (Lock:
@@ -21,7 +23,7 @@ import type { KeyTarget, Mods } from './keys'
 // The desktop's shows nothing while hidden (its tab bar has the keyboard
 // button: api.show).
 
-export type KeyMode = 'none' | 'system' | 'keys' | 'compose'
+export type KeyMode = 'none' | 'system' | 'keys' | 'compose' | 'shortcuts'
 type Mode = KeyMode
 
 export interface KeyBarApi {
@@ -51,6 +53,7 @@ export function KeyBar({
   const [lock, setLock] = useState(false)
   const [caps, setCaps] = useState(false)
   const [text, setText] = useState('')
+  const [shortcuts, setShortcuts] = useShortcuts()
   const modsRef = useRef(mods)
   modsRef.current = mods
   const lockRef = useRef(lock)
@@ -279,6 +282,7 @@ export function KeyBar({
         enterKeyHint="enter"
         defaultValue={SENTINEL}
       />
+      {mode === 'shortcuts' && <ShortcutEditor list={shortcuts} set={setShortcuts} desktop={desktop} onClose={() => setMode('none')} />}
       {mode === 'compose' && (
         // a bubble: the text, cancel at its bottom left, send at its bottom right
         <div className="m-compose">
@@ -317,6 +321,11 @@ export function KeyBar({
             {desktop && btn('Win', () => toggle('win'), { on: mods.win })}
             {btn('Ctrl+C', () => keys.key('c', { ctrl: true }))}
             {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
+            {shortcuts.map((sc) => btn(shortcutLabel(sc), () => keys.key(sc.key, modsOf(sc)), { cls: 'mine' }))}
+            {btn('Your keys', () => {
+              setMode(mode === 'shortcuts' ? 'none' : 'shortcuts') // first: the blur that follows is ours
+              ime.current?.blur()
+            }, { icon: <IconPlus size={18} />, round: true, on: mode === 'shortcuts', title: 'Add your own keys: a key or a combination (Ctrl+R, F5…)' })}
           </div>
         </div>
         <div className="m-keys-fixed">
