@@ -1,15 +1,19 @@
 # Several hubs (docs/multi-hub.md)
 
-## The tray switches between hubs
+## The tray's notifications from hubs not shown
 
-The tray shows one hub: the config dir it was started with
-(`--config-dir`, internal/tray `Options.LongarmConfigDir`). It should list
-the hubs (`client.ListHubs`), switch between them (the window, machine list
-and notifications follow; every signed-in hub's daemon keeps running) and
-add one through its sign-in into a new hub dir (`client.AddHub`).
-docs/multi-hub.md section 5. Start: internal/tray/controller.go (the
-daemon it follows, `daemon.addr`), internal/tray/server.go, the sign-in in
-internal/signin.
+The tray's controller follows the daemon of the hub shown only
+(internal/tray/controller.go `Run`): a job finishing or a worker going
+offline on another hub is not announced until that hub is shown. It could
+watch every signed-in hub's daemon (one `Rules` each) and name the hub in
+the notification.
+
+## Removing a hub from the tray
+
+The tray adds hubs but can't remove one: `longarm --hub <name> leave`, then
+`longarm hub rm <name>`. Sign out on another hub's Account tab leaves it
+(the hub dir stays, not signed in). A "Remove this hub" next to it would
+do both.
 
 ## `<worker>@<hub>` in the MCP tools
 

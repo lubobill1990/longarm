@@ -867,8 +867,20 @@
     user-select: none;
     cursor: default;
   }
-  & .titlebar button {
+  & .titlebar button,
+  & .titlebar select {
     --wails-draggable: no-drag;
+  }
+  /* the hub shown (Hubs.tsx), with more than one: a pill like the count */
+  & .titlebar .hub-select {
+    height: 22px;
+    max-width: 180px;
+    padding: 0 6px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    text-overflow: ellipsis;
   }
   & .brand-mark {
     width: 20px;

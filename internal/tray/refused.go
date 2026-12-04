@@ -46,7 +46,7 @@ func (s *Server) localWorkerLink() *pb.HubLink {
 
 // localClientLink: the client daemon's hub link (nil: not running).
 func (s *Server) localClientLink() *pb.HubLink {
-	cc, err := localapi.DialFile(filepath.Join(s.opts.LongarmConfigDir, "daemon.addr"), "longarm daemon")
+	cc, err := localapi.DialFile(filepath.Join(s.hubDir(), "daemon.addr"), "longarm daemon")
 	if err != nil {
 		return nil
 	}

@@ -53,8 +53,10 @@
   `default`) and `longarm daemon`, so all stay connected; one command uses
   one hub, and a worker only another hub knows is an error naming it. The
   phone app signs in to several hubs too: a Hub list on its machines page
-  and "Add a hub…" (`/mapi/hubs`). The tray and workers follow
-  (todo/multi-hub.md).
+  and "Add a hub…" (`/mapi/hubs`). So does the tray: a hub list in its
+  title bar, "Add another hub…" on the Account tab (the client signs in
+  there; the worker stays with the machine's hub), every hub's daemon
+  kept running. Workers for two hubs follow (todo/multi-hub.md).
 - **Job lists as summaries**: `FleetJobsRequest.summary` (and the daemon's
   `GET /v1/jobs?summary=1`) answers each job without the spec's argv, env,
   cwd, workspace, steer and agent auth - an agent job's prompt is in argv -

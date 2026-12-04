@@ -485,6 +485,7 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	})
 	ctrl := tray.NewController(o, shell, startDaemon)
 	ctrl.Want = srv.WantDaemon
+	ctrl.Dir = srv.HubDir
 	go ctrl.Run(cctx)
 	go srv.WatchSignIn(cctx, shell.Notify)
 	go func() {

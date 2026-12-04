@@ -166,11 +166,13 @@ func (s *Server) applyRoles(cur longarmd.MachineRoles, want longarmd.RoleChange,
 	}
 	if cur.Client && !want.Client {
 		// no client: no daemon (one left from a sign-out too)
-		s.runCmd(s.opts.LongarmExe, s.longarmArgs("daemon", "stop")[1:]...)
+		// this machine's roles are the default hub's (another hub's client
+		// stays signed in: longarm hub)
+		s.runCmd(s.opts.LongarmExe, s.longarmArgsIn(s.opts.LongarmConfigDir, "daemon", "stop")[1:]...)
 		if exists(s.opts.LongarmConfigDir, "tls", "node.crt") {
 			// the client's credentials are this user's: leave as this user
 			// (a hub that can't be reached: removed here, a warning)
-			o, err := s.runCmd(s.opts.LongarmExe, s.longarmArgs("leave")[1:]...)
+			o, err := s.runCmd(s.opts.LongarmExe, s.longarmArgsIn(s.opts.LongarmConfigDir, "leave")[1:]...)
 			if err != nil {
 				notes = append(notes, "longarm leave: "+err.Error()+" "+strings.TrimSpace(string(o)))
 			}
