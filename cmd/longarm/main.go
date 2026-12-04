@@ -106,7 +106,14 @@ func openSession() (*session, error) { return openSessionWith(false) }
 // openSessionWith opens a session; allowExpired keeps going with an expired
 // certificate (leave, doctor), which otherwise fails at once.
 func openSessionWith(allowExpired bool) (*session, error) {
-	cfg, err := client.LoadConfig(configDir)
+	return openSessionIn(configDir, allowExpired)
+}
+
+// openSessionIn opens a session on the config dir dir: a hub of this
+// machine's other than the command's (docs/multi-hub.md: cp between two
+// hubs, MCP tools naming <worker>@<hub>).
+func openSessionIn(dir string, allowExpired bool) (*session, error) {
+	cfg, err := client.LoadConfig(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +134,7 @@ func openSessionWith(allowExpired bool) (*session, error) {
 	d.SkipLeg = s.skipLeg
 	// tailscale / longnet legs through longarm daemon when it runs (its nodes are
 	// up already); runDaemon and longarm mcp undo OneShot.
-	lp := &client.LocalLegProxy{AddrFile: filepath.Join(configDir, daemonAddrFile)}
+	lp := &client.LocalLegProxy{AddrFile: filepath.Join(dir, daemonAddrFile)}
 	d.Proxy, d.LiveLegs = lp, lp.LiveLegs
 	d.OneShot = true
 	return s, nil
