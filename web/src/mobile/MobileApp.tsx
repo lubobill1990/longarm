@@ -7,7 +7,7 @@ import { poolMachines } from '../lib/machines'
 import { TerminalView } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
-import { hasNativeDesktop, mobileApi, nativeURL, type MobileStatus, type SignInState } from './api'
+import { hasNativeDesktop, mobileApi, nativeURL, type MobileHub, type MobileStatus, type SignInState } from './api'
 import { KeyBar } from './KeyBar'
 import { MachineCard } from './MachineCard'
 import { DeskBar } from './DeskBar'
@@ -22,14 +22,24 @@ import './mobile.css'
 // terminal, a terminal with a key bar. The core (internal/mobile) serves it
 // in the app's WebView; the desktop viewer is native (longarm-native://).
 //
-// Routes are the hash: #/ (machines), #/w/<worker>, #/w/<worker>/s/<session>
-// - the phone's back gesture / button goes back through them.
+// Routes are the hash: #/ (machines), #/w/<worker>, #/w/<worker>/s/<session>,
+// #/addhub (sign in to another hub) - the phone's back gesture / button goes
+// back through them.
+//
+// Several hubs (docs/multi-hub.md): the core shows one, the selected hub; a
+// switcher appears once there are two.
 
-type Route = { kind: 'machines' } | { kind: 'machine'; worker: string } | { kind: 'terminal'; worker: string; session: string } | { kind: 'desk'; worker: string }
+type Route =
+  | { kind: 'machines' }
+  | { kind: 'machine'; worker: string }
+  | { kind: 'terminal'; worker: string; session: string }
+  | { kind: 'desk'; worker: string }
+  | { kind: 'addhub' }
 
 function parseRoute(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
   if (p[0] === 'desk' && p[1]) return { kind: 'desk', worker: p[1] } // the native desktop viewer's bar (DeskBar)
+  if (p[0] === 'addhub') return { kind: 'addhub' }
   if (p[0] === 'w' && p[1]) return p[2] === 's' && p[3] ? { kind: 'terminal', worker: p[1], session: p[3] } : { kind: 'machine', worker: p[1] }
   return { kind: 'machines' }
 }
@@ -91,10 +101,21 @@ export function MobileApp() {
         <div className="m-body">{st.error ? <Reconnecting since={stFailing} error={st.error} to="the app's core" /> : <Skeleton lines={3} label="starting…" />}</div>
       </div>
     )
+  if (route.kind === 'addhub')
+    return (
+      <SignIn
+        status={st.data}
+        newHub
+        onDone={() => {
+          st.reload()
+          go()
+        }}
+      />
+    )
   if (!st.data.signedIn) return <SignIn status={st.data} onDone={st.reload} />
   return (
     <div className="m-app" data-route={route.kind}>
-      {route.kind === 'machines' && <Machines status={st.data} onSignedOut={st.reload} theme={theme} />}
+      {route.kind === 'machines' && <Machines key={st.data.hubName} status={st.data} onSignedOut={st.reload} onSwitched={st.reload} theme={theme} />}
       {route.kind === 'machine' && <Machine worker={route.worker} />}
       {route.kind === 'terminal' && <Terminal worker={route.worker} session={route.session} />}
     </div>
@@ -172,8 +193,61 @@ function Header({ title, sub, back, right, center }: { title: string; sub?: stri
 
 // ---------------------------------------------------------------- sign-in
 
-function SignIn({ status, onDone }: { status: MobileStatus; onDone: () => void }) {
-  const [hub, setHub] = useState(status.hub ?? '')
+// ---------------------------------------------------------------- hubs
+
+const ADD_HUB = '\u0000add'
+
+/** HubSwitch: the phone's hubs, the selected one shown; "Add a hub…" signs in to another. Only with two or more. */
+export function HubSwitch({ count, onSwitched }: { count?: number; onSwitched: () => void }) {
+  const [hubs, setHubs] = useState<MobileHub[]>()
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    if ((count ?? 0) < 2) return
+    mobileApi
+      .hubs()
+      .then(setHubs)
+      .catch((e) => setError(String(e)))
+  }, [count])
+  if ((count ?? 0) < 2 || !hubs) return error ? <ErrorBox error={error} /> : null
+  const cur = hubs.find((h) => h.current)?.name ?? 'default'
+  return (
+    <label className="m-field m-hubs">
+      <span>Hub</span>
+      <select
+        aria-label="Hub"
+        value={cur}
+        onChange={async (e) => {
+          const v = e.target.value
+          if (v === ADD_HUB) return go('addhub')
+          try {
+            await mobileApi.selectHub(v)
+            onSwitched()
+          } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+          }
+        }}
+      >
+        {hubs.map((h) => (
+          <option key={h.name} value={h.name}>
+            {h.name}
+            {h.address ? ` · ${h.address.replace(/:7443$/, '')}` : ''}
+            {h.signedIn ? '' : ' (not signed in)'}
+          </option>
+        ))}
+        <option value={ADD_HUB}>Add a hub…</option>
+      </select>
+    </label>
+  )
+}
+
+// ---------------------------------------------------------------- sign-in
+
+const HUB_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+/** SignIn: the selected hub's sign-in; newHub: another hub's, under a name of the phone's (work, home). */
+function SignIn({ status, onDone, newHub }: { status: MobileStatus; onDone: () => void; newHub?: boolean }) {
+  const [hub, setHub] = useState(newHub ? '' : (status.hub ?? ''))
+  const [hubName, setHubName] = useState('')
   const [st, setSt] = useState<SignInState>()
   const [error, setError] = useState(status.error)
   const running = !!st && !st.done
@@ -196,22 +270,29 @@ function SignIn({ status, onDone }: { status: MobileStatus; onDone: () => void }
   const start = async () => {
     setError(undefined)
     try {
-      setSt(await mobileApi.signIn(hub.trim(), 'phone'))
+      setSt(await mobileApi.signIn(hub.trim(), 'phone', newHub ? hubName.trim() : ''))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
   }
   return (
     <div className="m-app">
-      <Header title="Longarm" sub="Sign this phone in" />
+      <Header title="Longarm" sub={newHub ? 'Add a hub' : status.hubName && status.hubName !== 'default' ? `Sign this phone in to ${status.hubName}` : 'Sign this phone in'} back={newHub} />
       <div className="m-body">
         <img className="m-logo" src="/favicon.png" alt="" width={64} height={64} />
         <ErrorBox error={error} />
+        {!newHub && <HubSwitch count={status.hubs} onSwitched={onDone} />}
+        {newHub && (
+          <label className="m-field">
+            <span>Name on this phone</span>
+            <input value={hubName} onChange={(e) => setHubName(e.target.value.toLowerCase())} placeholder="work" autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={running} />
+          </label>
+        )}
         <label className="m-field">
           <span>Hub</span>
           <input value={hub} onChange={(e) => setHub(e.target.value)} placeholder="longarm.example.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={running} />
         </label>
-        <button className="m-btn primary" disabled={running || !hub.trim()} onClick={start}>
+        <button className="m-btn primary" disabled={running || !hub.trim() || (newHub && !HUB_NAME.test(hubName.trim()))} onClick={start}>
           {running ? 'Waiting for approval…' : 'Sign in'}
         </button>
         {st?.code && !st.done && (
@@ -242,7 +323,8 @@ function SignIn({ status, onDone }: { status: MobileStatus; onDone: () => void }
 function asWorker(n: NodeInfo): PoolWorker {
   return { name: n.name ?? '', state: n.online ? 'online' : 'offline', since: n.last_seen, source: 'hub', metrics: n.metrics, node: n }
 }
-function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSignedOut: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
+function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileStatus; onSignedOut: () => void; onSwitched: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
+  const other = !!status.hubName && status.hubName !== 'default'
   const ms = usePoll(mobileApi.machines, 5000)
   const failing = useRetry(ms)
   const now = Date.now()
@@ -260,7 +342,10 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
           <button
             className="m-link small"
             onClick={async () => {
-              if (!confirm('Sign this phone out? It forgets its certificate; sign in again to come back.')) return
+              const q = other
+                ? `Sign this phone out of ${status.hubName}? It forgets this hub and its certificate.`
+                : 'Sign this phone out? It forgets its certificate; sign in again to come back.'
+              if (!confirm(q)) return
               await mobileApi.signOut()
               onSignedOut()
             }}
@@ -271,6 +356,7 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
         }
       />
       <div className="m-body">
+        <HubSwitch count={status.hubs} onSwitched={onSwitched} />
         <Reconnecting since={failing} error={ms.error} to="the hub" />
         {!ms.data && !ms.error && <Skeleton card lines={4} label="asking the hub…" />}
         {ms.data && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
@@ -291,7 +377,17 @@ function Machines({ status, onSignedOut, theme }: { status: MobileStatus; onSign
             </div>
           </details>
         )}
-        <p className="muted small m-foot">Longarm {status.version}</p>
+        <p className="muted small m-foot">
+          Longarm {status.version}
+          {(status.hubs ?? 1) < 2 && (
+            <>
+              {' · '}
+              <button className="m-link small" onClick={() => go('addhub')}>
+                Add a hub
+              </button>
+            </>
+          )}
+        </p>
       </div>
     </>
   )

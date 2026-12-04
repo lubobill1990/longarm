@@ -10,7 +10,19 @@ export interface MobileStatus {
   signedIn?: boolean
   user?: string
   hub?: string
+  /** the selected hub's name (docs/multi-hub.md); "default" is the first one */
+  hubName?: string
+  /** how many hubs the phone has */
+  hubs?: number
   error?: string
+}
+
+/** One of the phone's hubs (GET /mapi/hubs). */
+export interface MobileHub {
+  name: string
+  address?: string
+  signedIn: boolean
+  current: boolean
 }
 
 export interface SignInState {
@@ -27,9 +39,13 @@ const sessions = (w: string) => `/local/longarm/v1/workers/${enc(w)}/sessions`
 
 export const mobileApi = {
   status: () => get<MobileStatus>('/mapi/status'),
-  signIn: (hub: string, name: string) => post<SignInState>('/mapi/signin', { hub, name }),
+  /** hubName: which of the phone's hubs (a new one is added); "" the selected one */
+  signIn: (hub: string, name: string, hubName = '') => post<SignInState>('/mapi/signin', { hub, name, hubName }),
   signInState: () => get<SignInState>('/mapi/signin'),
+  /** the selected hub's sign-in; a hub other than default goes altogether */
   signOut: () => post('/mapi/signout'),
+  hubs: () => get<{ hubs?: MobileHub[] }>('/mapi/hubs').then((r) => r.hubs ?? []),
+  selectHub: (name: string) => post<{ hubs?: MobileHub[] }>('/mapi/hubs/select', { name }),
   /** the app's preferences, kept by the core (the page's storage isn't: a new port at every start) */
   prefs: () => get<Record<string, string>>('/mapi/prefs'),
   setPrefs: (p: Record<string, string>) => put<Record<string, string>>('/mapi/prefs', p),
