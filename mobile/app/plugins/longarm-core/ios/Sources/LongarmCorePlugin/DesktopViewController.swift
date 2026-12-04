@@ -9,8 +9,9 @@ import WebKit
 /// shown as it comes). Two touch modes: the trackpad - drag moves the
 /// pointer, tap clicks, two-finger tap right-clicks, hold then drag drags -
 /// and direct touch - tap clicks where you touch, drag drags (selects),
-/// hold right-clicks; both: pinch zooms (around the fingers), two fingers
-/// scroll - zoomed in, they move the view.
+/// hold right-clicks; both: pinch zooms (around the fingers), three fingers
+/// (or two side by side) scroll, two fingers move a zoomed view; four fingers
+/// swipe screens / workspaces, all windows, the desktop.
 ///
 /// The bar along the bottom is a web page of the core's (#/desk/<worker>,
 /// web/src/mobile/DeskBar.tsx) in a web view of its own: the tab bar (the
@@ -183,6 +184,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         case "display":
             if let i = m["index"] as? Int { desktop?.switchDisplay(i) }
         case "cad": desktop?.secureAttention()
+        case "note": if let t = m["text"] as? String { note(t) }
         case "close": dismiss(animated: true)
         default: break
         }
@@ -471,12 +473,13 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     /// what the fingers do, for a few seconds
     private func hint() {
         note(direct
-            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view"
-            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view")
+            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
+            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop")
     }
 
     private var move: UIPanGestureRecognizer!, press: UILongPressGestureRecognizer!
     private var scroll: UIPanGestureRecognizer!, pinch: UIPinchGestureRecognizer!, scroll3: UIPanGestureRecognizer!
+    private var swipe4: UIPanGestureRecognizer!
 
     private func gestures() {
         move = UIPanGestureRecognizer(target: self, action: #selector(onMove(_:)))
@@ -491,9 +494,11 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         scroll3 = UIPanGestureRecognizer(target: self, action: #selector(onScroll3(_:)))
         scroll3.minimumNumberOfTouches = 3
         scroll3.maximumNumberOfTouches = 3
+        swipe4 = UIPanGestureRecognizer(target: self, action: #selector(onSwipe4(_:)))
+        swipe4.minimumNumberOfTouches = 4
         press = UILongPressGestureRecognizer(target: self, action: #selector(onPress(_:)))
         press.minimumPressDuration = 0.45
-        for g in [move, scroll, tap, tap2, pinch, press, scroll3] as [UIGestureRecognizer] {
+        for g in [move, scroll, tap, tap2, pinch, press, scroll3, swipe4] as [UIGestureRecognizer] {
             g.delegate = self
             view.addGestureRecognizer(g)
         }
@@ -580,8 +585,25 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         scrollBy(t)
     }
 
+    /// four fingers, when they go: sideways switch screens or workspaces,
+    /// up all windows, down the desktop - the bar decides (DeskBar.tsx)
+    @objc private func onSwipe4(_ g: UIPanGestureRecognizer) {
+        guard g.state == .ended else { return }
+        let t = g.translation(in: view)
+        let js: String
+        if abs(t.x) >= abs(t.y), abs(t.x) > 60 {
+            js = "{swipe: \(t.x < 0 ? 1 : -1)}"
+        } else if abs(t.y) > 60 {
+            js = "{swipeUp: \(t.y < 0 ? 1 : -1)}"
+        } else {
+            return
+        }
+        bar.evaluateJavaScript("window.longarmDesk && window.longarmDesk(\(js))")
+    }
+
     /// three fingers: scroll, whatever the zoom and mode
     @objc private func onScroll3(_ g: UIPanGestureRecognizer) {
+        if g.numberOfTouches > 3 || swipe4.state == .began || swipe4.state == .changed { return } // four: a swipe
         if g.state == .began { scrollStart(g) }
         scrollBy(g.translation(in: view))
         g.setTranslation(.zero, in: view)
