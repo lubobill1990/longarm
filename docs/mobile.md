@@ -55,10 +55,12 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   as internal/webui): the tray's machine cards (metrics, state, versions;
   charts from the samples the page has seen), a machine's sessions with
   "New terminal" (the worker's shell; Claude Code / Copilot CLI with the
-  worker's own sign-in), the terminal (TerminalView): one finger scrolls,
-  a tap is a click for a program that asked for the mouse (Claude Code,
-  Copilot CLI: SGR reports) and brings up the phone's keyboard, which
-  types straight into the terminal through an invisible input (xterm's own
+  worker's own sign-in), the terminal (TerminalView): one finger scrolls (a mouse
+  wheel: wheel reports at the finger's cell while the program asks for the
+  mouse, else the scrollback), a tap is a click for a program that asked for the mouse (Claude Code,
+  Copilot CLI: SGR reports) - it doesn't bring up the keyboard: the key
+  bar's keyboard button does; the phone's keyboard types straight into the
+  terminal through an invisible input (xterm's own
   input doubles letters with Android keyboards); a toolbar (Esc, Tab, Ctrl,
   arrows, Ctrl+C, paste, compose a text and send it whole), the app's own
   keyboard (F1-F12, Ins / Del, Home / End, PgUp / PgDn, Ctrl / Shift / Alt).
@@ -69,6 +71,11 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   filled buttons (icons round, words rounded rectangles), no borders; the
   WKWebView's form row over the keyboard is removed (iOS). Back from
   another app the lists say they reconnect rather than show an error.
+  Your own keys at the end of the toolbar: + adds one - modifiers and a
+  key (Ctrl+R, F5, Ctrl+Shift+T) - for the terminal and the desktop alike,
+  kept by the core (prefs "shortcuts"; web/src/mobile/Shortcuts.tsx).
+  The font size (9-20, 12 by default; one for every terminal, kept by the
+  core as the theme): Aa in the terminal's bar, or pinch the terminal.
   A theme switch (the phone's, light, dark) colours the terminal too; the
   core keeps it (`/mapi/prefs`: the page's own storage has a new origin, a
   new port, at every start). No zoom: iOS zooms in on a field under 16 px
@@ -108,8 +115,15 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   the trackpad - drag moves the pointer, tap clicks, two-finger tap
   right-clicks, hold then drag drags (selects), a zoomed view follows the
   pointer near its edges - and direct touch - tap clicks where you touch,
-  drag drags (selects), hold right-clicks; both: pinch zooms around the
-  fingers, two fingers scroll - zoomed in, they move the view. While the
+  drag drags (selects), hold right-clicks; both: three fingers scroll (up /
+  down and sideways, at the pointer - in direct touch it goes under the
+  fingers first), and so do two fingers put down side by side (within 30°
+  of level); two fingers otherwise: pinch zooms around them, and zoomed in
+  they move the view (not zoomed: they scroll). Four fingers, as on a
+  Windows touchpad: sideways the next / previous screen (when there are
+  several) or workspace (Win+Ctrl+arrow) - Screens or Workspaces in the
+  settings, kept - up all windows (Win+Tab), down the desktop (Win+D).
+  The viewer sends the swipe; the bar (DeskBar) decides. While the
   finger moves the pointer, the worker's (late) cursor positions are
   ignored - taking them made the pointer jump back.
   The bar along the bottom is a page of the core's (`#/desk/<worker>`,

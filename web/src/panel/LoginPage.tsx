@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { hubApi, type AuthProvider } from '../api/hub'
 import { ErrorBox } from '../components/common'
+import { useI18n } from '../lib/i18n'
 
 /**
  * The panel's sign-in: one button per identity provider of the hub (GET
  * /auth/info: Microsoft work or school accounts, personal Microsoft
- * accounts, Google, Apple) with the panel account (user, password, TOTP)
+ * accounts, Google, Apple, GitHub) with the panel account (user, password, TOTP)
  * folded under them; without providers the panel account form only.
  */
 export function LoginPage({ onLogin }: { onLogin: () => void }) {
+  const { t } = useI18n()
   const [providers, setProviders] = useState<AuthProvider[]>()
   useEffect(() => {
     let alive = true
@@ -20,7 +22,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
       alive = false
     }
   }, [])
-  if (providers === undefined) return <div className="notice">loading…</div>
+  if (providers === undefined) return <div className="notice">{t('login.loading')}</div>
   if (!providers.length) return <PasswordForm onLogin={onLogin} autoFocus />
   // back on /login, PanelApp moves on to the visitor's hub home
   const next = encodeURIComponent(location.pathname + location.search)
@@ -36,11 +38,11 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
           href={p.id ? `/auth/login?provider=${p.id}&next=${next}` : `/auth/login?next=${next}`}
           data-testid={!p.id || p.id === 'entra' ? 'signin-microsoft' : p.id === 'microsoft' ? 'signin-microsoft-account' : `signin-${p.id}`}
         >
-          Sign in with {p.label}
+          {t('login.signInWith', { provider: p.label })}
         </a>
       ))}
       <details style={{ marginTop: 16 }}>
-        <summary className="muted">Panel account</summary>
+        <summary className="muted">{t('login.panelAccount')}</summary>
         <PasswordForm onLogin={onLogin} nested />
       </details>
     </div>

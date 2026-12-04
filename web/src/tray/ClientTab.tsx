@@ -2,15 +2,16 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { localUpdateApi, longarmApi, trayApi, traySettingsApi } from '../api/local'
 import type { FleetJob, Job } from '../api/types'
 import { ask } from '../components/confirm'
-import { ErrorBox, LogView, StatePill, useAction, usePoll } from '../components/common'
+import { ErrorBox, LoadMore, LogView, StatePill, useAction, usePoll } from '../components/common'
 import { IconForward, IconTerminal } from '../components/icons'
 import { fmtTime, isActive } from '../lib/format'
+import { useJobPages } from '../lib/jobpages'
 import { AgentSkill } from './AgentSkill'
 import type { ThemePref } from './theme'
 import { EmptyState, Section, Skeleton } from './ui'
 
-/** My jobs lists the last SHOWN. */
-const SHOWN = 50
+/** How many pages openJob may load looking for its job (10 jobs each). */
+const FIND_PAGES = 20
 
 /**
  * My jobs: the jobs this computer started (longarm jobs --mine, what the
@@ -20,45 +21,49 @@ const SHOWN = 50
  * list would only add this user's jobs from other computers and other
  * people's shared ones; longarm jobs --all lists those.
  *
- * A job's details (command, times, output) open right under its row, so a
- * long list never sends you to the bottom for them; a second click closes.
+ * A page at a time: the newest 10 (kept current every 3 s while shown),
+ * older ones by "Load older jobs" or scrolling to it. Rows are summaries;
+ * a job's details (command, times, output) come when it is opened, right
+ * under its row, so a long list never sends you to the bottom for them; a
+ * second click closes.
  *
  * openJob (longarm ui open jobs --job ID): that job's details open once
  * the list has it (its id, or a unique start or end of it, or its name);
- * onOpenedJob says it did. Not among the last 50: the whole list is asked
- * for, and the job shown after the 50 (pinned); not there either: a note
- * says so, and it opens if it turns up (a job just submitted).
+ * onOpenedJob says it did. Not loaded yet: older pages load until it turns
+ * up (at most FIND_PAGES); not there either: a note says so, and it opens
+ * if it turns up (a job just submitted).
  */
 export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpenedJob?: () => void } = {}) {
-  const [wide, setWide] = useState(false) // the whole list, not the last 50
-  // summaries: the rows need no command or env; an open job's details come by itself
-  const jobs = usePoll(() => longarmApi.jobs({ mine: true, limit: wide ? 0 : SHOWN, summary: true }), 3000, [wide])
-  const [open, setOpen] = useState<string>()
-  // "": every worker; else the jobs that run on that one
+  // "": every worker; else the loaded jobs that run on that one
   const [only, setOnly] = useState('')
-  const [pinned, setPinned] = useState<string>() // an older job's key, shown after the 50
-  const [missing, setMissing] = useState<string>()
+  const jobs = useJobPages((before) => longarmApi.jobs({ mine: true, summary: true, before }), [])
+  const { refresh } = jobs
   useEffect(() => {
-    if (!openJob || !jobs.data) return
-    const j = findJob(jobs.data, openJob)
+    const t = setInterval(() => !document.hidden && refresh(), 3000)
+    return () => clearInterval(t)
+  }, [refresh])
+  const [open, setOpen] = useState<string>()
+  const [missing, setMissing] = useState<string>()
+  const searched = useRef(0)
+  useEffect(() => {
+    if (!openJob || !jobs.loaded || jobs.loading) return
+    const j = findJob(jobs.list, openJob)
     if (j) {
-      const key = `${j.worker}/${j.job.spec.id}`
-      setOpen(key)
-      if (jobs.data.indexOf(j) >= SHOWN) setPinned(key)
-      else setWide(false)
+      setOpen(`${j.worker}/${j.job.spec.id}`)
       setMissing(undefined)
+      searched.current = 0
       onOpenedJob?.()
-    } else if (!wide) {
-      setWide(true)
+    } else if (jobs.next && searched.current < FIND_PAGES) {
+      searched.current++
+      jobs.more()
     } else {
       setMissing(openJob)
     }
-  }, [openJob, jobs.data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = (jobs.data ?? []).filter((j, i) => i < SHOWN || `${j.worker}/${j.job.spec.id}` === pinned)
+  }, [openJob, jobs.list, jobs.loaded, jobs.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   const { run, busy } = useAction()
-  const workers = [...new Set([...(jobs.data ?? []).map((j) => j.worker), ...(only ? [only] : [])])].sort()
-  // the worker filter on top of the last 50 (and a pinned older job)
-  const shown = rows.filter((j) => !only || j.worker === only)
+  const workers = [...new Set([...jobs.list.map((j) => j.worker), ...(only ? [only] : [])])].sort()
+  const shown = jobs.list.filter((j) => !only || j.worker === only)
+  const data = jobs.loaded ? jobs.list : undefined
   return (
     <div>
       <div className="toolbar">
@@ -125,7 +130,7 @@ export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpene
                         onClick={async (e) => {
                           e.stopPropagation()
                           if (!(await ask(killQuestion(j.job, j.worker), { ok: 'Kill', danger: true }))) return
-                          run(() => longarmApi.kill(j.job.spec.id, j.worker), 'killed').then(jobs.reload)
+                          run(() => longarmApi.kill(j.job.spec.id, j.worker), 'killed').then(jobs.refresh)
                         }}
                       >
                         Kill
@@ -137,21 +142,21 @@ export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpene
               </Fragment>
             )
           })}
-          {jobs.data === undefined && !jobs.error && (
+          {data === undefined && !jobs.error && (
             <tr className="placeholder">
               <td colSpan={5}>
                 <Skeleton lines={3} label="loading jobs…" />
               </td>
             </tr>
           )}
-          {jobs.data !== undefined && jobs.data.length > 0 && shown.length === 0 && (
+          {data !== undefined && data.length > 0 && shown.length === 0 && (
             <tr className="placeholder">
               <td colSpan={5}>
                 <EmptyState compact icon={<IconTerminal size={20} />} title={`No jobs on ${only}`} />
               </td>
             </tr>
           )}
-          {jobs.data !== undefined && jobs.data.length === 0 && (
+          {data !== undefined && data.length === 0 && (
             <tr className="placeholder">
               <td colSpan={5}>
                 <EmptyState compact icon={<IconTerminal size={20} />} title="No jobs from this computer yet">
@@ -162,6 +167,7 @@ export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpene
           )}
         </tbody>
       </table>
+      {jobs.next && <LoadMore loading={jobs.loading} onLoad={jobs.more} label="Load older jobs" />}
     </div>
   )
 }

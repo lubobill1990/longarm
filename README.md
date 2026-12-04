@@ -261,7 +261,7 @@ one-liners). Sign-in with accounts needs them configured on the hub:
 `[auth.entra]` for Microsoft work or school accounts
 ([docs/usage.md](docs/usage.md#sign-in-with-microsoft-entra-id)), `[auth.google]`,
 `[auth.apple]`, `[auth.microsoft]` for personal accounts
-([docs/usage.md](docs/usage.md#sign-in-with-a-google-apple-or-personal-microsoft-account));
+([docs/usage.md](docs/usage.md#sign-in-with-a-google-apple-github-or-personal-microsoft-account));
 without any, a panel login approves the code. Every machine one account
 links is that account's: its devices and its workers. Or use join codes:
 `longarm join hub.example.com:7443 <admin-code> --ca-fingerprint <fp>` on your

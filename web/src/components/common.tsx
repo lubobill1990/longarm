@@ -154,6 +154,25 @@ export function LogView({ open, testId }: { open: (onChunk: (c: LogChunk) => voi
   )
 }
 
+/** "Load more" at the end of a paged list; scrolling it into view loads the next page too. */
+export function LoadMore({ loading, onLoad, label = 'Load more' }: { loading: boolean; onLoad: () => void; label?: string }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const load = useRef(onLoad)
+  load.current = onLoad
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && load.current())
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <button ref={ref} type="button" className="link small" data-testid="load-more" disabled={loading} onClick={onLoad}>
+      {loading ? 'Loading…' : label}
+    </button>
+  )
+}
+
 export function ErrorBox({ error }: { error?: string }) {
   return error ? <div className="error-box">{error}</div> : null
 }
