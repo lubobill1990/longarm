@@ -341,11 +341,16 @@ func PendingHub(dataDir, fp string) (string, string, error) {
 		}
 		return hf.Address, fp, nil
 	}
-	if hub, ifp, _ := signin.FallbackHub(); hub != "" {
+	// an instance names its hub: the installer's / the build's is the
+	// primary's (an instance is there for another hub or account)
+	if hub, ifp, _ := signin.FallbackHub(); hub != "" && instance == "" {
 		if fp == "" {
 			fp = ifp
 		}
 		return hub, fp, nil
+	}
+	if instance != "" {
+		return "", "", fmt.Errorf("which hub? an instance names its own: longarmd --instance %s login <hub>", instance)
 	}
 	return "", "", fmt.Errorf("which hub? longarmd login <hub>, e.g. longarmd login longarm.example.com (no hub in %s)", filepath.Join(dataDir, hubclient.File))
 }

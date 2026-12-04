@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/BurntSushi/toml"
+
 	"longarm/internal/loopguard"
 	"longarm/internal/pki"
 	"longarm/internal/platform"
@@ -105,8 +107,19 @@ func SetIsolation(dataDir, mode string) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if strings.Contains(string(b), "[isolation]") {
-		return nil
+	if i := strings.Index(string(b), "[isolation]"); i >= 0 {
+		// a section of its own (an instance's account_prefix): the mode
+		// goes into it unless it has one
+		var fc FileConfig
+		if _, err := toml.Decode(string(b), &fc); err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		if fc.Isolation.Mode != "" {
+			return nil
+		}
+		at := i + len("[isolation]")
+		s := string(b[:at]) + "\nmode = \"per-user\"" + string(b[at:])
+		return os.WriteFile(p, []byte(s), 0o600)
 	}
 	if len(b) > 0 && !strings.HasSuffix(string(b), "\n") {
 		b = append(b, '\n')

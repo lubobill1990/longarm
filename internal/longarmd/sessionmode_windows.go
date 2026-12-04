@@ -13,6 +13,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"longarm/internal/msiupgrade"
 )
 
 const createNoWindow = 0x08000000
@@ -74,10 +76,11 @@ func (Schtasks) Register(name string, def []byte) error {
 	return schtasks("/Create", "/TN", name, "/XML", f.Name(), "/F")
 }
 
-func (Schtasks) Delete(name string) error { return schtasks("/Delete", "/TN", name, "/F") }
-func (Schtasks) Run(name string) error    { return schtasks("/Run", "/TN", name) }
-func (Schtasks) End(name string) error    { return schtasks("/End", "/TN", name) }
-func (Schtasks) Exists(name string) bool  { return schtasks("/Query", "/TN", name) == nil }
+func (Schtasks) Delete(name string) error    { return schtasks("/Delete", "/TN", name, "/F") }
+func (Schtasks) Run(name string) error       { return schtasks("/Run", "/TN", name) }
+func (Schtasks) End(name string) error       { return schtasks("/End", "/TN", name) }
+func (Schtasks) Exists(name string) bool     { return schtasks("/Query", "/TN", name) == nil }
+func (Schtasks) List(prefix string) []string { return msiupgrade.Schtasks{}.List(prefix) }
 
 // CurrentUserSID is this process's user (its token's).
 func CurrentUserSID() (string, error) {

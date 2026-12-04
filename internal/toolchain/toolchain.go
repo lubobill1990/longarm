@@ -74,6 +74,12 @@ type Reconciler struct {
 	Interval time.Duration
 	// Disabled forbids both probes and installations.
 	Disabled bool
+	// MachineLock (nil: none) takes the machine's toolchain lock - another
+	// worker of this machine (an instance) installs into the same places;
+	// an error means it is busy: the installs wait and try again.
+	MachineLock func() (unlock func(), err error)
+	// LockRetry is the wait after a busy MachineLock (default 1m).
+	LockRetry time.Duration
 
 	probeMu sync.Mutex
 	mu      sync.Mutex
@@ -301,6 +307,20 @@ func (r *Reconciler) reconcile(ctx context.Context) {
 	}
 	r.probeMu.Lock()
 	defer r.probeMu.Unlock()
+	if r.MachineLock != nil {
+		unlock, err := r.MachineLock()
+		if err != nil {
+			retry := r.LockRetry
+			if retry <= 0 {
+				retry = time.Minute
+			}
+			r.Log.Info("toolchain: another worker on this machine is installing tools; waiting", "err", err)
+			report("waiting", "another worker on this machine is installing tools")
+			time.AfterFunc(retry, r.Kick)
+			return
+		}
+		defer unlock()
+	}
 	report("applying", "")
 	r.Log.Info("toolchain: installing", "tools", names)
 	var errs []string

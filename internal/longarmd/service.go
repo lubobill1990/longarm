@@ -41,7 +41,7 @@ type ServiceInstallOptions struct {
 // / Administrator); a GUI runs `longarmd service install` elevated.
 func InstallService(o ServiceInstallOptions) error {
 	if o.Name == "" {
-		o.Name = DefaultServiceName
+		o.Name = InstanceServiceName(instance)
 	}
 	if o.Out == nil {
 		o.Out = io.Discard
@@ -105,6 +105,11 @@ func InstallService(o ServiceInstallOptions) error {
 		}
 		fmt.Fprintf(o.Out, "%s is no longer used by this service; remove it once the service runs (it holds a copy of the node key)\n", sd.MigrateFrom)
 	}
+	// an instance: its port, update and toolchain settings and account
+	// prefix first (SetIsolation keeps the prefix)
+	if err := EnsureInstanceConfig(dataDir, instance); err != nil {
+		return err
+	}
 	switch {
 	case perUser:
 		if err := EnsureSystemDataDir(dataDir); err != nil {
@@ -122,7 +127,7 @@ func InstallService(o ServiceInstallOptions) error {
 	}
 	fmt.Fprintf(o.Out, "installed service %q (%s %v)\n", o.Name, exe, args)
 	ServiceFirewall(o.Name, exe, true, o.Out, o.Warn)
-	return nil
+	return RecordInstanceRun(instance, "service", o.Name, o.User)
 }
 
 // EnsureWorkerService makes the worker service run after a sign-in:
@@ -132,7 +137,7 @@ func InstallService(o ServiceInstallOptions) error {
 // process (a GUI runs `longarmd service install` / `start` elevated).
 func EnsureWorkerService(o ServiceInstallOptions) error {
 	if o.Name == "" {
-		o.Name = DefaultServiceName
+		o.Name = InstanceServiceName(instance)
 	}
 	st, err := platform.QueryService(o.Name)
 	if err != nil {

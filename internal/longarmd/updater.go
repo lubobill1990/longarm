@@ -28,8 +28,11 @@ import (
 // UpdateConfig is the [update] section of longarmd.toml (self-update, DESIGN
 // §7.2). Updates need a hub and a build with an update public key.
 type UpdateConfig struct {
-	Disabled bool   `toml:"disabled"`
-	Channel  string `toml:"channel"` // stable | preview | dev; default: the machine's (the tray), else stable
+	Disabled bool `toml:"disabled"`
+	// FollowBinary: restart when the longarmd binary on disk changed (an
+	// instance, which leaves updates to the primary worker; instance.go).
+	FollowBinary bool   `toml:"follow_binary"`
+	Channel      string `toml:"channel"` // stable | preview | dev; default: the machine's (the tray), else stable
 	// Interval between checks (default 1h; the hub also nudges on a push).
 	Interval Duration `toml:"interval"`
 	// HealthWindow: a new version must stay healthy this long (default 60s).

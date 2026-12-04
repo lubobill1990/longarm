@@ -115,6 +115,30 @@ func LoadRecord(dir string, now time.Time) (*Record, error) {
 // RemoveRecord deletes dir\RecordFile.
 func RemoveRecord(dir string) { os.Remove(filepath.Join(dir, RecordFile)) }
 
+// InstanceServices are the services of the worker instances in the
+// registry at path (longarmd.InstancesFile: a JSON list of records; those
+// with run_mode "service"); never the admin worker's.
+func InstanceServices(path string) []string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var rs []struct {
+		RunMode string `json:"run_mode"`
+		Service string `json:"service"`
+	}
+	if json.Unmarshal(b, &rs) != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range rs {
+		if r.RunMode == "service" && ServiceName(r.Service) && !strings.EqualFold(r.Service, "longarmd-admin") {
+			out = append(out, r.Service)
+		}
+	}
+	return out
+}
+
 // ServiceName accepts the worker services' names (longarmd-admin, the
 // MSI's SERVICE_NAME).
 func ServiceName(s string) bool {

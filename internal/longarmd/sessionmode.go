@@ -65,8 +65,15 @@ const (
 	SessionTaskInterval = 5 * time.Minute
 )
 
-// SessionTaskName is the scheduled task of user sid's worker.
-func SessionTaskName(sid string) string { return "LongarmWorker-" + sid }
+// SessionTaskName is the scheduled task of user sid's worker - of the
+// instance selected (SetInstance): LongarmWorker-<sid>-NAME.
+func SessionTaskName(sid string) string { return InstanceSessionTaskName(sid, instance) }
+
+// InstanceSessionTaskName is the scheduled task of instance name's worker
+// for user sid.
+func InstanceSessionTaskName(sid, name string) string {
+	return "LongarmWorker-" + sid + instanceSuffix(name)
+}
 
 // TrayTaskName is the on-demand task the MSI starts the tray with, in the
 // installing user's session (the MSI runs elevated).
@@ -277,6 +284,9 @@ type TaskScheduler interface {
 	Run(name string) error
 	End(name string) error
 	Exists(name string) bool
+	// List: the tasks whose names start with prefix (a user's worker and
+	// worker-instance tasks, for the MSI's restart).
+	List(prefix string) []string
 }
 
 // SessionInstallOptions for InstallSessionTask.
@@ -610,6 +620,9 @@ func PrepareSessionSignIn(dataDir string) error {
 	hf, err := hubclient.LoadFile(dataDir)
 	if err != nil || hf.Address != "" {
 		return err // a join code's enrollment, or a sign-in already pending
+	}
+	if instance != "" || isInstanceDir(dataDir) {
+		return nil // an instance names its own hub (longarmd --instance NAME login <hub>)
 	}
 	hub, fp, _ := signin.FallbackHub()
 	if hub == "" {

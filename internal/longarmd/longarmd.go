@@ -71,6 +71,9 @@ const (
 
 // FileConfig is <data>/longarmd.toml.
 type FileConfig struct {
+	// Instance: this data dir is worker instance NAME's (instance.go;
+	// written by EnsureInstanceConfig), "" = the primary worker.
+	Instance string `toml:"instance"`
 	// Listen URLs, see transport.ParseListen.
 	Listen []string `toml:"listen"`
 	// MaxLogBytes caps each job's / session's out.log; beyond it the log
@@ -254,6 +257,7 @@ const (
 // Config is the effective configuration.
 type Config struct {
 	DataDir      string
+	Instance     string // worker instance ("" = the primary; longarmd.toml instance)
 	Listen       []string
 	LogFile      string // "" = stderr only
 	MaxLogBytes  int64
@@ -297,7 +301,10 @@ func LoadConfig(dataDir string, listenOverride []string) (Config, error) {
 	if _, err := toml.DecodeFile(filepath.Join(dataDir, ConfigFile), &fc); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return cfg, fmt.Errorf("%s: %w", ConfigFile, err)
 	}
-	cfg.Listen = fc.Listen
+	cfg.Listen, cfg.Instance = fc.Listen, fc.Instance
+	// the loopback rules this process applies or removes are this
+	// instance's (one table for all of a machine's per-user workers)
+	loopguard.SetOwner(fc.Instance)
 	if len(listenOverride) > 0 {
 		cfg.Listen = listenOverride
 	}
@@ -828,6 +835,18 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 		selfWhy = "self-update is off in longarmd.toml ([update] disabled)"
 	}
 	mupd := newMachineUpdater(srv.Name, log, func() *updater { return agent.upd }, selfWhy)
+	if cfg.Update.FollowBinary && exe != "" {
+		// an instance: the primary worker updates the binary, this one
+		// restarts with it (jobs keep running in their shims)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			followBinary(ctx, exe, time.Minute, func() {
+				log.Info("the longarmd binary changed (the primary worker updated it): restarting")
+				cancelCause(update.ErrRestart)
+			})
+		}()
+	}
 	if hubOn && !cfg.Update.Disabled {
 		agent.upd = newUpdater(cfg, agent, exe, log, func() { cancelCause(update.ErrRestart) })
 		if adminWorker {
@@ -886,7 +905,9 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 				// Neither version probes nor PATH changes may execute user
 				// tools with an admin worker's elevated privileges.
 				Disabled: cfg.Toolchain.Disabled || adminWorker,
-				Running:  st.spaces.RunningJobs, Drain: agent.setToolDrain, Interval: cfg.Toolchain.Interval.Duration,
+				// every worker of this machine (instances) installs into the same places
+				MachineLock: toolchainLock,
+				Running:     st.spaces.RunningJobs, Drain: agent.setToolDrain, Interval: cfg.Toolchain.Interval.Duration,
 				Report: func(r *pb.ToolchainReport) {
 					wtel.event("toolchain.reconcile", map[string]string{"state": r.State, "error": r.Error, "profile": r.Profile})
 					agent.send(&pb.NodeReport{Msg: &pb.NodeReport_Toolchain{Toolchain: r}}, false)

@@ -30,6 +30,10 @@ if [ -n "$UPGRADE" ] && command -v systemctl >/dev/null 2>&1; then
   for unit in $(systemctl list-units --plain --no-legend --state=active 'longarmd@*.service' 'longarmd-peruser.service' 2>/dev/null | awk '{print $1}'); do
     systemctl --no-block try-restart "$unit" || true
   done
+  # worker instances installed as services (longarmd instance ls)
+  for unit in $(longarmd instance units 2>/dev/null | cut -f2); do
+    systemctl --no-block try-restart "$unit.service" || true
+  done
 fi
 
 # Per-user isolation: longarmd as root with its own data dir.

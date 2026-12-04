@@ -148,6 +148,32 @@ or `[isolation] users_dir`) traversable by the accounts (Unix `o+x`), which a
 home like `/root` (0700) is not: `service install` refuses such a dir with a
 message naming the blocking directory, and longarmd refuses to start on it.
 
+### Several workers on one machine
+
+A machine can be a worker for several hubs - or for several accounts of
+one hub - with a worker **instance** for each; the worker installers set
+up is the primary. Every `longarmd` command takes `--instance NAME` (env
+`LONGARM_INSTANCE`):
+
+```sh
+longarmd instance add work                        # data dir <default>-work, longarmd.toml
+longarmd --instance work login work.example.com   # always name its hub
+longarmd --instance work service install          # service longarmd-work (or session-mode install)
+longarmd instance ls                              # hub, port, how it runs, data dir
+longarmd --instance work leave && longarmd --instance work service uninstall && longarmd instance rm work
+```
+
+An instance's data dir is the default + `-NAME` (`~/.longarm-work`,
+`C:\ProgramData\Longarm\longarmd-work`, `/var/lib/longarmd-work`;
+`LONGARM_DATA_DIR`, which the MSI sets for the primary, does not apply). It
+listens on its own loopback port (7703 on), signs in as `<host>-NAME`,
+leaves self-update and toolchains to the primary (it restarts when the
+primary updated the binary) and has its own OS account prefix for
+per-user isolation. Instances under one OS account share its files and
+credentials - fine for one person's two hubs; run them as different
+accounts or with per-user isolation to keep them apart. Details and
+what is left: docs/multi-hub.md section 6.
+
 ## Usage
 
 ```sh

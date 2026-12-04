@@ -213,6 +213,15 @@ func (f *fakeSched) Delete(n string) error {
 func (f *fakeSched) Run(n string) error   { f.calls = append(f.calls, "run "+n); return nil }
 func (f *fakeSched) End(n string) error   { f.calls = append(f.calls, "end "+n); return nil }
 func (f *fakeSched) Exists(n string) bool { _, ok := f.tasks[n]; return ok }
+func (f *fakeSched) List(p string) []string {
+	var out []string
+	for n := range f.tasks {
+		if strings.HasPrefix(n, p) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 
 // TestSessionTaskInstall: install registers the user's task and restarts
 // it (end, then run); the tray's first start is an on-demand task of its

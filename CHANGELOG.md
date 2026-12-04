@@ -46,6 +46,18 @@
 
 ### Added
 
+- **Worker instances: several workers on one machine** (docs/multi-hub.md
+  section 6), for another hub or another account of the same hub:
+  `longarmd --instance NAME` (`LONGARM_INSTANCE`), `longarmd instance
+  ls|add|rm`. An instance has its own data dir (the default + `-NAME`),
+  service `longarmd-NAME` / session task `LongarmWorker-<sid>-NAME`,
+  loopback port (7703 on), worker name `<host>-NAME` and per-user account
+  prefix, and always names its hub at sign-in. Only the primary worker
+  updates the binary and installs toolchains (instances restart when the
+  binary changed; toolchain installs take a machine-wide lock). Linux
+  loopback isolation keeps one nftables table for every per-user worker;
+  the MSI upgrade and the deb/rpm scripts restart (and on removal stop and
+  sign out) instance services.
 - **Several hubs on one client** (docs/multi-hub.md): `longarm hub
   ls|add|use|rm`, `--hub NAME` (`LONGARM_HUB`), targets `<worker>@<hub>`
   (also `<worker>@<hub>:<path>`, `--on`), `ls --all-hubs`. Every hub keeps

@@ -2,6 +2,14 @@
 /dist/
 *.exe
 *.test
+# go build ./cmd/<name> at the top: the binary, named after the command
+/longarm
+/longarmd
+/longarm-hub
+/longarm-relay
+/longarm-tray
+/longarm-update
+/longarm-msihelper
 /coverage*
 /dist-tray/
 /.wix/

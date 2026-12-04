@@ -19,6 +19,8 @@ failing assertion.
 | `web confirm.test.tsx` "with a host: our dialog, never the webview native one" | ubuntu-latest (main after #219) | `Test timed out in 5000ms` |
 | `e2e TestExternalRelay` | ubuntu-latest (#118), windows-latest (#127), macos-latest (#220) | `timed out waiting for wa online on both relays` (ext_relay_test.go:158) |
 | `e2e TestOldWorkerPortLinks/direct` | macos-latest (#115), ubuntu-latest (#127) | `timed out waiting for ow -> nw (direct): the path in link ls` (compat_old_test.go:775); the relayed links of the same test were up |
+| `e2e TestOldReleaseCompat` | ubuntu-latest (#212) | `1_old_workers_reconnect_renew_run` failed without a message and `5_renamed_by_the_migration` panicked on an empty `ids["w-dead-2"]` (compat_old_test.go:559: the ID map was never filled); passed on the rerun and locally |
+| `e2e TestSSHChannelCloseKillsTree` | macos-latest (#212) | `timed out waiting for tree to die after channel close (pty=true)` (ssh_test.go:342) |
 | `e2e TestUIPanelAPI` | macos-latest (main after #142) | `auto submit 429 … wa: free 1.8 GB - reserved 0.0 GB < 2.0 GB needed`: the runner's free memory under the job's 2 GB gate; the test could ask for less |
 | `e2e TestUITraySmoke` | windows-latest (#142) | the daemon answered `0 workers, source none` before its first pool view; fixed in #142 (the smoke check waits for it) |
 | `e2e TestPortLinks/hub_restart_and_down` | windows-latest, ubuntu-latest (#174) | `the 1m link closed before its TTL`: the test's deadline was taken before `link create`, the grant expires on a whole second from the request; fixed in #174 with a few seconds' slack (`job_bound` then failed only because the hub was left down) |
