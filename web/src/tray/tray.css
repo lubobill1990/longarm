@@ -2406,3 +2406,28 @@
     padding: 0;
   }
 }
+
+/* the Account tab's hubs (Hubs.tsx HubsCard) */
+:root[data-app='tray'] {
+  & .hub-rows {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0 4px;
+  }
+  & .hub-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+  }
+  & .hub-what {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+  }
+  & .hub-name {
+    font-weight: var(--fw-semibold);
+  }
+}

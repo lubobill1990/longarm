@@ -17,7 +17,7 @@ import { ErrorBox, useAction } from '../components/common'
 import { IconExternal, IconFeedback, IconUser } from '../components/icons'
 import { feedbackURL } from '../lib/feedback'
 import { Banner } from './ui'
-import { AddHubCard, RemoveHub } from './Hubs'
+import { HubsCard, RemoveHub } from './Hubs'
 
 /**
  * longarm-tray's account tab: "Sign in" (one code, one
@@ -80,7 +80,9 @@ export function AccountTab({ info, onChange }: { info: TrayInfo; onChange?: () =
             <>
               <AccountCard acct={acct} info={info} onChange={onChange} onStarted={setSt} />
               {info.hub && (
-                <AddHubCard
+                <HubsCard
+                  info={info}
+                  onChange={onChange}
                   onStarted={(s) => {
                     setSt(s)
                     onChange?.()
@@ -89,7 +91,8 @@ export function AccountTab({ info, onChange }: { info: TrayInfo; onChange?: () =
               )}
             </>
           )}
-          {info.hub && info.hub !== 'default' && <RemoveHub hub={info.hub} onChange={onChange} />}
+          {/* a hub not signed in to (yet): it can go from here; signed in, the Hubs card has Remove */}
+          {acct.needed && info.hub && info.hub !== 'default' && <RemoveHub hub={info.hub} onChange={onChange} />}
         </>
       )}
       {acct.roles && <RolesCard acct={acct} info={info} cur={acct.roles} busy={running} onChange={onChange} />}

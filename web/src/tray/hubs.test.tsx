@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrayHub, TrayInfo } from '../api/local'
 import { Toasts } from '../components/common'
-import { AddHubCard, HubSwitch, RemoveHub } from './Hubs'
+import { AddHubCard, HubsCard, HubSwitch, RemoveHub } from './Hubs'
 
 afterEach(() => {
   cleanup()
@@ -111,5 +111,33 @@ describe('AddHubCard', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith({ state: 'running', hub: 'work.example.com' }))
     const add = calls.find((c) => c.url === '/trayapi/hubs/add')
     expect(JSON.parse(String(add?.init?.body))).toEqual({ name: 'work', hub: 'work.example.com' })
+  })
+})
+
+describe('HubsCard', () => {
+  it('lists the hubs, shows another, removes one after a confirmation; the machine’s own has no Remove', async () => {
+    const calls = mockFetch({
+      '/trayapi/hubs/use': () => [200, { hub: 'work' }],
+      '/trayapi/hubs/remove': () => [200, { hub: 'default' }],
+      '/trayapi/hubs': () => [200, hubs],
+    })
+    const onChange = vi.fn()
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    render(
+      <Toasts>
+        <HubsCard info={info('default')} onChange={onChange} onStarted={vi.fn()} />
+      </Toasts>,
+    )
+    const work = await screen.findByTestId('hub-work')
+    const own = screen.getByTestId('hub-default')
+    expect(own.textContent).toContain('shown')
+    expect(own.textContent).not.toContain('Remove')
+    fireEvent.click(screen.getByText('Show'))
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(String(calls.find((c) => c.url === '/trayapi/hubs/use')?.init?.body))).toEqual({ name: 'work' })
+    fireEvent.click(work.querySelector('button.danger')!)
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2))
+    expect(JSON.parse(String(calls.find((c) => c.url === '/trayapi/hubs/remove')?.init?.body))).toEqual({ name: 'work' })
+    expect(screen.getByTestId('add-hub')).toBeTruthy()
   })
 })

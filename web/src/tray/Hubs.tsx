@@ -113,3 +113,60 @@ export function AddHubCard({ onStarted }: { onStarted: (s: SignInState) => void 
     </section>
   )
 }
+
+/**
+ * The Account tab's list of hubs: every hub this device is signed in to
+ * (or was added to), which is shown, and per hub Show (the popup follows
+ * it, as `longarm hub use`) and Remove… (any but the machine's own); "Add
+ * another hub…" under it.
+ */
+export function HubsCard({ info, onChange, onStarted }: { info: TrayInfo; onChange?: () => void; onStarted: (s: SignInState) => void }) {
+  const hubs = usePoll(() => trayApi.hubs(), 10000, [info.hub])
+  const { run, busy } = useAction()
+  const list = hubs.data ?? []
+  const remove = async (name: string) => {
+    const q = `Remove the hub "${name}"? This device leaves it - its sign-in there is revoked - and the tray forgets it. Its workers keep running.`
+    if (!(await ask(q, { ok: 'Remove', danger: true }))) return
+    if (await run(() => trayApi.hubRemove(name), `removed the hub ${name}`)) {
+      hubs.reload()
+      onChange?.()
+    }
+  }
+  return (
+    <section className="wcard" data-testid="hubs-card">
+      <h2 className="card-title">Hubs</h2>
+      <p className="lead">This device stays connected to every hub here; the popup shows one (switch here or in the title bar). This machine's worker stays with its own hub.</p>
+      <div className="hub-rows">
+        {list.map((h) => (
+          <div key={h.name} className="hub-row" data-testid={`hub-${h.name}`}>
+            <div className="hub-what">
+              <span className="hub-name">
+                {h.name}
+                {h.name === 'default' && <span className="muted"> · this machine's</span>}
+              </span>
+              <span className="muted small mono">{h.address ? h.address.replace(/:7443$/, '') : 'not signed in'}</span>
+            </div>
+            {h.current ? (
+              <span className="pill ok">shown</span>
+            ) : (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  if (await run(() => trayApi.hubUse(h.name))) onChange?.()
+                }}
+              >
+                Show
+              </button>
+            )}
+            {h.name !== 'default' && (
+              <button className="danger" disabled={busy} title={`Leave ${h.name} and forget it`} onClick={() => remove(h.name)}>
+                Remove…
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <AddHubCard onStarted={onStarted} />
+    </section>
+  )
+}
