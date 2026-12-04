@@ -238,7 +238,17 @@ func runHandoff(ctx context.Context, o handoffOpts) error {
 		return err
 	}
 	defer s.close()
-	src, err := openEndpoint(ctx, s, o.from)
+	// --from <worker>@<hub> of another hub (docs/multi-hub.md): the source
+	// is that hub's; its workers and the target's trust different CAs, so
+	// the code goes through this machine (or the git remote)
+	ss := s
+	if sourceHub != "" {
+		if ss, err = openSessionIn(client.HubDir(baseConfigDir, sourceHub), false); err != nil {
+			return fmt.Errorf("hub %s: %w", sourceHub, err)
+		}
+		defer ss.close()
+	}
+	src, err := openEndpoint(ctx, ss, o.from)
 	if err != nil {
 		return err
 	}
@@ -248,11 +258,15 @@ func runHandoff(ctx context.Context, o handoffOpts) error {
 		return err
 	}
 	defer dst.close()
-	var nodes []*pb.NodeInfo
+	var srcNodes, nodes []*pb.NodeInfo
 	if !src.local() || !dst.local() {
 		nodes, _ = s.hubNodes(ctx, false)
+		srcNodes = nodes
+		if ss != s && !src.local() {
+			srcNodes, _ = ss.hubNodes(ctx, false)
+		}
 	}
-	nodeOf := func(name string) *pb.NodeInfo {
+	nodeIn := func(nodes []*pb.NodeInfo, name string) *pb.NodeInfo {
 		for _, n := range nodes {
 			if n.Name == name {
 				return n
@@ -260,15 +274,21 @@ func runHandoff(ctx context.Context, o handoffOpts) error {
 		}
 		return nil
 	}
+	nodeOf := func(ep *hoEndpoint) *pb.NodeInfo { // by endpoint: both hubs may have a w1
+		if ep == src {
+			return nodeIn(srcNodes, ep.name)
+		}
+		return nodeIn(nodes, ep.name)
+	}
 	// only between the caller's own machines (and fleet workers): never to
 	// or from another user's worker, shared with the caller or not, the
 	// caller an admin or not
 	for _, ep := range []*hoEndpoint{src, dst} {
-		if err := ownMachine(ep, nodeOf(ep.name)); err != nil {
+		if err := ownMachine(ep, nodeOf(ep)); err != nil {
 			return err
 		}
 	}
-	if n := nodeOf(src.name); n != nil && n.AdminWorker && o.fromImplicit {
+	if n := nodeOf(src); n != nil && n.AdminWorker && o.fromImplicit {
 		return usagef("%s is an admin worker: name it with --from to hand off from it", src.name)
 	}
 
@@ -296,7 +316,7 @@ func runHandoff(ctx context.Context, o handoffOpts) error {
 		if host != nil && src.callerUser != "" && host.Owner != "" && host.Owner != src.callerUser {
 			return noPermf("longarm session %s on %s belongs to %s: you can only hand off your own sessions", host.Name, src.name, host.Owner)
 		}
-		if host == nil && !filesAreMine(src, nodeOf(src.name)) {
+		if host == nil && !filesAreMine(src, nodeOf(src)) {
 			return noPermf("%s keeps every user's agent state in one account (shared isolation) and the agent runs in no longarm session of yours there: "+
 				"only sessions you own can be handed off from it", src.name)
 		}
@@ -310,7 +330,7 @@ func runHandoff(ctx context.Context, o handoffOpts) error {
 
 	// 2. preflight
 	var warn warnings
-	if !dst.local() && !filesAreMine(dst, nodeOf(dst.name)) {
+	if !dst.local() && !filesAreMine(dst, nodeOf(dst)) {
 		warn.add("%s keeps the agent state of all its users in one account (shared isolation): other users' jobs there can read the transcript", dst.name)
 	}
 	dstCfg := ad.configDir(ctx, dst)
@@ -383,7 +403,7 @@ func runHandoff(ctx context.Context, o handoffOpts) error {
 	out.Files, out.Bytes = nfiles, nbytes
 	var envArgv []string
 	if pms, dstProject, err := sessionPathMaps(ad, src, dst, dstCfg, sess, srcRepo, dstTop, dstCwd); err == nil {
-		t := envTarget{cfg: dstCfg, has: dstCfg, project: dstProject, cwd: dstCwd, shared: !dst.local() && !filesAreMine(dst, nodeOf(dst.name)),
+		t := envTarget{cfg: dstCfg, has: dstCfg, project: dstProject, cwd: dstCwd, shared: !dst.local() && !filesAreMine(dst, nodeOf(dst)),
 			settings: o.carrySettings, limit: o.maxBytes}
 		if out.Environment = carryEnv(ctx, ad, src, dst, t, sess, pms, use, &warn); out.Environment != nil {
 			envArgv, out.ResumeEnv = out.Environment.args, out.Environment.env

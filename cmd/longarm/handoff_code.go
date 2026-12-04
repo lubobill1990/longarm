@@ -625,6 +625,9 @@ func (c *coder) workerToWorker(ctx context.Context) (*codeResult, error) {
 // this client gives only to the two of them. why "" with res nil: not
 // attempted quietly.
 func (c *coder) direct(ctx context.Context, bundle, dstPath string) (*codeResult, string) {
+	if sourceHub != "" { // they trust different CAs: never directly
+		return nil, "the workers are on two hubs"
+	}
 	if !slices.Contains(c.src.features, jobs.FeatureHandoffDirect) || !slices.Contains(c.dst.features, jobs.FeatureHandoffDirect) {
 		return nil, "a worker without the handoff-direct feature (update longarmd)"
 	}

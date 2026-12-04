@@ -334,6 +334,7 @@ test against.
 | `ui-open` | `longarm ui open [page]` with the pages `workers`, `add-machine`, `jobs`, `this-worker`, `settings`, `account`, `sessions`; `--worker`, `--job`, `--session`, `--agent`, `--print-url`, `--json` (see [Opening Longarm's UI](#opening-longarms-ui)) |
 | `cp` | `longarm cp <worker>:<path> <worker>:<path>`: files and directories worker to worker, resumable (both workers must also support it: `copy` in their `Node.Info` features), see [Copy between workers](#copy-between-workers-longarm-cp) |
 | `multi-hub` | several hubs: `longarm hub ls\|add\|use\|rm` (`hub ls --json`), `--hub NAME` / `LONGARM_HUB`, targets `<worker>@<hub>`, `ls --all-hubs` (`--json`: workers by hub), see [Several hubs](#several-hubs) |
+| `multi-hub-transfer` | between two hubs: `cp <worker>@<hub>:<path> <worker>@<hub>:<path>` and `handoff --from <worker>@<hub> --to <worker>@<hub>` through this machine; MCP tools take `<worker>@<hub>`, `fleet_hubs` lists the hubs; see [Several hubs](#several-hubs) |
 | `speedtest` | `longarm speedtest <worker> [<worker2>]`: throughput both ways, to a worker or between two, kept 10 minutes for the large-transfer guard of put / get / cp / sync, see [Speed tests](#speed-tests-and-large-files-longarm-speedtest) |
 
 The session and tail features also need the worker's (`session-start`,
@@ -2460,8 +2461,12 @@ longarm hub rm work                         # after longarm --hub work leave
 
 `<worker>@<hub>` works where a worker or job is named (the first argument,
 `<worker>@<hub>:<path>`, `--on` / `--to` / `--from` / `--worker`), never in
-a command given to a worker; one command uses one hub (`cp` between two
-hubs is refused). A worker only another hub knows is an error naming it
+a command given to a worker; one command uses one hub - except `cp` and
+`handoff` between two hubs (`cp w1@home:a w2@work:b`, `handoff --from
+w1@home --to w2@work`), which go through this machine (streamed,
+resumable; the handoff's commits relayed or via the git remote). `longarm
+mcp` takes `w1@<hub>` in its tools' worker arguments too (`fleet_hubs`
+lists the hubs). A worker only another hub knows is an error naming it
 (`hub work has one: w9@work`), never run there. Each hub keeps its own
 config dir (`~/.config/longarm/hubs/<name>`), certificate and `longarm
 daemon`; `--config-dir` still picks a dir directly. `ssh-config` names a
@@ -3391,7 +3396,9 @@ large output comes back as head + tail with a job handle), `fleet_job_submit`,
 `fleet_speedtest` (as [`longarm speedtest`](#speed-tests-and-large-files-longarm-speedtest)),
 `fleet_forward` (via longarm daemon, returns the local URL), `fleet_link`
 (port links between workers: create / list / remove), `fleet_ui_open`
-(Longarm's UI on this desktop at a page, as [`longarm ui open`](#opening-longarms-ui)). Secrets are passed by
+(Longarm's UI on this desktop at a page, as [`longarm ui open`](#opening-longarms-ui)), `fleet_hubs`
+(the hubs this machine is signed in to: a worker named `<worker>@<hub>` runs
+that call on another hub, [Several hubs](#several-hubs)). Secrets are passed by
 name (`secret_env`) from the environment of `longarm mcp`, never through the model,
 and only names the operator allows: `claude mcp add longarm -e LONGARM_MCP_SECRETS=GH_TOKEN -- longarm mcp`.
 

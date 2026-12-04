@@ -19,10 +19,10 @@ second one meant a second config dir and `LONGARM_CONFIG_DIR` by hand.
 - Existing installs change nothing: the config dir they have is the hub
   named `default`, and a machine with one hub never sees any of this.
 
-Non-goals (v1): operations between two hubs' workers (handoff, port links,
-`cp`, worker-to-worker transfers need both ends under one hub's CA - they
-are refused with an error saying so). A machine that is a worker for two
-hubs runs a worker instance for each (section 6).
+Between two hubs' workers, `cp` and `handoff` go through this machine
+(section 4): the workers trust different CAs and never talk to each other.
+Port links and worker-to-worker speed tests need both ends under one hub's
+CA: they are refused with an error saying so. A machine that is a worker for\ntwo hubs runs a worker instance for each (section 6).
 
 ## 2. Model: a hub is a config dir
 
@@ -61,7 +61,10 @@ First match wins:
 4. the current hub (`longarm hub use NAME`), else `default`.
 
 `--hub` and a target naming different hubs is an error, and so are two
-targets on different hubs (`cp w1@work:a w2@home:b`). An unknown hub is an
+targets on different hubs (`speedtest w1@work w2@home`) - except the source
+and target of `cp` and `handoff` (`cp w1@home:a w2@work:b`, `handoff --from
+w1@home --to w2@work`): the command runs on the target's hub and opens the
+source's session besides. An unknown hub is an
 error listing the known ones - except for `login` and `join`, where
 `--hub NEW` creates it.
 
@@ -104,9 +107,25 @@ longarm ls -A --json                         # {"default": {...}, "work": {...}}
 `ssh-config` on a hub other than `default` writes `Host longarm-w1.work`:
 two hubs may both have a `w1`.
 
-The MCP server (`longarm mcp`) works with the hub it was started for
-(`longarm --hub work mcp`); `w1@hub` in its tools' arguments is a
-follow-up.
+**Between two hubs.** `longarm cp w1@home:out w2@work:in/` streams every
+file from the source worker's file service into the target's, through this
+machine, a chunk at a time: nothing is kept here, the target verifies the
+sha256, and a file that broke off resumes from the target's `<file>.lapart`
+when its prefix matches the source's. `longarm handoff --from w1@home --to
+w2@work` moves the session as between one hub's workers, except that the
+target never pulls the commits from the source directly: they are relayed
+through this machine ("the workers are on two hubs"), or go through the
+git remote with `--via remote`. The source's ownership is checked against
+its own hub's worker list.
+
+**MCP.** The MCP server (`longarm mcp`) works with the hub it was started
+for (`longarm --hub work mcp`). A tool call naming a worker `w1@home` (also
+`auto@home`, `--on`'s `on`, a link `target` `w1@home:8080`) runs on that
+hub: the server opens a session for it on first use and keeps it. The
+workers a call answers with are named `<worker>@<hub>` again, so a follow-
+up call goes to the same hub. `fleet_hubs` lists the hubs; forwards are
+hosted by that hub's own daemon; `fleet_ui_open` refuses another hub (the
+tray shows its current one). One call, one hub.
 
 ## 5. Tray and phone
 

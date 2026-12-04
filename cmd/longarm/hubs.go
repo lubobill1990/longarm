@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -62,10 +63,22 @@ func selectHub(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	at := ""
+	sourceHub = ""
+	if len(ats) == 2 && ats[0].hub != ats[1].hub && twoHubCmds[cliCommandName(cmd)] && named == "" && ats[0].src != ats[1].src {
+		// cp / handoff from one hub's worker to another's, through this
+		// machine (cphubs.go, handoff.go): the command runs on the target's
+		// hub, the source's is sourceHub
+		src, dst := ats[0], ats[1]
+		if dst.src {
+			src, dst = dst, src
+		}
+		sourceHub, at = src.hub, dst.hub
+		ats = []hubTarget{dst, src}
+	}
 	for _, a := range ats {
 		switch {
-		case at == "":
-			at = a.hub
+		case at == "" || sourceHub != "":
+			at = cmp.Or(at, a.hub)
 		case a.hub != at:
 			return usagef("%s and %s are on different hubs (%s, %s): one command works with one hub", ats[0].arg, a.arg, at, a.hub)
 		}
@@ -102,7 +115,15 @@ func selectHub(cmd *cobra.Command, args []string) error {
 type hubTarget struct {
 	arg, target, hub string
 	set              func(string) // replaces the argument by target
+	src              bool         // the source of a cp / handoff (its first argument, --from)
 }
+
+// sourceHub: a cp or handoff between two hubs - the source's hub (the
+// command runs on the target's); "" = one hub.
+var sourceHub string
+
+// twoHubCmds may name two hubs: a source and a target (through this machine).
+var twoHubCmds = map[string]bool{"cp": true, "handoff": true}
 
 // fileSpecCmds take "<worker>:<path>" arguments; listCmds a list of workers.
 var (
@@ -137,7 +158,7 @@ func hubTargets(cmd *cobra.Command, args []string) ([]hubTarget, error) {
 		}
 		t, h, ok := client.SplitHubTarget(baseConfigDir, spec)
 		if ok {
-			out = append(out, hubTarget{arg: a, target: t + rest, hub: h, set: func(v string) { args[i] = v }})
+			out = append(out, hubTarget{arg: a, target: t + rest, hub: h, set: func(v string) { args[i] = v }, src: i == 0})
 		}
 	}
 	switch {
@@ -162,7 +183,7 @@ func hubTargets(cmd *cobra.Command, args []string) ([]hubTarget, error) {
 		if ok {
 			ff := f
 			out = append(out, hubTarget{arg: "--" + fn + " " + f.Value.String(), target: t, hub: h,
-				set: func(v string) { _ = ff.Value.Set(v) }})
+				set: func(v string) { _ = ff.Value.Set(v) }, src: fn == "from"})
 		}
 	}
 	return out, nil
