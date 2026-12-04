@@ -471,12 +471,12 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     /// what the fingers do, for a few seconds
     private func hint() {
         note(direct
-            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · pinch: zoom · two fingers: scroll, zoomed in: move the view"
-            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · pinch: zoom · two fingers: scroll, zoomed in: move the view")
+            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view"
+            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view")
     }
 
     private var move: UIPanGestureRecognizer!, press: UILongPressGestureRecognizer!
-    private var scroll: UIPanGestureRecognizer!, pinch: UIPinchGestureRecognizer!
+    private var scroll: UIPanGestureRecognizer!, pinch: UIPinchGestureRecognizer!, scroll3: UIPanGestureRecognizer!
 
     private func gestures() {
         move = UIPanGestureRecognizer(target: self, action: #selector(onMove(_:)))
@@ -488,9 +488,12 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         let tap2 = UITapGestureRecognizer(target: self, action: #selector(onTwoFingerTap))
         tap2.numberOfTouchesRequired = 2
         pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch(_:)))
+        scroll3 = UIPanGestureRecognizer(target: self, action: #selector(onScroll3(_:)))
+        scroll3.minimumNumberOfTouches = 3
+        scroll3.maximumNumberOfTouches = 3
         press = UILongPressGestureRecognizer(target: self, action: #selector(onPress(_:)))
         press.minimumPressDuration = 0.45
-        for g in [move, scroll, tap, tap2, pinch, press] as [UIGestureRecognizer] {
+        for g in [move, scroll, tap, tap2, pinch, press, scroll3] as [UIGestureRecognizer] {
             g.delegate = self
             view.addGestureRecognizer(g)
         }
@@ -523,24 +526,65 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         g.setTranslation(.zero, in: view)
     }
 
-    private var wheel: CGFloat = 0
+    private var wheelAcc = CGPoint.zero // 1/120ths of a notch not sent yet
 
-    /// two fingers: zoomed in (or pinching) they move the view, else scroll
+    /// scroll by the fingers' way, both axes, as content follows a finger on
+    /// a phone (5/120 of a notch a point: a notch every 24 points), at the
+    /// pointer - Windows scrolls what is under it
+    private func scrollBy(_ t: CGPoint) {
+        wheelAcc.x -= t.x * 5
+        wheelAcc.y += t.y * 5
+        let dx = Int(wheelAcc.x / 15) * 15, dy = Int(wheelAcc.y / 15) * 15 // in steps of 15: smooth, not every point
+        if dx == 0 && dy == 0 { return }
+        wheelAcc.x -= CGFloat(dx)
+        wheelAcc.y -= CGFloat(dy)
+        desktop?.wheel(dx, dy: dy)
+    }
+
+    /// scrolling with the fingers in direct touch: the pointer goes under them first
+    private func scrollStart(_ g: UIGestureRecognizer) {
+        wheelAcc = .zero
+        if direct { moveTo(g.location(in: view)) }
+    }
+
+    /// two fingers: what they do is set when they start - side by side
+    /// (within 30° of level) they scroll; otherwise pinch zooms and, zoomed
+    /// in, they move the view (not zoomed: they scroll)
+    private enum Two { case unknown, scroll, view }
+    private var two = Two.unknown
+
+    private func twoMode(_ g: UIGestureRecognizer) -> Two {
+        if two == .unknown && g.numberOfTouches >= 2 {
+            let a = g.location(ofTouch: 0, in: view), b = g.location(ofTouch: 1, in: view)
+            two = abs(a.y - b.y) <= abs(a.x - b.x) * 0.58 ? .scroll : .view // tan 30°
+        }
+        return two
+    }
+
+    private func twoEnded() {
+        if scroll.state != .began && scroll.state != .changed && pinch.state != .began && pinch.state != .changed { two = .unknown }
+    }
+
     @objc private func onScroll(_ g: UIPanGestureRecognizer) {
+        if g.state == .began { scrollStart(g) }
         let t = g.translation(in: view)
         g.setTranslation(.zero, in: view)
-        if zoom > 1 {
+        defer { if g.state == .ended || g.state == .cancelled || g.state == .failed { twoEnded() } }
+        if twoMode(g) == .view && zoom > 1 {
             origin.x += t.x
             origin.y += t.y
             layout()
             return
         }
-        if pinch.state == .changed || pinch.state == .began { return } // zooming in from 1
-        wheel += t.y
-        while abs(wheel) > 24 {
-            desktop?.wheel(0, dy: wheel > 0 ? 120 : -120)
-            wheel -= wheel > 0 ? 24 : -24
-        }
+        if two == .view && (pinch.state == .changed || pinch.state == .began) { return } // zooming in from 1
+        scrollBy(t)
+    }
+
+    /// three fingers: scroll, whatever the zoom and mode
+    @objc private func onScroll3(_ g: UIPanGestureRecognizer) {
+        if g.state == .began { scrollStart(g) }
+        scrollBy(g.translation(in: view))
+        g.setTranslation(.zero, in: view)
     }
 
     @objc private func onTap(_ g: UITapGestureRecognizer) {
@@ -552,6 +596,12 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     /// pinch: zoom 1-5×, keeping the point between the fingers where it is
     @objc private func onPinch(_ g: UIPinchGestureRecognizer) {
+        defer { if g.state == .ended || g.state == .cancelled || g.state == .failed { twoEnded() } }
+        // side by side the fingers scroll (onScroll); three fingers scroll too
+        if g.numberOfTouches > 2 || scroll3.state == .began || scroll3.state == .changed || twoMode(g) == .scroll {
+            g.scale = 1
+            return
+        }
         let before = zoom
         zoom = clamp(zoom * g.scale, 1, 5)
         g.scale = 1
