@@ -281,7 +281,7 @@ describe('multi-tenancy', () => {
     job: { spec: { id, argv: ['make', 'test'], owner, submitted_by: `client/${owner}`, share_teams: share }, state: 'JOB_STATE_RUNNING', created_at: '2026-01-01T00:00:00Z' },
   })
 
-  it('shows user-role logins only My jobs, My machines, Nodes, Port links, Get Longarm and Me (with quota and usage)', async () => {
+  it('shows user-role logins only My jobs, My machines, Nodes, Port links, Traffic, Get Longarm and Me (with quota and usage)', async () => {
     vi.stubGlobal('EventSource', FakeEventSource)
     history.pushState(null, '', '/login')
     const calls = mockFetch({
@@ -293,7 +293,7 @@ describe('multi-tenancy', () => {
     render(<PanelApp />)
     expect(await screen.findByRole('heading', { name: 'My jobs' })).toBeTruthy()
     const nav = screen.getByRole('navigation')
-    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['My jobs', 'My machines', 'Nodes', 'Port links', 'Get Longarm', 'Me'])
+    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['My jobs', 'My machines', 'Nodes', 'Port links', 'Traffic', 'Get Longarm', 'Me'])
     fireEvent.click(screen.getByText('Nodes'))
     expect(await screen.findByTestId('node-wa')).toBeTruthy()
     expect(screen.queryByText('Drain')).toBeNull()
@@ -449,6 +449,79 @@ describe('multi-tenancy', () => {
     const rows = await screen.findByTestId('fleet-rows-alice')
     expect(Array.from(rows.querySelectorAll('tbody td')).map((td) => td.textContent)).toEqual(['0.2.1', '3', '2', '2'])
     expect(calls.some((c) => c.url === '/api/admin/summary?rows=1')).toBe(true)
+  })
+
+  it('TrafficPage shows days, users (admins), machines and what it is, with the cost', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    history.pushState(null, '', '/traffic')
+    const hist = (rows: object[], extra = {}) => ({
+      since: '2026-11-02T00:00:00Z',
+      until: '2026-12-02T10:00:00Z',
+      step: 'all',
+      by: [],
+      rows,
+      bytes_in: 3e6,
+      bytes_out: 2e9,
+      egress_usd_per_gb: 0.1,
+      ...extra,
+    })
+    const calls = mockFetch({
+      '/api/me': () => [200, { user: 'ops', hub: 'hub1', version: 'dev', role: 'admin' }],
+      '/api/traffic/history?days=30&step=day&by=kind': () => [
+        200,
+        hist([
+          { t: '2026-12-01T00:00:00Z', kind: 'grpc', bytes_in: 1e6, bytes_out: 5e8 },
+          { t: '2026-12-01T00:00:00Z', kind: 'relay', bytes_in: 1e6, bytes_out: 5e8 },
+          { t: '2026-12-01T00:00:00Z', kind: 'p2p', bytes_in: 3e6, bytes_out: 2e6 },
+          { t: '2026-12-02T00:00:00Z', kind: 'http', bytes_in: 1e6, bytes_out: 1e9 },
+        ]),
+      ],
+      '/api/traffic/history?days=30&step=all&by=user,kind': () => [
+        200,
+        hist([
+          { t: '2026-11-02T00:00:00Z', kind: 'relay', user: 'bob', bytes_in: 0, bytes_out: 1.5e9 },
+          { t: '2026-11-02T00:00:00Z', kind: 'http', user: '', bytes_in: 0, bytes_out: 5e8 },
+        ]),
+      ],
+      '/api/traffic/history?days=30&step=all&by=node,kind': () => [
+        200,
+        hist([
+          { t: '2026-11-02T00:00:00Z', kind: 'relay', node: '(other users)', bytes_in: 0, bytes_out: 1.5e9 },
+          { t: '2026-11-02T00:00:00Z', kind: 'http', bytes_in: 0, bytes_out: 5e8 },
+        ]),
+      ],
+      '/api/traffic/history?days=30&step=all&by=kind,detail': () => [
+        200,
+        hist([{ t: '2026-11-02T00:00:00Z', kind: 'grpc', detail: '/longarm.v1.Node/Session', bytes_in: 0, bytes_out: 5e8 }]),
+      ],
+      '/api/traffic/history?days=7': () => [200, hist([])],
+    })
+    render(<PanelApp />)
+    expect((await screen.findByTestId('traffic-total')).textContent).toContain('$0.20')
+    const day = await screen.findByTestId('traffic-day-2026-12-01')
+    expect(Array.from(day.querySelectorAll('td')).map((td) => td.textContent)).toEqual(['2026-12-01', '477M', '477M', '0B', '954M', '2M', '$0.10', '5M'])
+    // newest day first
+    expect(screen.getByTestId('traffic-days').querySelector('tbody tr')?.getAttribute('data-testid')).toBe('traffic-day-2026-12-02')
+    expect((await screen.findByTestId('traffic-user-bob')).textContent).toContain('1.4G')
+    expect(screen.getByTestId('traffic-user-none').textContent).toContain('no user')
+    expect(screen.getByTestId('traffic-nodes').textContent).toContain('(other users)')
+    expect(screen.getByTestId('traffic-details').textContent).toContain('/longarm.v1.Node/Session')
+    fireEvent.change(screen.getByLabelText('period'), { target: { value: '7' } })
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/traffic/history?days=7&step=day&by=kind')).toBe(true))
+  })
+
+  it('TrafficPage for a user: no per-user table', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    history.pushState(null, '', '/traffic')
+    const empty = { since: '', until: '', step: 'day', by: [], rows: [], bytes_in: 0, bytes_out: 0 }
+    const calls = mockFetch({
+      '/api/me': () => [200, { user: 'carol', hub: 'hub1', version: 'dev', role: 'user', tenant: 'carol' }],
+      '/api/traffic/history': () => [200, empty],
+    })
+    render(<PanelApp />)
+    await waitFor(() => expect(screen.getByTestId('traffic-days').textContent).toContain('No traffic'))
+    expect(screen.queryByTestId('traffic-users')).toBeNull()
+    expect(calls.some((c) => c.url.includes('by=user'))).toBe(false)
   })
 
   it('AuditPage shows the own records and only counts of the others', async () => {
@@ -726,6 +799,30 @@ describe('sign-in, machines, updates', () => {
     expect(text).toContain('worker wa')
     expect(text).toContain('alice')
     expect(calls.some((c) => c.url.includes('/kill'))).toBe(false) // refused: nothing killed
+  })
+
+  it('Jobs: a page at a time; Load older jobs asks for the next; the filters go to the hub', async () => {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    history.pushState(null, '', '/jobs')
+    const job = (id: string, at: string) => ({ worker: 'wa', job: { spec: { id, name: id, owner: 'alice' }, state: 'JOB_STATE_DONE', created_at: at } })
+    const calls = mockFetch({
+      '/api/me': () => [200, userMe],
+      '/api/jobs?before=c1': () => [200, { jobs: [job('old', '2026-11-01T00:00:00Z')] }],
+      '/api/jobs?state=failed': () => [200, { jobs: [] }],
+      '/api/jobs': () => [200, { jobs: [job('new', '2026-12-01T00:00:00Z')], next: 'c1' }],
+      '/api/nodes': () => [200, { nodes: [] }],
+    })
+    render(<PanelApp />)
+    expect(await screen.findByTestId('job-new')).toBeTruthy()
+    expect(screen.queryByTestId('job-old')).toBeNull()
+    expect(calls.filter((c) => c.url.startsWith('/api/jobs')).map((c) => c.url)).toEqual(['/api/jobs?'])
+    fireEvent.click(screen.getByTestId('load-more'))
+    expect(await screen.findByTestId('job-old')).toBeTruthy()
+    const rows = Array.from(screen.getByTestId('jobs').querySelectorAll('tbody > tr')).map((r) => r.getAttribute('data-testid'))
+    expect(rows).toEqual(['job-new', 'job-old'])
+    expect(screen.queryByTestId('load-more')).toBeNull() // the last page
+    fireEvent.change(screen.getByLabelText('state filter'), { target: { value: 'failed' } })
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/jobs?state=failed')).toBe(true))
   })
 
   it('empty My jobs links to Get Longarm and My machines', async () => {

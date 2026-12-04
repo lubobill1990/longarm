@@ -1,32 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { hubApi, isAdmin } from '../api/hub'
 import type { FleetJob, JobSpec, Me } from '../api/types'
-import { ErrorBox, LogView, StatePill, useAction, usePoll } from '../components/common'
+import { ErrorBox, LoadMore, LogView, StatePill, useAction, usePoll } from '../components/common'
 import { fmtTime, isActive, jobOwner, stateName } from '../lib/format'
+import { useJobPages } from '../lib/jobpages'
 import { Link, navigate } from '../lib/router'
 
 const STATES = ['', 'running', 'preparing', 'done', 'failed', 'killed', 'lost']
 
-/** Live job index: /api/jobs plus SSE job events. */
-function useLiveJobs(limit: number) {
-  const [jobs, setJobs] = useState<Record<string, FleetJob>>({})
-  const [error, setError] = useState<string>()
+/** Live job list: pages of summaries (GET /api/jobs, 10 at a time, the
+ * filters applied by the hub) plus SSE job events for the loaded window. */
+function useLiveJobs(worker: string, state: string) {
+  const pages = useJobPages((before) => hubApi.jobs({ worker, states: state ? [state] : [], before }), [worker, state])
+  const { upsert } = pages
   useEffect(() => {
-    let alive = true
-    hubApi
-      .jobs({ limit })
-      .then((js) => alive && setJobs(Object.fromEntries(js.map((j) => [`${j.worker}/${j.job.spec.id}`, j]))))
-      .catch((e) => setError(String(e.message ?? e)))
     const s = hubApi.events(['job'], (ev) => {
       const j = ev.job
-      if (j) setJobs((old) => ({ ...old, [`${j.worker}/${j.job.spec.id}`]: j }))
+      if (j && (!worker || j.worker === worker) && (!state || stateName(j.job.state) === state)) upsert(j)
     })
-    return () => {
-      alive = false
-      s.close()
-    }
-  }, [limit])
-  return { jobs, error }
+    return () => s.close()
+  }, [worker, state, upsert])
+  return pages
 }
 
 /** The kill confirmation: which job, where, whose. */
@@ -58,29 +52,26 @@ function Shared({ spec }: { spec: JobSpec }) {
 }
 
 function JobList({ me }: { me: Me }) {
-  const { jobs, error } = useLiveJobs(500)
   const nodes = usePoll(() => hubApi.nodes(false), 30000)
   const [worker, setWorker] = useState('')
   const [state, setState] = useState('')
   const [q, setQ] = useState('')
   const [showNew, setShowNew] = useState(false)
+  const jobs = useLiveJobs(worker, state)
+  const error = jobs.error
+  // the search looks at the jobs loaded (load more for older ones)
   const list = useMemo(() => {
     const ql = q.toLowerCase()
-    return Object.values(jobs)
-      .filter((j) => !worker || j.worker === worker)
-      .filter((j) => !state || stateName(j.job.state) === state)
-      .filter(
-        (j) =>
-          !ql ||
-          j.job.spec.id.toLowerCase().includes(ql) ||
-          (j.job.spec.name ?? '').toLowerCase().includes(ql) ||
-          (j.job.spec.argv ?? []).join(' ').toLowerCase().includes(ql) ||
-          (j.job.spec.submitted_by ?? '').toLowerCase().includes(ql) ||
-          jobOwner(j.job.spec).toLowerCase().includes(ql),
-      )
-      .sort((a, b) => (b.job.created_at ?? '').localeCompare(a.job.created_at ?? ''))
-      .slice(0, 300)
-  }, [jobs, worker, state, q])
+    return jobs.list.filter(
+      (j) =>
+        !ql ||
+        j.job.spec.id.toLowerCase().includes(ql) ||
+        (j.job.spec.name ?? '').toLowerCase().includes(ql) ||
+        (j.job.spec.argv ?? []).join(' ').toLowerCase().includes(ql) ||
+        (j.job.spec.submitted_by ?? '').toLowerCase().includes(ql) ||
+        jobOwner(j.job.spec).toLowerCase().includes(ql),
+    )
+  }, [jobs.list, q])
   return (
     <div>
       <div className="page-title">
@@ -124,11 +115,11 @@ function JobList({ me }: { me: Me }) {
           {list.map((j) => (
             <JobRow key={`${j.worker}/${j.job.spec.id}`} j={j} me={me} />
           ))}
-          {list.length === 0 && (
+          {list.length === 0 && jobs.loaded && (
             <tr>
               <td colSpan={9} className="notice" data-testid="jobs-empty">
                 no jobs
-                {!isAdmin(me) && Object.keys(jobs).length === 0 && (
+                {!isAdmin(me) && jobs.list.length === 0 && (
                   <div style={{ marginTop: 8 }}>
                     Nothing here yet: <Link to="/get">get Longarm</Link> on your machines, then see them under <Link to="/machines">My machines</Link>.
                   </div>
@@ -138,6 +129,7 @@ function JobList({ me }: { me: Me }) {
           )}
         </tbody>
       </table>
+      {jobs.next && <LoadMore loading={jobs.loading} onLoad={jobs.more} label="Load older jobs" />}
     </div>
   )
 }

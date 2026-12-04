@@ -205,11 +205,11 @@ func TestJobsView(t *testing.T) {
 		fetch, show       int
 		mine, mineDefault bool
 	}{
-		{jobsViewOpts{}, 21, 20, false, false},                                              // table: newest 20
+		{jobsViewOpts{}, 11, 10, false, false},                                              // table: newest 10
 		{jobsViewOpts{json: true}, 0, 0, false, false},                                      // --json: everything, as before
 		{jobsViewOpts{json: true, limit: 5, limitSet: true}, 6, 5, false, false},            // --json --limit
-		{jobsViewOpts{admin: true}, 200, 20, true, true},                                    // admins: their own by default
-		{jobsViewOpts{admin: true, all: true}, 21, 20, false, false},                        // --all
+		{jobsViewOpts{admin: true}, 200, 10, true, true},                                    // admins: their own by default
+		{jobsViewOpts{admin: true, all: true}, 11, 10, false, false},                        // --all
 		{jobsViewOpts{admin: true, json: true}, 0, 0, false, false},                         // --json keeps everything
 		{jobsViewOpts{mine: true, json: true}, 0, 0, true, false},                           // filters are additive
 		{jobsViewOpts{limitSet: true, limit: 0}, 0, 0, false, false},                        // --limit 0: all
@@ -231,12 +231,12 @@ func TestJobsView(t *testing.T) {
 	}
 	v := planJobsView(jobsViewOpts{})
 	out, more := v.apply(rows, "alice")
-	if len(out) != 20 || !more || v.note(more) != "longarm: the newest 20 jobs; --limit 0 for all" {
+	if len(out) != 10 || !more || v.note(more) != "longarm: the newest 10 jobs; --limit 0 for all" {
 		t.Errorf("default: %d %v %q", len(out), more, v.note(more))
 	}
 	v = planJobsView(jobsViewOpts{admin: true})
 	out, more = v.apply(rows, "alice")
-	if len(out) != 13 || more || v.note(more) != "longarm: only yours; --all for every job you may see" {
+	if len(out) != 10 || !more || v.note(more) != "longarm: the newest 10 jobs; --limit 0 for all; only yours; --all for every job you may see" {
 		t.Errorf("admin: %d %v %q", len(out), more, v.note(more))
 	}
 	for _, j := range out {

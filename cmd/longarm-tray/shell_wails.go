@@ -42,6 +42,25 @@ import (
 // the URL whose one-time code is spent and without the session cookie
 // (which lived in the old process). It gets the page again with a fresh
 // code, then, if that doesn't bring it back, a new window.
+//
+// A new screen gets a new popup (screenChanged): a Remote Desktop session
+// that connects again from another client (another resolution or scale)
+// leaves the hidden popup sized for the old screen - and often its webview
+// blank (its processes restarted with the display). A new window, created
+// at the new scale with a fresh code, is the fix for both; it comes up by
+// the tray again (a dragged-to place may be off the new screen). On
+// Windows the popup is placed from the taskbar monitor's current DPI and
+// work area (placePopup), not from Wails' cached screens.
+
+// The popup's default size, in DIPs.
+const (
+	popupWidth  = 460
+	popupHeight = 780
+)
+
+// screenSettle: how long a new screen has to stay before the popup is
+// replaced (a reconnect changes resolution, scale and work area in turn).
+const screenSettle = 2 * time.Second
 
 type desktop struct {
 	app  *application.App
@@ -59,6 +78,7 @@ type desktop struct {
 	hiddenAt  time.Time
 	loadedAt  time.Time // the popup was (re)created or sent to the page
 	heals     int       // heal steps taken since the page was last alive
+	screenT   *time.Timer
 }
 
 // pageGrace: how long a popup may be without a request of its page before
@@ -122,12 +142,35 @@ func (d *desktop) heal(why string) {
 		return
 	}
 	d.log.Warn("tray popup: still no page; replacing the window", "why", why, "attempt", step+1)
+	d.replace(old, url)
+}
+
+// replace puts a new popup at url in old's place (shown if old was).
+func (d *desktop) replace(old *application.WebviewWindow, url string) {
 	visible := old.IsVisible()
 	d.newPopup(url) // before closing the old one: the app never runs out of windows
 	old.Close()
 	if visible {
 		d.show()
 	}
+}
+
+// screenChanged: the display changed or the session connected again (see
+// desktop); once the screen settles, a new popup by the tray.
+func (d *desktop) screenChanged() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.screenT != nil {
+		d.screenT.Stop()
+	}
+	d.screenT = time.AfterFunc(screenSettle, func() {
+		d.mu.Lock()
+		old := d.win
+		d.placed, d.heals = false, 0
+		d.mu.Unlock()
+		d.log.Info("tray popup: new screen; replacing the window")
+		d.replace(old, d.srv.URL("/tray"))
+	})
 }
 
 func (d *desktop) Pinned() bool {
@@ -169,7 +212,7 @@ func (d *desktop) show() {
 	}
 	w := d.win
 	d.mu.Unlock()
-	if !placed {
+	if !placed && !placePopup(w) {
 		d.tray.PositionWindow(w, 8)
 	}
 	d.applyTheme() // the system's app mode may have changed meanwhile
@@ -226,7 +269,7 @@ func (s *wailsShell) Notify(title, body string) {
 // loads.
 func popupOptions(url string, bg tray.RGB) application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Name: "popup", Title: "Longarm", Width: 460, Height: 780, MinWidth: 360, MinHeight: 300,
+		Name: "popup", Title: "Longarm", Width: popupWidth, Height: popupHeight, MinWidth: 360, MinHeight: 300,
 		Frameless: true, AlwaysOnTop: true, Hidden: true, URL: url,
 		BackgroundColour: rgba(bg),
 		Windows:          application.WindowsWindow{HiddenOnTaskbar: true},
@@ -338,6 +381,8 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 		d.show()
 	}
 	d.newPopup(srv.URL("/tray"))
+	onDisplayChange(d.screenChanged)
+	defer onDisplayChange(nil)
 
 	t := app.SystemTray.New()
 	d.tray = t
@@ -440,8 +485,9 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	})
 	ctrl := tray.NewController(o, shell, startDaemon)
 	ctrl.Want = srv.WantDaemon
-	ctrl.Dir = srv.HubDir
+	ctrl.Dir, ctrl.Others = srv.HubDir, srv.OtherHubs
 	go ctrl.Run(cctx)
+	go ctrl.RunOthers(cctx)
 	go srv.WatchSignIn(cctx, shell.Notify)
 	go func() {
 		if err := srv.ServeControl(cctx); err != nil {

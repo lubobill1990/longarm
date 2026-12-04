@@ -73,7 +73,7 @@ longarm run --repo . -f -- pnpm test           # placed by the scheduler, in a f
 On Windows the worker runs as you, started at your logon, no service and no
 password ([the user-session worker](#the-user-session-worker-runsession-the-default));
 on Linux / macOS `install.sh` installs the longarmd service as the `sudo`
-user. Everything about the sign-in: [Sign in with Microsoft Entra ID](#sign-in-with-microsoft-entra-id) and [with a Google, Apple or personal Microsoft account](#sign-in-with-a-google-apple-or-personal-microsoft-account);
+user. Everything about the sign-in: [Sign in with Microsoft Entra ID](#sign-in-with-microsoft-entra-id) and [with a Google, Apple, GitHub or personal Microsoft account](#sign-in-with-a-google-apple-github-or-personal-microsoft-account);
 installers and their options: [Install](#install); removing it:
 [Uninstall](#uninstall).
 
@@ -193,7 +193,7 @@ longarm admin shutdown w1                          # admin role only; jobs keep 
 longarm logs last -f                               # your most recent job; a job is also a unique prefix or
 longarm kill 7K3M9Q2A                              #   suffix of its id (the tray shows the last 8 characters)
 longarm logs -s a1 [-f]                            # a session's transcript (also: logs w1 a1 --session)
-longarm jobs [--mine | --all] [--limit N]          # the newest 20 (0 = all); admin certificates: only yours unless --all
+longarm jobs [--mine | --all] [--limit N]          # the newest 10 (0 = all); admin certificates: only yours unless --all
 longarm doctor [--json]                            # checklist: sign-in, hub, daemon, firewall, your workers
 ```
 
@@ -318,7 +318,7 @@ test against.
 | `tail` | `longarm tail` |
 | `run-session` | `run` / `exec --session` |
 | `job-id-short` | `logs` / `wait` / `kill` / `jobs --id` take a unique prefix or suffix of a job id, or `last` |
-| `jobs-mine` | `jobs --mine` / `--all` (the table's defaults: 20 rows, admins their own jobs) |
+| `jobs-mine` | `jobs --mine` / `--all` (the table's defaults: 10 rows, admins their own jobs) |
 | `doctor-json` | `longarm doctor --json` / `longarmd doctor --json` (see [`doctor --json`](#doctor---json)) |
 | `worker-update` | `longarm worker update <worker> [--latest\|--version X] [--wait] [--json] [--auto on\|off]` (the worker must also support it: `machine-update` in its `Node.Info` features), see [Updating](#updating-longarm-worker-update-and-the-longarm-update-service) |
 | `ls-version` | `longarm ls` has the VERSION column; `ls --json` carries `version` and `updateAvailable` (`{"version", "reason"}`) |
@@ -369,11 +369,34 @@ the workers that answered has it".
   list - exit 3 always means the job does not exist.
 - `--mine` / `--all`, `--limit N`: only your own jobs / everything you may
   see, at most N. Without them `--json` lists every job you may see, as
-  before; the table (without `--json`) shows the newest 20, and for an admin
+  before; the table (without `--json`) shows the newest 10, and for an admin
   certificate only the admin's own jobs.
 - `--hub-only`: ask the hub only, never the workers: exit 69 when no hub is
   configured or it does not answer (it is asked even if an earlier longarm
   found it down).
+
+### Job lists come a page at a time
+
+Nothing fetches job lists in the background. A list is asked for when it is
+shown, a page at a time: the newest **10** jobs, and the next (older) page
+with the previous one's cursor - the panel's and the tray's "Load older
+jobs" (or scrolling to it), `longarm jobs --limit N` page by page.
+`Fleet.ListJobs` and `GET /api/jobs` answer `{jobs, next}`: `limit`
+(default 10; at most 200 summaries, 50 whole jobs), `before=<next>` for the
+next page (`next` is empty after the last one), and **summaries** unless
+`full` is set: a job without its env, cwd, workspace, agent credentials,
+the steer message and transcript, and with its command abbreviated (8
+arguments of 60 characters - an agent's prompt is in it). A job's details
+come when it is opened (`Fleet.GetJob`, `GET /api/jobs/<id>`,
+`longarm jobs --id`); `longarm jobs --json` keeps sending whole jobs.
+Event streams (`Fleet.Events`, `GET /api/events`) send summaries too unless
+`full` or one `job` is asked for. The tray's "job done" notifications come
+from the job events the local `longarm daemon` already receives (one list of
+the active jobs when they start), and the daemon counts your active jobs
+from them; neither polls a list. Older hubs ignore all of it and send whole
+lists (`limit` 0 = all). The phone app asks for its machines only
+(`ListNodes` with `owned`) and without the metrics' process lists
+(`summary`).
 
 So `longarm jobs --hub-only --json --id <job>` answers "unknown job" (exit 3)
 and "hub unreachable" (exit 69) apart. Workers report their jobs to the hub
@@ -2447,7 +2470,9 @@ non-default hub's workers `longarm-<worker>.<hub>`.
 The tray shows the current hub and switches in its title bar once there
 are two; "Add another hub…" (Account tab) signs this device in to one
 more - the worker stays with the machine's hub (`default`). Every hub's
-daemon keeps running whichever is shown. The phone app: docs/mobile.md
+daemon keeps running whichever is shown, and notifications come from all
+of them (another hub's named: "work: w1 is offline"). "Remove this hub…"
+on another hub's Account tab leaves it and forgets it. The phone app: docs/mobile.md
 "Several hubs". Design and what is still missing (workers for two hubs):
 docs/multi-hub.md.
 
@@ -2880,11 +2905,11 @@ use `allowed`, or `longarm admin user disable`; a change to `admins` applies
 at the next sign-in (panel sessions last `[web] session_ttl`, certificates
 their TTL).
 
-### Sign in with a Google, Apple or personal Microsoft account
+### Sign in with a Google, Apple, GitHub or personal Microsoft account
 
 Besides Entra (work and school accounts of one tenant), a hub can let
-people sign in with **personal accounts**: Google, Apple and Microsoft
-accounts (outlook.com, live.com, hotmail.com ...). Each provider is a
+people sign in with **personal accounts**: Google, Apple, GitHub and
+Microsoft accounts (outlook.com, live.com, hotmail.com ...). Each provider is a
 `[auth.<provider>]` block in hub.toml; any combination works, also next to
 `[auth.entra]`. The panel's login page then has one button per provider
 (`/auth/login` without a provider shows a page to choose), and `/link` -
@@ -2926,6 +2951,12 @@ client_id = "com.example.longarm.signin"   # the Services ID
 team_id = "ABCDE12345"
 key_id = "KEY1234567"              # the "Sign in with Apple" key
 private_key_file = "/etc/longarm-hub/apple-AuthKey.p8"   # checked when the hub starts
+
+[auth.github]                      # a GitHub OAuth app (not a GitHub App)
+client_id = "Ov23li..."
+client_secret_file = "/etc/longarm-hub/github-client-secret"
+admins = ["sub:1234567"]           # the account's numeric ID (api.github.com/users/<login>)
+# api_url = "https://ghe.example.com/api/v3"   # GitHub Enterprise Server (with auth_url, token_url)
 ```
 
 Registration, with `<public_url>` the hub's `public_url` (the redirect
@@ -2952,11 +2983,21 @@ URIs must match it exactly):
   the result back (`response_mode=form_post`); the hub signs a short-lived
   ES256 client secret per sign-in. A "Hide my e-mail" relay address is the
   user's address as far as the hub is concerned.
+- **GitHub** (Settings -> Developer settings -> OAuth Apps; for an
+  organization: its settings): a new OAuth app with the homepage
+  `<public_url>` and the authorization callback URL
+  `<public_url>/auth/callback/github`, and a client secret. GitHub has no
+  ID token: the hub redeems the code for an access token (scopes
+  `read:user user:email`, PKCE) and reads the account from GitHub's API -
+  its numeric ID is the subject (a login can be renamed and reused), its
+  primary e-mail address counts only if GitHub verified it. The hub keeps
+  no token.
 
-Each sign-in carries a state (single use, in a MAC'd cookie), a nonce and,
-for Google and Microsoft, PKCE; the hub redeems the code with its client
+Each sign-in carries a state (single use, in a MAC'd cookie), a nonce
+(not GitHub: no ID token) and, for Google, Microsoft and GitHub, PKCE; the hub redeems the code with its client
 credential and checks the ID token itself (signature against the
-provider's published keys, issuer, audience = `client_id`, expiry, nonce).
+provider's published keys, issuer, audience = `client_id`, expiry, nonce;
+GitHub: the account comes from its API over TLS with the access token).
 A change to `admins` / `allowed` applies at the next sign-in and at every
 `/link` approval. Removing a provider's block locks its users out of the
 panel and `/link` (their devices keep working until their certificates
@@ -3122,6 +3163,31 @@ are folded into `(other users)`. Every 10 minutes the hub also logs the
 period's top talkers (`traffic: period` / `traffic: top`, with names), so
 `docker logs longarm-hub | grep traffic:` answers "who sends what" on the
 host.
+**Traffic history**: every minute the hub adds the counters' growth to
+its database as bytes per UTC hour, kind (`grpc`: the fleet API; `relay`:
+the embedded relay; `http`: the panel, its API, sign-in and downloads -
+bodies, not headers), user, node and detail (the gRPC method; for `http`
+`api`, `panel`, `signin`, `downloads` or `meta`). Each hour's bytes are
+attributed to a user when they are written - a worker's to its owner
+(none: a shared worker), a client's to its user, a panel login's to its
+tenant, pages nobody signed in to to nobody - and stay theirs when the
+machine changes hands. `GET /api/traffic/history?days=30&step=day&by=kind`
+(`step` `hour`, `day` or `all`; `by` any of `kind`, `user`, `node`,
+`detail`) shows a user the bytes attributed to them and an administrator
+everybody's (`&user=<name>`: one user's). `bytes_out` is what the hub
+sent - what a cloud's egress costs: with `[traffic] egress_usd_per_gb`
+set the answer has the estimate `egress_usd`. Hours older than `[traffic]
+retention_days` (default 90) are deleted. Kind `p2p` is what nodes move
+between them (exec, attach, cp, handoff, forwards, port links): each
+worker counts the connections other nodes open to it - per peer and
+path (`direct`, `relay`, `peer-relay`, `derp`, `tailnet`, `tcp`), after
+TLS, loopback and the hub left out - and reports the growth every 30
+seconds; the hub attributes it to the user of the node that connected.
+It costs the hub nothing (relayed connections are also in `relay`), so
+`bytes_in`/`bytes_out` and the estimate leave it out (`p2p_bytes_in`,
+`p2p_bytes_out`), and the API always keeps `kind` apart. The panel's
+**Traffic** page shows it: bytes per day and kind, per user
+(administrators), per machine and per method or page, with the estimate.
 **The hub's links**: every link to the source repository and to feedback
 on the hub's pages and in longarm-tray follows the hub. `[web] repo_url`
 (`LONGARM_HUB_WEB_REPO_URL`; Azure: `--repo-url`) is the repository - the

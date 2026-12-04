@@ -19,10 +19,10 @@ func loginCmd() *cobra.Command {
 	var force, useAz, link, noBrowser bool
 	c := &cobra.Command{
 		Use:   "login [hub]",
-		Short: "Sign in to longarm-hub with your account (Microsoft, Google, Apple) and enroll this machine",
+		Short: "Sign in to longarm-hub with your account (Microsoft, Google, Apple, GitHub) and enroll this machine",
 		Long: `Sign in to longarm-hub with your account: a Microsoft work or school account
 (Microsoft Entra ID), or - where the hub offers them - a personal Microsoft
-account, Google or Apple. The hub creates your Longarm user on first
+account, Google, Apple or GitHub. The hub creates your Longarm user on first
 sign-in and issues this machine a certificate (an admin certificate for
 the hub's admins). The same account on another machine is the same user:
 its devices and workers are yours together.

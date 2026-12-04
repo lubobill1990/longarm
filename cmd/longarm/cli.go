@@ -182,7 +182,7 @@ var recentJobs = func(ctx context.Context) []*pb.FleetJob {
 	if h == nil {
 		return nil
 	}
-	rows, err := hubJobs(ctx, h, "", "", nil, 50)
+	rows, err := hubJobs(ctx, h, "", "", nil, 50, false)
 	if err != nil {
 		return nil
 	}
