@@ -43,6 +43,9 @@ func noWorkersMsg(hub bool, addr string) error {
 // names (from workers.toml and the hub's list or its cache: no network).
 func unknownWorkerError(name, dir string, known []string) error {
 	err := client.UnknownWorkerError(name, dir)
+	if h := otherHubsHint(name); h != "" {
+		return fmt.Errorf("%w%s", err, h)
+	}
 	if m := didYouMean(name, known); len(m) > 0 {
 		return fmt.Errorf("%w (did you mean %s?)", err, strings.Join(m, " or "))
 	}

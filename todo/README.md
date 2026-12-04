@@ -30,3 +30,4 @@ pull request description.
 | [mobile.md](mobile.md) | the phone app (docs/mobile.md) |
 | [i18n.md](i18n.md) | languages beyond the public pages (web/src/i18n) |
 | [traffic.md](traffic.md) | traffic accounting: a CLI, what between machines leaves out (docs/usage.md "Traffic history") |
+| [multi-hub.md](multi-hub.md) | several hubs on one client (docs/multi-hub.md) |

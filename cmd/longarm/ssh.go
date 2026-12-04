@@ -246,7 +246,7 @@ Each worker's sshd host key is fetched over mTLS (Node.Info) and written to
 				}
 			}
 			for _, n := range names {
-				fmt.Printf("Host %s%s\n", sshHostPrefix, n)
+				fmt.Printf("Host %s%s\n", sshHostPrefix, sshHubAlias(n))
 				fmt.Printf("  HostName %s\n", n)
 				fmt.Printf("  User %s\n", user)
 				fmt.Printf("  ProxyCommand %s --config-dir %s proxy %s\n", sshQuote(exe), sshQuote(cfgDir), n)

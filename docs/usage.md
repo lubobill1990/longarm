@@ -307,6 +307,7 @@ test against.
 | `input-seq-human` | terminal replies of attached clients (device attributes, cursor position, colours, focus) are no input: they don't move `inputSeq` / `lastInput*`; `sessions --json` has `humanInputSeq` |
 | `ui-open` | `longarm ui open [page]` with the pages `workers`, `add-machine`, `jobs`, `this-worker`, `settings`, `account`, `sessions`; `--worker`, `--job`, `--session`, `--agent`, `--print-url`, `--json` (see [Opening Longarm's UI](#opening-longarms-ui)) |
 | `cp` | `longarm cp <worker>:<path> <worker>:<path>`: files and directories worker to worker, resumable (both workers must also support it: `copy` in their `Node.Info` features), see [Copy between workers](#copy-between-workers-longarm-cp) |
+| `multi-hub` | several hubs: `longarm hub ls\|add\|use\|rm` (`hub ls --json`), `--hub NAME` / `LONGARM_HUB`, targets `<worker>@<hub>`, `ls --all-hubs` (`--json`: workers by hub), see [Several hubs](#several-hubs) |
 | `speedtest` | `longarm speedtest <worker> [<worker2>]`: throughput both ways, to a worker or between two, kept 10 minutes for the large-transfer guard of put / get / cp / sync, see [Speed tests](#speed-tests-and-large-files-longarm-speedtest) |
 
 The session and tail features also need the worker's (`session-start`,
@@ -2412,6 +2413,34 @@ A string of hex digits and dashes (4+ characters) is always an ID: names
 never look like that. A prefix that matches several nodes is an error listing
 them (ID, name, owner, state); nothing is guessed. See docs/security.md
 "Node identity" for the rules, revocation by ID and the migration.
+
+### Several hubs
+
+A client can be signed in to several hubs - a company's and your own -
+and stays connected to all of them; each command works with one. The
+config dir a machine signed in to first is the hub named `default`
+(nothing changes for a machine with one hub).
+
+```sh
+longarm --hub work login work.example.com   # sign in to another hub ("work" is created)
+longarm hub ls                              # the hubs; * = current
+longarm hub use work                        # the current hub from now on
+longarm --hub default ls                    # one command on another hub (env LONGARM_HUB)
+longarm exec w1@default -- hostname         # or name the worker with its hub
+longarm get w1@work:src/a.txt .
+longarm ls --all-hubs                       # every hub, one after the other (-A; --json: by hub)
+longarm hub rm work                         # after longarm --hub work leave
+```
+
+`<worker>@<hub>` works where a worker or job is named (the first argument,
+`<worker>@<hub>:<path>`, `--on` / `--to` / `--from` / `--worker`), never in
+a command given to a worker; one command uses one hub (`cp` between two
+hubs is refused). A worker only another hub knows is an error naming it
+(`hub work has one: w9@work`), never run there. Each hub keeps its own
+config dir (`~/.config/longarm/hubs/<name>`), certificate and `longarm
+daemon`; `--config-dir` still picks a dir directly. `ssh-config` names a
+non-default hub's workers `longarm-<worker>.<hub>`. Design and what is
+still missing (tray, phone, workers): docs/multi-hub.md.
 
 ### Your own workers
 
