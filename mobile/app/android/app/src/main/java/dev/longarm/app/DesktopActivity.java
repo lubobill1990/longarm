@@ -42,7 +42,9 @@ import java.nio.ByteOrder;
  * modes: the trackpad - drag moves the pointer, tap clicks, two-finger tap
  * right-clicks, long press then drag drags - and direct touch - tap clicks
  * where you touch, drag drags (selects), hold right-clicks; both: pinch zooms
- * (around the fingers), two fingers scroll - zoomed in, they move the view.
+ * (around the fingers), three fingers (or two side by side) scroll, two
+ * fingers move a zoomed view; four fingers swipe screens / workspaces, all
+ * windows, the desktop.
  *
  * The bar along the bottom is a web page of the core's (#/desk/<worker>,
  * web/src/mobile/DeskBar.tsx) in a WebView of its own: the tab bar (the
@@ -185,6 +187,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 case "option": if (d != null) d.setOption(m.optString("name"), m.optBoolean("on")); break;
                 case "display": if (d != null) d.switchDisplay(m.optInt("index")); break;
                 case "cad": if (d != null) d.secureAttention(); break;
+                case "note": note(m.optString("text")); break;
                 case "keyboard": // the bar's input has the focus: the keyboard up
                     bar.requestFocus();
                     ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(bar, 0);
@@ -440,8 +443,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     /** what the fingers do, for a few seconds */
     private void hint() {
         note(direct
-                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · pinch: zoom · two fingers: scroll, zoomed in: move the view"
-                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · pinch: zoom · two fingers: scroll, zoomed in: move the view");
+                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
+                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop");
     }
 
     private void gestures(View root) {
@@ -473,36 +476,61 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         root.setOnTouchListener(new View.OnTouchListener() {
             float lx, ly, downX, downY; // one finger: the last and first positions
             boolean moved;              // past the touch slop
-            int fingers;
+            int fingers;                // the most down in this gesture
+            boolean lifted;             // one of several went up: no more moves until all are
             long twoDown;
-            float span0, ty, tx;        // two fingers: the first span, the last centre
-            int two;                    // what two fingers do: 0 not yet known, 1 scroll / move the view, 2 zoom (and move)
-            float wheel;
+            float span0, ty, tx;        // two or three fingers: the first span, the last centre
+            boolean twoMoved;
+            // what two fingers do, set as they start: 3 side by side (within
+            // 30° of level) scroll; else 0 not yet known, 1 scroll / move the
+            // view (zoomed in), 2 zoom (and move)
+            int two;
+            float wheelX, wheelY;       // 1/120ths of a notch not sent yet
+            float x4, y4, x4s, y4s;     // four fingers: the centre now and where it started
 
             @Override public boolean onTouch(View v, MotionEvent e) {
                 if (fingers < 2) g.onTouchEvent(e);
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         fingers = 1;
+                        lifted = false;
                         lx = downX = e.getX();
                         ly = downY = e.getY();
                         moved = false;
                         break;
                     case MotionEvent.ACTION_POINTER_DOWN:
-                        fingers = e.getPointerCount();
+                        if (lifted) break;
+                        fingers = Math.max(fingers, e.getPointerCount());
                         if (dragging) { button(1, false); dragging = false; }
+                        tx = avg(e, true);
+                        ty = avg(e, false);
                         if (fingers == 2) {
                             twoDown = e.getEventTime();
-                            two = 0;
+                            twoMoved = false;
                             span0 = span(e);
-                            tx = avg(e, true);
-                            ty = avg(e, false);
-                            wheel = 0;
+                            two = Math.abs(e.getY(0) - e.getY(1)) <= Math.abs(e.getX(0) - e.getX(1)) * 0.58f ? 3 : 0; // tan 30°
+                            if (two == 3) scrollStart(tx, ty);
                             g.onTouchEvent(MotionEvent.obtain(e.getDownTime(), e.getEventTime(), MotionEvent.ACTION_CANCEL, 0, 0, 0));
+                        } else if (fingers == 3) {
+                            scrollStart(tx, ty);
+                        } else if (fingers == 4) {
+                            x4 = x4s = tx;
+                            y4 = y4s = ty;
                         }
                         break;
                     case MotionEvent.ACTION_MOVE:
-                        if (e.getPointerCount() >= 2 && fingers >= 2) {
+                        if (lifted) break;
+                        if (fingers >= 4) { // four fingers: a swipe, told when they go
+                            if (e.getPointerCount() >= 4) {
+                                x4 = avg(e, true);
+                                y4 = avg(e, false);
+                            }
+                        } else if (fingers == 3 && e.getPointerCount() >= 3) {
+                            float x = avg(e, true), y = avg(e, false); // three fingers: scroll, whatever the zoom and mode
+                            scrollBy(x - tx, y - ty);
+                            tx = x;
+                            ty = y;
+                        } else if (fingers == 2 && e.getPointerCount() >= 2) {
                             twoFingers(e);
                         } else if (fingers == 1) {
                             float x = e.getX(), y = e.getY();
@@ -523,27 +551,60 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                         }
                         break;
                     case MotionEvent.ACTION_POINTER_UP:
-                        if (fingers == 2 && two == 0 && e.getEventTime() - twoDown < 300) click(3); // two-finger tap
-                        fingers = 3; // until all are up: no more moves
+                        if (fingers == 2 && !twoMoved && !lifted && e.getEventTime() - twoDown < 300) click(3); // two-finger tap
+                        if (fingers >= 4 && !lifted) swipe4(x4 - x4s, y4 - y4s);
+                        lifted = true;
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         if (dragging) button(1, false);
                         dragging = false;
                         fingers = 0;
+                        lifted = false;
                         break;
                 }
                 return true;
             }
 
-            /** two fingers: a pinch zooms around them (and moves with them); otherwise zoomed in they move the view, else scroll */
+            /** four fingers went: sideways switch screens or workspaces, up all windows, down the desktop - the bar decides (DeskBar.tsx) */
+            void swipe4(float dx, float dy) {
+                float min = 60 * getResources().getDisplayMetrics().density;
+                String js;
+                if (Math.abs(dx) >= Math.abs(dy) && Math.abs(dx) > min) js = "{swipe: " + (dx < 0 ? 1 : -1) + "}";
+                else if (Math.abs(dy) > min) js = "{swipeUp: " + (dy < 0 ? 1 : -1) + "}";
+                else return;
+                bar.evaluateJavascript("window.longarmDesk && window.longarmDesk(" + js + ")", null);
+            }
+
+            /** scrolling in direct touch: the pointer goes under the fingers first (Windows scrolls what is under it) */
+            void scrollStart(float x, float y) {
+                wheelX = wheelY = 0;
+                if (direct) moveTo(x, y);
+            }
+
+            /** scroll by the fingers' way, both axes, as content follows a finger on a phone (a notch every 24 dp) */
+            void scrollBy(float dx, float dy) {
+                float k = 5f / getResources().getDisplayMetrics().density;
+                wheelX -= dx * k;
+                wheelY += dy * k;
+                int sx = (int) (wheelX / 15) * 15, sy = (int) (wheelY / 15) * 15; // in steps of 15: smooth, not every pixel
+                if (sx == 0 && sy == 0) return;
+                wheelX -= sx;
+                wheelY -= sy;
+                if (desktop != null) desktop.wheel(sx, sy);
+            }
+
+            /** two fingers: side by side they scroll; else a pinch zooms around them (and moves with them), they move a zoomed view, or scroll */
             void twoFingers(MotionEvent e) {
                 float sp = span(e), x = avg(e, true), y = avg(e, false);
                 if (two == 0) {
                     if (Math.abs(sp - span0) > 3 * slop) two = 2;
                     else if (Math.hypot(x - tx, y - ty) > slop) two = 1;
                     else return;
+                    if (two == 1 && zoom <= 1) scrollStart(x, y);
                 }
+                if (two == 3 && Math.hypot(x - tx, y - ty) < 1) return;
+                twoMoved = true;
                 if (two == 2) {
                     float f = sp / Math.max(span0, 1);
                     span0 = sp;
@@ -553,16 +614,12 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                     panX = x - (x - panX) * k + (x - tx);
                     panY = y - (y - panY) * k + (y - ty);
                     layout();
-                } else if (zoom > 1) {
+                } else if (two == 1 && zoom > 1) {
                     panX += x - tx;
                     panY += y - ty;
                     layout();
                 } else {
-                    wheel += y - ty;
-                    while (Math.abs(wheel) > 40) {
-                        if (desktop != null) desktop.wheel(0, wheel > 0 ? 120 : -120);
-                        wheel -= Math.signum(wheel) * 40;
-                    }
+                    scrollBy(x - tx, y - ty);
                 }
                 tx = x;
                 ty = y;
@@ -579,7 +636,6 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             }
         });
     }
-
     // ---------------------------------------------------------------- keyboard
 
     private void tap(int scan) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { attachSession, type AttachHandlers, type Attachment } from '../api/sessions'
-import { createTerminal, type Term } from './terminal'
+import { createTerminal, type Pinch, type Term } from './terminal'
 
 /** Re-attach delays (ms) after a lost connection; the last one repeats. */
 export const BACKOFF = [500, 1000, 2000, 5000, 10000]
@@ -23,6 +23,8 @@ export function TerminalView({
   touch,
   send,
   bracketed,
+  fontSize,
+  pinch,
 }: {
   worker: string
   session: string
@@ -38,6 +40,10 @@ export function TerminalView({
   send?: MutableRefObject<((b: Uint8Array<ArrayBuffer>) => void) | undefined>
   /** set to a function that says whether the program wants bracketed paste (the phone's paste) */
   bracketed?: MutableRefObject<(() => boolean) | undefined>
+  /** the font size (px; the phone app's setting) */
+  fontSize?: number
+  /** two fingers on the terminal (the phone app: the font size) */
+  pinch?: Pinch
 }) {
   const el = useRef<HTMLDivElement>(null)
   const term = useRef<Term>(undefined)
@@ -45,9 +51,12 @@ export function TerminalView({
   const [status, setStatus] = useState<Status>({ kind: 'connecting' })
   const cb = useRef({ onOutput, onExit })
   cb.current = { onOutput, onExit }
+  const pinchRef = useRef(pinch)
+  pinchRef.current = pinch
+  const fitRef = useRef<() => void>(undefined)
 
   useEffect(() => {
-    const t = createTerminal(el.current!, { touch })
+    const t = createTerminal(el.current!, { touch, fontSize, pinch: (phase, scale) => pinchRef.current?.(phase, scale) })
     term.current = t
     let stopped = false
     let tries = 0
@@ -111,6 +120,7 @@ export function TerminalView({
       const { cols, rows } = t.fit()
       if (cols !== before.cols || rows !== before.rows) conn.current?.resize(cols, rows)
     }
+    fitRef.current = fit
     fit()
     if (!touch) term.current?.focus()
     if (typeof ResizeObserver === 'undefined') return
@@ -118,6 +128,13 @@ export function TerminalView({
     ro.observe(el.current!)
     return () => ro.disconnect()
   }, [visible])
+
+  // another font size: other cols / rows
+  useEffect(() => {
+    if (fontSize === undefined || !term.current?.setFontSize) return
+    term.current.setFontSize(fontSize)
+    fitRef.current?.()
+  }, [fontSize])
 
   return (
     <div className="term-wrap" data-testid="terminal" data-status={status.kind}>

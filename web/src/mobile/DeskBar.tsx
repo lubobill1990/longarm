@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IconClose, IconKeyboard, IconPointer, IconSettings, IconTouch, IconWindows } from '../components/icons'
+import { mobileApi } from './api'
 import { KeyBar, type KeyBarApi, type KeyMode } from './KeyBar'
 import { desktopKeys, type DeskInput } from './keys'
 
 // The native desktop viewer's bar (docs/mobile.md): a web view of its own
 // along the bottom of the picture (#/desk/<worker>), so its keyboard is
 // the terminal's (KeyBar: the phone's keyboard, the toolbar, the app's
-// keyboard, compose). A tab bar - the touch mode, all windows (Task View),
+// keyboard, compose). Four fingers swiped sideways switch screens or
+// workspaces, up all windows, down the desktop (the viewer sends the swipe). A tab bar - the touch mode, all windows (Task View),
 // the keyboard, settings; hidden while the keyboard is up - and the settings sheet: picture quality, the
 // display, privacy mode, lock when leaving, Ctrl+Alt+Del, disconnect.
 //
@@ -29,6 +31,10 @@ export interface DeskInfo {
 export interface DeskState {
   mode?: 'trackpad' | 'touch'
   info?: DeskInfo
+  /** an event, not state: four fingers swiped sideways (1: to the left - the next; -1: back) */
+  swipe?: number
+  /** an event: four fingers swiped up (1: all windows, Win+Tab) or down (-1: the desktop, Win+D) */
+  swipeUp?: number
 }
 
 type DeskMessage =
@@ -41,6 +47,7 @@ type DeskMessage =
   | { t: 'display'; index: number }
   | { t: 'cad' }
   | { t: 'keyboard' }
+  | { t: 'note'; text: string }
   | { t: 'close' }
 
 declare global {
@@ -74,7 +81,16 @@ export function DeskBar({ worker }: { worker: string }) {
   }, [])
   // the viewer's state, merged; it sends it again on ready
   useEffect(() => {
-    window.longarmDesk = (s) => setState((cur) => ({ ...cur, ...s, info: s.info ?? cur.info }))
+    window.longarmDesk = (s) => {
+      if (s.swipe) return swipeRef.current(s.swipe)
+      if (s.swipeUp) {
+        // as a Windows touchpad's four fingers: up all windows, down the desktop
+        post(s.swipeUp > 0 ? { t: 'key', key: 'tab', mods: 'win' } : { t: 'key', key: 'd', mods: 'win' })
+        post({ t: 'note', text: s.swipeUp > 0 ? 'All windows' : 'The desktop (again: the windows back)' })
+        return
+      }
+      setState((cur) => ({ ...cur, ...s, info: s.info ?? cur.info }))
+    }
     post({ t: 'ready' })
     return () => {
       window.longarmDesk = undefined
@@ -97,6 +113,33 @@ export function DeskBar({ worker }: { worker: string }) {
   }, [])
   // a setting shows at once; the desktop's Info confirms it
   const optimistic = (change: (i: DeskInfo) => DeskInfo) => setState((cur) => ({ ...cur, info: change(cur.info ?? {}) }))
+  // four fingers swipe between screens (when there are several) or
+  // workspaces (Win+Ctrl+arrow): the setting, kept by the core
+  const [four, setFour] = useState<'screens' | 'workspaces'>('screens')
+  useEffect(() => {
+    mobileApi
+      .prefs()
+      .then((p) => p.fourFingers === 'workspaces' && setFour('workspaces'))
+      .catch(() => {})
+  }, [])
+  const chooseFour = (v: 'screens' | 'workspaces') => {
+    setFour(v)
+    mobileApi.setPrefs({ fourFingers: v === 'screens' ? '' : v }).catch(() => {})
+  }
+  const swipeRef = useRef<(dir: number) => void>(() => {})
+  swipeRef.current = (dir) => {
+    const ds = state.info?.displays ?? []
+    if (four === 'screens' && ds.length > 1) {
+      const at = Math.max(0, ds.findIndex((d) => d.index === state.info?.display))
+      const n = (at + dir + ds.length) % ds.length
+      optimistic((i) => ({ ...i, display: ds[n].index }))
+      post({ t: 'display', index: ds[n].index })
+      post({ t: 'note', text: `Screen ${n + 1} of ${ds.length}` })
+      return
+    }
+    post({ t: 'key', key: dir > 0 ? 'right' : 'left', mods: 'ctrl,win' })
+    post({ t: 'note', text: dir > 0 ? 'Next workspace' : 'Previous workspace' })
+  }
   const option = (name: string, on: boolean) => {
     optimistic((i) => ({ ...i, options: { ...i.options, [name]: on } }))
     post({ t: 'option', name, on })
@@ -162,6 +205,19 @@ export function DeskBar({ worker }: { worker: string }) {
           {can('privacy') && (
             <Toggle label="Privacy mode" note="The worker's own screen shows black" on={!!info.options?.privacy} set={(on) => option('privacy', on)} />
           )}
+          <div className="m-sheet-row">
+            <div className="m-sheet-label">
+              Four fingers, swiped sideways <span className="muted">· {four === 'screens' && (info.displays?.length ?? 0) < 2 ? 'one screen here: workspaces' : 'switch'}</span>
+            </div>
+            <div className="m-chips">
+              <button className={`m-chip${four === 'screens' ? ' on' : ''}`} onClick={() => chooseFour('screens')}>
+                Screens
+              </button>
+              <button className={`m-chip${four === 'workspaces' ? ' on' : ''}`} onClick={() => chooseFour('workspaces')}>
+                Workspaces
+              </button>
+            </div>
+          </div>
           {can('lock_on_leave') && (
             <Toggle label="Lock when I leave" note="The worker locks when this viewer disconnects" on={!!info.options?.lock_on_leave} set={(on) => option('lock_on_leave', on)} />
           )}

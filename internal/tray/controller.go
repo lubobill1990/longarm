@@ -103,12 +103,7 @@ func (c *Controller) Run(ctx context.Context) {
 				}
 			}
 		}()
-		go c.pollJobs(hctx, addrFile, func(jobs []*pb.FleetJob) {
-			c.mu.Lock()
-			notes := c.rules.Jobs(jobs)
-			c.mu.Unlock()
-			c.notify("", notes, LoadPrefs(c.opts.LongarmConfigDir).MuteJobs)
-		})
+		go c.jobsLoop(hctx, addrFile, c.jobNotes) // the shown hub's job events
 		err := c.watchPool(hctx, addrFile, c.replaceOlder, func(v *pb.PoolView) { c.Apply(v, time.Now()) })
 		switched := hctx.Err() != nil && ctx.Err() == nil
 		cancel()
@@ -195,26 +190,61 @@ func (c *Controller) notify(hub string, notes []Notification, muted bool) {
 	}
 }
 
-// pollJobs lists this client's jobs from a daemon every 10 s into f.
-func (c *Controller) pollJobs(ctx context.Context, addrFile string, f func([]*pb.FleetJob)) {
-	t := time.NewTicker(10 * time.Second)
-	defer t.Stop()
-	for {
-		if cc, err := localapi.DialFile(addrFile, "longarm daemon"); err == nil {
-			cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			r, err := pb.NewLocalClientClient(cc).ListJobs(cctx, &pb.ClientJobsRequest{Mine: true, Limit: 100})
-			cancel()
-			cc.Close()
-			if err == nil {
-				f(r.Jobs)
-			}
-		}
+// jobsLoop follows a daemon's jobs for the "agent session ended"
+// notifications (notes: what to do with them): its job events (it has
+// them from the hub anyway), never a polled list - one list of the active
+// jobs when the stream starts, as the base the events are compared with.
+func (c *Controller) jobsLoop(ctx context.Context, addrFile string, notes func([]*pb.FleetJob)) {
+	for ctx.Err() == nil {
+		c.followJobs(ctx, addrFile, notes)
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(10 * time.Second): // the daemon restarts, or isn't there yet
 		}
 	}
+}
+
+// jobsBase bounds the list of active jobs a stream starts from.
+const jobsBase = 200
+
+func (c *Controller) followJobs(ctx context.Context, addrFile string, notes func([]*pb.FleetJob)) {
+	cc, err := localapi.DialFile(addrFile, "longarm daemon")
+	if err != nil {
+		return
+	}
+	defer cc.Close()
+	lc := pb.NewLocalClientClient(cc)
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st, err := lc.Events(sctx, &pb.EventsRequest{Kinds: []string{"job"}, Mine: true})
+	if err != nil {
+		return
+	}
+	// subscribed first: nothing ends unseen between the list and the stream
+	lctx, lcancel := context.WithTimeout(ctx, 20*time.Second)
+	r, err := lc.ListJobs(lctx, &pb.ClientJobsRequest{Mine: true, Active: true, Summary: true, Limit: jobsBase})
+	lcancel()
+	if err == nil {
+		notes(r.Jobs)
+	}
+	for {
+		ev, err := st.Recv()
+		if err != nil {
+			return
+		}
+		if ev.Job != nil {
+			notes([]*pb.FleetJob{ev.Job})
+		}
+	}
+}
+
+// jobNotes: the shown hub's job notifications.
+func (c *Controller) jobNotes(jobs []*pb.FleetJob) {
+	c.mu.Lock()
+	notes := c.rules.Jobs(jobs)
+	c.mu.Unlock()
+	c.notify("", notes, LoadPrefs(c.opts.LongarmConfigDir).MuteJobs)
 }
 
 // ---------------------------------------------------------------- other hubs
@@ -285,7 +315,7 @@ func (c *Controller) follow(ctx context.Context, h HubDaemon) {
 	var lastStart time.Time
 	for ctx.Err() == nil {
 		jctx, cancel := context.WithCancel(ctx)
-		go c.pollJobs(jctx, addrFile, func(jobs []*pb.FleetJob) {
+		go c.jobsLoop(jctx, addrFile, func(jobs []*pb.FleetJob) {
 			mu.Lock()
 			notes := rules.Jobs(jobs)
 			mu.Unlock()

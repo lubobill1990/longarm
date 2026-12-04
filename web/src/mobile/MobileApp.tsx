@@ -124,6 +124,7 @@ export function MobileApp() {
 
 // ---------------------------------------------------------------- reconnecting
 
+const SHOW_AFTER = 1500 // failing this long: the note shows
 const STILL = 30_000 // failing this long: the error shows too
 
 /**
@@ -147,15 +148,19 @@ function useRetry(p: { error?: string; reload: () => void }): number | undefined
   return since
 }
 
-/** Reconnecting: a quiet note while it tries again; the error only when it keeps failing. */
+/**
+ * Reconnecting: a quiet note while it tries again - after a moment (a quick
+ * reconnect shows nothing), floating over the page (the list doesn't move);
+ * the error only when it keeps failing.
+ */
 function Reconnecting({ since, error, to }: { since?: number; error?: string; to: string }) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (since === undefined) return
-    const t = setInterval(() => tick((n) => n + 1), 5000)
+    const t = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [since])
-  if (since === undefined) return null
+  if (since === undefined || Date.now() - since < SHOW_AFTER) return null
   const long = Date.now() - since > STILL
   return (
     <div className="m-reconnect" role="status">
@@ -409,7 +414,32 @@ function Machine({ worker }: { worker: string }) {
       setBusy(false)
     }
   }
-  const sessions = (ss.data ?? []).slice().sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  // Stop answers at once: the row shows "Stopping…" while the worker ends
+  // the session (Ctrl-C, then the end: seconds), and goes when it has -
+  // not on the next poll, which may still list it, ended
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set())
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const stop = async (name: string) => {
+    if (!confirm(`Stop ${name}? Its program gets Ctrl-C, then is ended.`)) return
+    setError(undefined)
+    setStopping((s) => new Set(s).add(name))
+    try {
+      await mobileApi.stop(worker, name)
+      setGone((s) => new Set(s).add(name))
+      ss.reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setStopping((s) => {
+        const n = new Set(s)
+        n.delete(name)
+        return n
+      })
+    }
+  }
+  const sessions = (ss.data ?? [])
+    .filter((s) => !gone.has(s.name))
+    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return (
     <>
       <Header title={worker} sub="Sessions" back />
@@ -437,18 +467,18 @@ function Machine({ worker }: { worker: string }) {
         {!ss.data && !ss.error && <Skeleton lines={3} label={`connecting to ${worker}…`} />}
         {ss.data && sessions.length === 0 && <p className="muted">No sessions on {worker}. A new terminal keeps running when you leave it: come back to it here (or with longarm attach on a computer).</p>}
         {sessions.map((s) => (
-          <SessionRow key={s.name} worker={worker} s={s} onStopped={ss.reload} />
+          <SessionRow key={s.name} worker={worker} s={s} stopping={stopping.has(s.name)} onStop={() => stop(s.name)} />
         ))}
       </div>
     </>
   )
 }
 
-function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSession; onStopped: () => void }) {
+function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: LongarmSession; stopping: boolean; onStop: () => void }) {
   const ended = !!s.ended_at || s.state === 'JOB_STATE_SUCCEEDED' || s.state === 'JOB_STATE_FAILED'
   const cmd = (s.argv ?? []).join(' ') || 'shell'
   return (
-    <div className="m-card m-session" onClick={() => go('w', worker, 's', s.name)}>
+    <div className="m-card m-session" data-stopping={stopping || undefined} onClick={() => !stopping && go('w', worker, 's', s.name)}>
       <IconTerminal size={16} />
       <div className="m-sinfo">
         <div className="m-name">{s.name}</div>
@@ -459,15 +489,20 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
       </div>
       {!ended && (
         <button
-          className="m-link small"
-          onClick={async (e) => {
+          className="m-link small m-stop"
+          disabled={stopping}
+          onClick={(e) => {
             e.stopPropagation()
-            if (!confirm(`Stop ${s.name}? Its program gets Ctrl-C, then is ended.`)) return
-            await mobileApi.stop(worker, s.name)
-            onStopped()
+            onStop()
           }}
         >
-          Stop
+          {stopping ? (
+            <>
+              <span className="m-spin small" aria-hidden="true" /> Stopping…
+            </>
+          ) : (
+            'Stop'
+          )}
         </button>
       )}
     </div>
@@ -476,7 +511,47 @@ function SessionRow({ worker, s, onStopped }: { worker: string; s: LongarmSessio
 
 // ---------------------------------------------------------------- terminal
 
+const FONT = { min: 9, max: 20, def: 12 } // the terminal's font size (px)
+const clampFont = (n: number) => Math.min(FONT.max, Math.max(FONT.min, Math.round(n)))
+
+/** The terminal's font size: one for every terminal on the phone, kept by the core (mobileApi.prefs, as the theme). */
+function useTermFont(): [number, (n: number, keep?: boolean) => void] {
+  const [size, setSize] = useState(FONT.def)
+  useEffect(() => {
+    mobileApi
+      .prefs()
+      .then((p) => p.termFont && setSize(clampFont(Number(p.termFont) || FONT.def)))
+      .catch(() => {}) // an older core: the default
+  }, [])
+  const set = useCallback((n: number, keep = true) => {
+    const v = clampFont(n)
+    setSize(v)
+    if (keep) mobileApi.setPrefs({ termFont: v === FONT.def ? '' : String(v) }).catch(() => {})
+  }, [])
+  return [size, set]
+}
+
+/** keepFocus: a press that isn't on a field leaves the focus (and the phone's keyboard) where it is. */
+const keepFocus = (e: React.PointerEvent | React.MouseEvent) => {
+  if (!(e.target as HTMLElement).closest('input, textarea, select')) e.preventDefault()
+}
+
 function Terminal({ worker, session }: { worker: string; session: string }) {
+  const [font, setFont] = useTermFont()
+  const [fontPanel, setFontPanel] = useState(false)
+  // two fingers: the size follows the pinch, kept when the fingers go
+  const pinchBase = useRef(font)
+  const pinchLast = useRef(font)
+  const fontNow = useRef(font)
+  fontNow.current = font
+  const pinch = useCallback(
+    (phase: 'start' | 'move' | 'end', scale: number) => {
+      if (phase === 'start') pinchBase.current = pinchLast.current = fontNow.current
+      else if (phase === 'move') setFont((pinchLast.current = clampFont(pinchBase.current * scale)), false)
+      else setFont(pinchLast.current)
+    },
+    [setFont],
+  )
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
   const bracketed = useRef<() => boolean>(undefined)
   const ime = useRef<HTMLInputElement>(null)
@@ -498,23 +573,47 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
     }
   }, [])
   return (
-    <div className="m-termpage" style={{ height: v.h, top: v.top }}>
+    // The phone's keyboard comes and goes by the key bar's buttons only: a
+    // tap anywhere else on the page (the terminal, the bar, Aa) doesn't move
+    // the focus - moving it took the keyboard down. Fields keep theirs
+    // (compose).
+    <div className="m-termpage" style={{ height: v.h, top: v.top }} onPointerDownCapture={keepFocus} onMouseDownCapture={keepFocus}>
       <Header
         title={session}
         sub={worker}
         back
         center
         right={
-          hasNativeDesktop() && (
-            <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
-              <IconDesktop size={18} />
+          <>
+            <button className={`m-icon m-aa${fontPanel ? ' on' : ''}`} aria-label="Font size" title="Font size (or pinch the terminal)" onClick={() => setFontPanel(!fontPanel)}>
+              Aa
             </button>
-          )
+            {hasNativeDesktop() && (
+              <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
+                <IconDesktop size={18} />
+              </button>
+            )}
+          </>
         }
       />
-      {/* a tap on the terminal brings up the phone's keyboard (a drag scrolls) */}
-      <div className="m-term" onClick={() => ime.current?.focus()}>
-        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} />
+      {fontPanel && (
+        <div className="m-fontpanel" role="dialog" aria-label="Font size">
+          <button className="m-key" aria-label="Smaller" disabled={font <= FONT.min} onClick={() => setFont(font - 1)}>
+            A−
+          </button>
+          <span className="m-fontsize mono">{font}</span>
+          <button className="m-key" aria-label="Bigger" disabled={font >= FONT.max} onClick={() => setFont(font + 1)}>
+            A+
+          </button>
+          <button className="m-link small" disabled={font === FONT.def} onClick={() => setFont(FONT.def)}>
+            Reset
+          </button>
+          <span className="muted small">or pinch</span>
+        </div>
+      )}
+      {/* a tap doesn't bring up the keyboard (the key bar's button does): it clicks for a program that asked for the mouse; a drag scrolls */}
+      <div className="m-term">
+        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} />
       </div>
       <KeyBar keys={keys} ime={ime} />
     </div>

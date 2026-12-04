@@ -22,15 +22,25 @@ import (
 // (the Run key starts it at logon). The MSI itself does not use Restart
 // Manager (MSIRESTARTMANAGERCONTROL=Disable): it asks the tray to exit
 // through its stop event and starts it again (internal/msiupgrade).
+//
+// The same window tells the popup about a new screen (onDisplayChange): a
+// change of the display's resolution, and a session that connects again -
+// a Remote Desktop client (maybe another one, at another resolution and
+// scale) or the console taking the session back.
 
 const (
-	wmQueryEndSession = 0x0011
-	wmEndSession      = 0x0016
-	wmClose           = 0x0010
-	wmDestroy         = 0x0002
-	restartNoCrash    = 1
-	restartNoHang     = 2
-	restartNoReboot   = 8
+	wmQueryEndSession    = 0x0011
+	wmEndSession         = 0x0016
+	wmClose              = 0x0010
+	wmDestroy            = 0x0002
+	wmDisplayChange      = 0x007E
+	wmWTSSessionChange   = 0x02B1
+	wtsConsoleConnect    = 1
+	wtsRemoteConnect     = 3
+	notifyForThisSession = 0 // NOTIFY_FOR_THIS_SESSION
+	restartNoCrash       = 1
+	restartNoHang        = 2
+	restartNoReboot      = 8
 )
 
 var (
@@ -46,6 +56,9 @@ var (
 	procDestroyWindow              = user32.NewProc("DestroyWindow")
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
 	procRegisterApplicationRestart = kernel32.NewProc("RegisterApplicationRestart")
+	wtsapi32                       = windows.NewLazySystemDLL("wtsapi32.dll")
+	procWTSRegisterNotification    = wtsapi32.NewProc("WTSRegisterSessionNotification")
+	procWTSUnRegisterNotification  = wtsapi32.NewProc("WTSUnRegisterSessionNotification")
 )
 
 type wndClassEx struct {
@@ -76,11 +89,30 @@ type msg struct {
 var (
 	endSessionMu   sync.Mutex
 	endSessionQuit func()
+	displayChanged func()
 	wndProcPtr     = syscall.NewCallback(endSessionWndProc)
 )
 
+// onDisplayChange calls f (on the window's thread: it must not block) when
+// the display changes or the session connects again.
+func onDisplayChange(f func()) {
+	endSessionMu.Lock()
+	displayChanged = f
+	endSessionMu.Unlock()
+}
+
 func endSessionWndProc(hwnd windows.HWND, m uint32, wParam, lParam uintptr) uintptr {
 	switch m {
+	case wmDisplayChange, wmWTSSessionChange:
+		if m == wmDisplayChange || wParam == wtsConsoleConnect || wParam == wtsRemoteConnect {
+			endSessionMu.Lock()
+			f := displayChanged
+			endSessionMu.Unlock()
+			if f != nil {
+				f()
+			}
+		}
+		return 0
 	case wmQueryEndSession:
 		return 1 // the tray may go
 	case wmEndSession:
@@ -93,6 +125,9 @@ func endSessionWndProc(hwnd windows.HWND, m uint32, wParam, lParam uintptr) uint
 		procDestroyWindow.Call(uintptr(hwnd))
 		return 0
 	case wmDestroy:
+		if procWTSUnRegisterNotification.Find() == nil {
+			procWTSUnRegisterNotification.Call(uintptr(hwnd))
+		}
 		procPostQuitMessage.Call(0)
 		return 0
 	}
@@ -136,6 +171,9 @@ func watchEndSession(quit func()) func() {
 		hwndc <- windows.HWND(h)
 		if h == 0 {
 			return
+		}
+		if procWTSRegisterNotification.Find() == nil {
+			procWTSRegisterNotification.Call(h, notifyForThisSession)
 		}
 		var m msg
 		for {

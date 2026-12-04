@@ -337,7 +337,7 @@ func TestMigrateNodeIDsAtomic(t *testing.T) {
 	}
 	defer s.Close()
 	all, _ := s.Nodes()
-	if s.SchemaVersion() != 6 || len(all) != 18+liveWorkers || len(s.MigrationNotes) != 5 {
+	if s.SchemaVersion() != len(migrations) || len(all) != 18+liveWorkers || len(s.MigrationNotes) != 5 {
 		t.Fatalf("migrated: schema %d, %d nodes, notes %v", s.SchemaVersion(), len(all), s.MigrationNotes)
 	}
 	rows, _ := s.Audit("", "hub", time.Time{}, 100)
