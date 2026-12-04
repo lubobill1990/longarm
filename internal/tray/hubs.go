@@ -2,7 +2,9 @@ package tray
 
 import (
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"longarm/internal/client"
 	"longarm/internal/pki"
@@ -35,13 +37,16 @@ func (s *Server) HubDir() string { return s.hubDir() }
 // sign in there too).
 func (s *Server) onDefaultHub() bool { return s.hubName() == client.DefaultHubName }
 
-// HubDirs are the config dirs of every hub with a client certificate (the
-// daemons the tray keeps running).
-func HubDirs(base string) []string {
-	var out []string
-	for _, h := range client.ListHubs(base) {
-		if exists(h.Dir, client.TLSDir, pki.NodeCertFile) {
-			out = append(out, h.Dir)
+// OtherHubs are the hubs signed in to but not shown: the controller keeps
+// their daemons running and shows their notifications (RunOthers).
+func (s *Server) OtherHubs() []HubDaemon {
+	if s.opts.LongarmConfigDir == "" {
+		return nil
+	}
+	var out []HubDaemon
+	for _, h := range client.ListHubs(s.opts.LongarmConfigDir) {
+		if !h.Current && exists(h.Dir, client.TLSDir, pki.NodeCertFile) {
+			out = append(out, HubDaemon{Name: h.Name, Dir: h.Dir})
 		}
 	}
 	return out
@@ -120,6 +125,55 @@ func (s *Server) hubAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, st)
+}
+
+// hubRemove is POST /trayapi/hubs/remove {name}: this device leaves a hub
+// other than the machine's (longarm leave revokes its sign-in there), its
+// daemon stops and its config dir goes; the default hub is shown.
+func (s *Server) hubRemove(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Name string }
+	if !readBody(w, r, &body) {
+		return
+	}
+	base := s.opts.LongarmConfigDir
+	if body.Name == client.DefaultHubName || body.Name == "" {
+		httpError(w, http.StatusBadRequest, "the machine's own hub is left with Sign out")
+		return
+	}
+	if base == "" || !client.ValidHubName(body.Name) || !client.HubExists(base, body.Name) {
+		httpError(w, http.StatusBadRequest, "no hub named "+body.Name)
+		return
+	}
+	if s.Busy() {
+		httpError(w, http.StatusConflict, "a sign-in or a role change is running")
+		return
+	}
+	dir := client.HubDir(base, body.Name)
+	var notes []string
+	if exists(dir, client.TLSDir, pki.NodeCertFile) {
+		// leave stops the daemon's use of the certificate; a hub that can't
+		// be reached: the sign-in is removed here all the same (a note)
+		if o, err := s.runCmd(s.opts.LongarmExe, s.longarmArgsIn(dir, "leave")[1:]...); err != nil {
+			notes = append(notes, "longarm leave: "+strings.TrimSpace(string(o)+" "+err.Error()))
+		}
+	}
+	s.runCmd(s.opts.LongarmExe, s.longarmArgsIn(dir, "daemon", "stop")[1:]...)
+	if client.CurrentHub(base) == body.Name {
+		_ = client.SetCurrentHub(base, client.DefaultHubName)
+	}
+	// the daemon's log is open until it has exited
+	var err error
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if err = os.RemoveAll(dir); err == nil || time.Now().After(deadline) {
+			break
+		}
+	}
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, "remove "+dir+": "+err.Error())
+		return
+	}
+	s.ensureDaemon()
+	writeJSON(w, map[string]any{"hub": client.CurrentHub(base), "notes": notes})
 }
 
 // ensureDaemon starts the shown hub's longarm daemon if it is signed in

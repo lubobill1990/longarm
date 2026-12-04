@@ -2444,7 +2444,9 @@ non-default hub's workers `longarm-<worker>.<hub>`.
 The tray shows the current hub and switches in its title bar once there
 are two; "Add another hub…" (Account tab) signs this device in to one
 more - the worker stays with the machine's hub (`default`). Every hub's
-daemon keeps running whichever is shown. The phone app: docs/mobile.md
+daemon keeps running whichever is shown, and notifications come from all
+of them (another hub's named: "work: w1 is offline"). "Remove this hub…"
+on another hub's Account tab leaves it and forgets it. The phone app: docs/mobile.md
 "Several hubs". Design and what is still missing (workers for two hubs):
 docs/multi-hub.md.
 

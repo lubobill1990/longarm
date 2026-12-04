@@ -2,7 +2,9 @@ package tray
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +39,10 @@ type Controller struct {
 	// Dir (nil: Options.LongarmConfigDir): the config dir of the hub the
 	// tray shows (docs/multi-hub.md), read again every second
 	Dir func() string
+	// Others (nil: none): the other hubs signed in to, whose daemons
+	// RunOthers follows; StartIn starts the daemon of a config dir
+	Others  func() []HubDaemon
+	StartIn func(dir string) error
 
 	mu   sync.Mutex
 	last *pb.PoolView
@@ -97,8 +103,8 @@ func (c *Controller) Run(ctx context.Context) {
 				}
 			}
 		}()
-		go c.jobsLoop(hctx, addrFile)
-		err := c.watch(hctx, addrFile)
+		go c.jobsLoop(hctx, addrFile, c.jobNotes) // the shown hub's job events
+		err := c.watchPool(hctx, addrFile, c.replaceOlder, func(v *pb.PoolView) { c.Apply(v, time.Now()) })
 		switched := hctx.Err() != nil && ctx.Err() == nil
 		cancel()
 		if ctx.Err() != nil {
@@ -131,12 +137,14 @@ func (c *Controller) Run(ctx context.Context) {
 	}
 }
 
-func (c *Controller) watch(ctx context.Context, addrFile string) error {
+// watchPool streams a daemon's pool views into f until the stream ends;
+// replace (nil: never) replaces a daemon older than the tray first.
+func (c *Controller) watchPool(ctx context.Context, addrFile string, replace func(context.Context, pb.LocalClientClient) bool, f func(*pb.PoolView)) error {
 	cc, err := localapi.DialFile(addrFile, "longarm daemon")
 	if err != nil {
 		return err
 	}
-	if c.replaceOlder(ctx, pb.NewLocalClientClient(cc)) {
+	if replace != nil && replace(ctx, pb.NewLocalClientClient(cc)) {
 		cc.Close()
 		if cc, err = localapi.DialFile(addrFile, "longarm daemon"); err != nil {
 			return err
@@ -152,7 +160,7 @@ func (c *Controller) watch(ctx context.Context, addrFile string) error {
 		if err != nil {
 			return err
 		}
-		c.Apply(v, time.Now())
+		f(v)
 	}
 }
 
@@ -164,21 +172,31 @@ func (c *Controller) Apply(v *pb.PoolView, now time.Time) {
 	c.mu.Unlock()
 	c.shell.SetIcon(IconPNG(IconWorkers(v)))
 	c.shell.SetTooltip(Tooltip(v))
-	if LoadPrefs(c.opts.LongarmConfigDir).MuteWorkers { // Settings: the state is still followed
+	// Settings' mute: the state is still followed
+	c.notify("", notes, LoadPrefs(c.opts.LongarmConfigDir).MuteWorkers)
+}
+
+// notify shows notes unless muted; hub names a hub other than the one
+// shown in their titles.
+func (c *Controller) notify(hub string, notes []Notification, muted bool) {
+	if muted {
 		return
 	}
 	for _, n := range notes {
+		if hub != "" {
+			n.Title = hub + ": " + n.Title
+		}
 		c.shell.Notify(n.Title, n.Body)
 	}
 }
 
-// jobsLoop follows this client's jobs for the "agent session ended"
-// notifications: the daemon's job events (it has them from the hub
-// anyway), never a polled list - one list of the active jobs when the
-// stream starts, as the base the events are compared with.
-func (c *Controller) jobsLoop(ctx context.Context, addrFile string) {
+// jobsLoop follows a daemon's jobs for the "agent session ended"
+// notifications (notes: what to do with them): its job events (it has
+// them from the hub anyway), never a polled list - one list of the active
+// jobs when the stream starts, as the base the events are compared with.
+func (c *Controller) jobsLoop(ctx context.Context, addrFile string, notes func([]*pb.FleetJob)) {
 	for ctx.Err() == nil {
-		c.followJobs(ctx, addrFile)
+		c.followJobs(ctx, addrFile, notes)
 		select {
 		case <-ctx.Done():
 			return
@@ -190,7 +208,7 @@ func (c *Controller) jobsLoop(ctx context.Context, addrFile string) {
 // jobsBase bounds the list of active jobs a stream starts from.
 const jobsBase = 200
 
-func (c *Controller) followJobs(ctx context.Context, addrFile string) {
+func (c *Controller) followJobs(ctx context.Context, addrFile string, notes func([]*pb.FleetJob)) {
 	cc, err := localapi.DialFile(addrFile, "longarm daemon")
 	if err != nil {
 		return
@@ -208,7 +226,7 @@ func (c *Controller) followJobs(ctx context.Context, addrFile string) {
 	r, err := lc.ListJobs(lctx, &pb.ClientJobsRequest{Mine: true, Active: true, Summary: true, Limit: jobsBase})
 	lcancel()
 	if err == nil {
-		c.jobNotes(r.Jobs)
+		notes(r.Jobs)
 	}
 	for {
 		ev, err := st.Recv()
@@ -216,20 +234,114 @@ func (c *Controller) followJobs(ctx context.Context, addrFile string) {
 			return
 		}
 		if ev.Job != nil {
-			c.jobNotes([]*pb.FleetJob{ev.Job})
+			notes([]*pb.FleetJob{ev.Job})
 		}
 	}
 }
 
+// jobNotes: the shown hub's job notifications.
 func (c *Controller) jobNotes(jobs []*pb.FleetJob) {
 	c.mu.Lock()
 	notes := c.rules.Jobs(jobs)
 	c.mu.Unlock()
-	if LoadPrefs(c.opts.LongarmConfigDir).MuteJobs {
+	c.notify("", notes, LoadPrefs(c.opts.LongarmConfigDir).MuteJobs)
+}
+
+// ---------------------------------------------------------------- other hubs
+
+// startIn starts the longarm daemon of the config dir dir (StartIn, else
+// `longarm --config-dir dir daemon start`; a no-op when it runs).
+func (c *Controller) startIn(dir string) error {
+	if c.StartIn != nil {
+		return c.StartIn(dir)
+	}
+	if c.opts.LongarmExe == "" {
+		return nil
+	}
+	cmd := hiddenCommand(context.Background(), c.opts.LongarmExe, "--config-dir", dir, "daemon", "start")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(b)))
+	}
+	return nil
+}
+
+// othersEvery: how often RunOthers reads Others (tests shorten it).
+var othersEvery = 5 * time.Second
+
+// HubDaemon is a signed-in hub other than the one shown (Others).
+type HubDaemon struct{ Name, Dir string }
+
+// RunOthers follows the daemons of the hubs signed in to but not shown
+// (Others, read every 5 s) until ctx is done: their notifications, named
+// by the hub, and their daemons kept running (StartIn). The icon and
+// tooltip are the shown hub's (Run).
+func (c *Controller) RunOthers(ctx context.Context) {
+	if c.Others == nil {
 		return
 	}
-	for _, n := range notes {
-		c.shell.Notify(n.Title, n.Body)
+	following := map[HubDaemon]context.CancelFunc{}
+	t := time.NewTicker(othersEvery)
+	defer t.Stop()
+	for {
+		now := map[HubDaemon]bool{}
+		for _, h := range c.Others() {
+			now[h] = true
+			if following[h] == nil {
+				hctx, cancel := context.WithCancel(ctx)
+				following[h] = cancel
+				go c.follow(hctx, h)
+			}
+		}
+		for h, cancel := range following {
+			if !now[h] { // shown now, signed out or removed
+				cancel()
+				delete(following, h)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// follow is RunOthers for one hub: its own rules (what its workers and
+// jobs did), its daemon started when it is not running.
+func (c *Controller) follow(ctx context.Context, h HubDaemon) {
+	var mu sync.Mutex
+	rules := NewRules()
+	addrFile := filepath.Join(h.Dir, "daemon.addr")
+	var lastStart time.Time
+	for ctx.Err() == nil {
+		jctx, cancel := context.WithCancel(ctx)
+		go c.jobsLoop(jctx, addrFile, func(jobs []*pb.FleetJob) {
+			mu.Lock()
+			notes := rules.Jobs(jobs)
+			mu.Unlock()
+			c.notify(h.Name, notes, LoadPrefs(c.opts.LongarmConfigDir).MuteJobs)
+		})
+		c.watchPool(jctx, addrFile, nil, func(v *pb.PoolView) {
+			mu.Lock()
+			notes := rules.Pool(v, time.Now())
+			mu.Unlock()
+			c.notify(h.Name, notes, LoadPrefs(c.opts.LongarmConfigDir).MuteWorkers)
+		})
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(lastStart) > 30*time.Second {
+			lastStart = time.Now()
+			if err := c.startIn(h.Dir); err != nil {
+				c.opts.Log.Warn("longarm daemon start", "hub", h.Name, "err", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
 	}
 }
 

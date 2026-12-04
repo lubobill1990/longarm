@@ -277,6 +277,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /trayapi/hubs", s.hubs)
 	mux.HandleFunc("POST /trayapi/hubs/use", s.hubUse)
 	mux.HandleFunc("POST /trayapi/hubs/add", s.hubAdd)
+	mux.HandleFunc("POST /trayapi/hubs/remove", s.hubRemove)
 	mux.HandleFunc("GET /trayapi/signin/state", s.signinState)
 	mux.HandleFunc("POST /trayapi/signin/start", s.signinStart)
 	mux.HandleFunc("POST /trayapi/signin/cancel", s.signinCancel)
