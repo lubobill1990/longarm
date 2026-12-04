@@ -115,8 +115,15 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   the trackpad - drag moves the pointer, tap clicks, two-finger tap
   right-clicks, hold then drag drags (selects), a zoomed view follows the
   pointer near its edges - and direct touch - tap clicks where you touch,
-  drag drags (selects), hold right-clicks; both: pinch zooms around the
-  fingers, two fingers scroll - zoomed in, they move the view. While the
+  drag drags (selects), hold right-clicks; both: three fingers scroll (up /
+  down and sideways, at the pointer - in direct touch it goes under the
+  fingers first), and so do two fingers put down side by side (within 30°
+  of level); two fingers otherwise: pinch zooms around them, and zoomed in
+  they move the view (not zoomed: they scroll). Four fingers, as on a
+  Windows touchpad: sideways the next / previous screen (when there are
+  several) or workspace (Win+Ctrl+arrow) - Screens or Workspaces in the
+  settings, kept - up all windows (Win+Tab), down the desktop (Win+D).
+  The viewer sends the swipe; the bar (DeskBar) decides. While the
   finger moves the pointer, the worker's (late) cursor positions are
   ignored - taking them made the pointer jump back.
   The bar along the bottom is a page of the core's (`#/desk/<worker>`,
