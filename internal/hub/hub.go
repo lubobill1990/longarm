@@ -120,6 +120,11 @@ type Hub struct {
 	// traffic accounting (traffic.go)
 	traffic    *trafficStats
 	relayEnded relayEnded
+	// traffic history (traffichistory.go): the panel's HTTP counters, and
+	// what of the counters is in the store
+	httpTraffic httpTraffic
+	peerBytes   peerBytes // workers' connections from other nodes (p2p)
+	hist        trafficHistory
 
 	addrMu sync.Mutex
 	addrs  map[string]string // "grpc", "http", "udp" -> bound address
@@ -597,6 +602,7 @@ func (h *Hub) Serve(ctx context.Context) error {
 	}
 	run("relay forget", func() error { h.runRelayForget(ctx); return nil })
 	run("traffic log", func() error { h.runTrafficLog(ctx); return nil })
+	run("traffic history", func() error { h.runTrafficHistory(ctx); return nil })
 	h.mu.Lock()
 	h.relaySetChangedLocked() // the embedded relay's port is known now
 	h.mu.Unlock()

@@ -478,7 +478,8 @@ func TestListJobsSummary(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 	j := r.Jobs[0].Job
-	if len(j.Spec.Argv) != 0 || len(j.Spec.Env) != 0 || j.Spec.Cwd != "" ||
+	// argv abbreviated: the command, not the prompt
+	if len(j.Spec.Argv) != 3 || j.Spec.Argv[0] != "claude" || len([]rune(j.Spec.Argv[2])) != summaryArgLen+1 || len(j.Spec.Env) != 0 || j.Spec.Cwd != "" ||
 		j.Spec.Id != "JP" || j.Spec.Name != "review" || j.Spec.SubmittedBy != "client/alice-pc" || j.ExitCode != 3 || j.Reason != "exit 3" || r.Jobs[0].Worker == "" {
 		t.Fatalf("summary %+v", r.Jobs[0])
 	}

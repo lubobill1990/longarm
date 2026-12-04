@@ -147,6 +147,20 @@ var migrations = []string{
 		not_after INTEGER NOT NULL,
 		PRIMARY KEY (role, name)
 	);`,
+	// 7: traffic history (traffic.go): bytes per UTC hour, kind, the user
+	// they are attributed to when written, node and detail
+	`CREATE TABLE traffic (
+		hour INTEGER NOT NULL,
+		kind TEXT NOT NULL,
+		user TEXT NOT NULL,
+		node_id TEXT NOT NULL,
+		node TEXT NOT NULL,
+		detail TEXT NOT NULL,
+		bytes_in INTEGER NOT NULL,
+		bytes_out INTEGER NOT NULL,
+		PRIMARY KEY (hour, kind, user, node_id, node, detail)
+	);
+	CREATE INDEX traffic_user_hour ON traffic(user, hour);`,
 }
 
 // goMigrations are Go steps of migrations (index: migration number - 1).

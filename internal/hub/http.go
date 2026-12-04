@@ -76,6 +76,7 @@ func (h *Hub) httpHandler() http.Handler {
 	}
 	api("POST /api/logout", h.apiLogout)
 	admin("GET /api/traffic", h.apiTraffic)
+	api("GET /api/traffic/history", h.apiTrafficHistory) // users: their own
 	api("GET /api/me", func(w http.ResponseWriter, r *http.Request, user string) {
 		writeJSON(w, h.meInfo(r, user))
 	})
@@ -115,14 +116,17 @@ func (h *Hub) httpHandler() http.Handler {
 	})
 	api("GET /api/jobs", func(w http.ResponseWriter, r *http.Request, user string) {
 		q := r.URL.Query()
-		req := &pb.FleetJobsRequest{Worker: q.Get("worker")}
+		// a page (fleet.go jobsPage): limit (default 10), before (the
+		// previous page's next), full=1 for whole jobs
+		req := &pb.FleetJobsRequest{Worker: q.Get("worker"), Before: q.Get("before"), Full: q.Get("full") != ""}
 		req.Limit = int32(atoiDefault(q.Get("limit"), 0))
 		for _, s := range q["state"] {
 			if v, ok := pb.JobState_value["JOB_STATE_"+strings.ToUpper(s)]; ok {
 				req.States = append(req.States, pb.JobState(v))
 			}
 		}
-		writePB(w, &pb.FleetJobsResponse{Jobs: h.ListJobsFor(h.panelViewer(user), req)})
+		resp, err := h.jobsPage(h.panelViewer(user), req)
+		writeResult(w, resp, err)
 	})
 	api("GET /api/jobs/{id}", func(w http.ResponseWriter, r *http.Request, user string) {
 		fj, err := h.GetJobFor(h.panelViewer(user), r.PathValue("id"), r.URL.Query().Get("worker"))
@@ -195,7 +199,7 @@ func (h *Hub) httpHandler() http.Handler {
 	h.entraRoutes(mux)
 	h.linkRoutes(mux)
 	h.portLinkRoutes(api)
-	return securityHeaders(mux)
+	return h.countHTTP(securityHeaders(mux)) // traffichistory.go
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -407,6 +411,7 @@ func (h *Hub) requireUser(fn func(http.ResponseWriter, *http.Request, string)) h
 			httpError(w, http.StatusUnauthorized, "login required")
 			return
 		}
+		noteHTTPUser(r, user) // its bytes count as this account's
 		if h.panelDisabled(user) {
 			httpError(w, http.StatusForbidden, "this user is disabled")
 			return
@@ -458,6 +463,10 @@ func (h *Hub) sse(w http.ResponseWriter, r *http.Request, user string) {
 		case ev, ok := <-sub.ch:
 			if !ok {
 				return
+			}
+			if ev.Job != nil && q.Get("job") == "" && q.Get("full") == "" { // summaries (Fleet.Events)
+				ev = &pb.FleetEvent{Time: ev.Time, Kind: ev.Kind, Node: ev.Node, NodeId: ev.NodeId, NodeInfo: ev.NodeInfo,
+					Message: ev.Message, Job: jobSummary(ev.Job)}
 			}
 			b, err := pj.Marshal(ev)
 			if err != nil {

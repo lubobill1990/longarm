@@ -18,14 +18,16 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// Sign-in with personal accounts: Google, Apple and Microsoft accounts
-// (outlook.com, live.com, ...; [auth.entra] is for work and school
+// Sign-in with personal accounts: Google, Apple, GitHub and Microsoft
+// accounts (outlook.com, live.com, ...; [auth.entra] is for work and school
 // accounts of one tenant). The web panel signs in with OpenID Connect
-// (authorization code, redeemed by the hub with its client credential),
+// (authorization code, redeemed by the hub with its client credential;
+// GitHub: OAuth 2.0, the account read from its API with the access token),
 // and the identity - the provider's stable subject - maps to a Longarm
 // user, created on first sign-in, exactly like an Entra user. Devices and
 // workers link through /link with such a session (`longarm login`,
@@ -35,14 +37,14 @@ import (
 //	GET       /auth/login?provider=<p>&next=/path  to the provider (no provider: a chooser page)
 //	GET|POST  /auth/callback/<p>                   code -> ID token -> session (Apple posts: form_post)
 
-// IdPConfig is [auth.google], [auth.microsoft] and [auth.apple]. Off
-// unless client_id is set.
+// IdPConfig is [auth.google], [auth.microsoft], [auth.apple] and
+// [auth.github]. Off unless client_id is set.
 type IdPConfig struct {
 	// ClientID: Google's OAuth client ID, the Microsoft app registration's
 	// application ID (a GUID; supported account types: personal Microsoft
-	// accounts), Apple's Services ID.
+	// accounts), Apple's Services ID, the GitHub OAuth app's client ID.
 	ClientID string `toml:"client_id"`
-	// ClientSecretFile: the client secret (Google, Microsoft).
+	// ClientSecretFile: the client secret (Google, Microsoft, GitHub).
 	ClientSecretFile string `toml:"client_secret_file"`
 	// Apple: the client secret is a JWT the hub signs with the "Sign in
 	// with Apple" key (a .p8 file) of the team.
@@ -61,6 +63,7 @@ type IdPConfig struct {
 	TokenURL string `toml:"token_url"`
 	JWKSURL  string `toml:"jwks_url"`
 	Issuer   string `toml:"issuer"`
+	APIURL   string `toml:"api_url"` // GitHub's REST API (GitHub Enterprise Server: https://<host>/api/v3)
 
 	appleKey *ecdsa.PrivateKey
 }
@@ -70,15 +73,18 @@ const (
 	idpMicrosoft = "microsoft"
 	idpGoogle    = "google"
 	idpApple     = "apple"
+	idpGitHub    = "github"
 )
 
 // msaTenant is the tenant ID of every personal Microsoft account.
 const msaTenant = "9188040d-6c67-4c5b-b47c-a35d26f2fe1d"
 
-// idpDefaults are a provider's well-known endpoints and its look.
+// idpDefaults are a provider's well-known endpoints and its look. A
+// provider with an api (GitHub) has no ID token: the account comes from
+// its API; its issuer only marks "<provider>:<subject>" keys as its own.
 var idpDefaults = map[string]struct {
-	label, auth, token, jwks, issuer, scope string
-	formPost, pkce, selectAccount           bool
+	label, auth, token, jwks, issuer, scope, api string
+	formPost, pkce, selectAccount                bool
 }{
 	idpMicrosoft: {label: "Microsoft account", auth: "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize",
 		token: "https://login.microsoftonline.com/consumers/oauth2/v2.0/token", jwks: "https://login.microsoftonline.com/consumers/discovery/v2.0/keys",
@@ -90,13 +96,17 @@ var idpDefaults = map[string]struct {
 	// scopes) and documents no PKCE; state and nonce bind the sign-in.
 	idpApple: {label: "Apple", auth: "https://appleid.apple.com/auth/authorize", token: "https://appleid.apple.com/auth/token",
 		jwks: "https://appleid.apple.com/auth/keys", issuer: "https://appleid.apple.com", scope: "name email", formPost: true},
+	// An OAuth app (not a GitHub App): the account and its e-mail
+	// addresses with read:user and user:email.
+	idpGitHub: {label: "GitHub", auth: "https://github.com/login/oauth/authorize", token: "https://github.com/login/oauth/access_token",
+		issuer: "https://github.com", api: "https://api.github.com", scope: "read:user user:email", pkce: true, selectAccount: true},
 }
 
-var idpOrder = []string{idpMicrosoft, idpGoogle, idpApple}
+var idpOrder = []string{idpMicrosoft, idpGoogle, idpApple, idpGitHub}
 
 // idps returns the configured personal-account providers' configs by name.
 func (a *AuthConfig) idps() map[string]*IdPConfig {
-	return map[string]*IdPConfig{idpMicrosoft: &a.Microsoft, idpGoogle: &a.Google, idpApple: &a.Apple}
+	return map[string]*IdPConfig{idpMicrosoft: &a.Microsoft, idpGoogle: &a.Google, idpApple: &a.Apple, idpGitHub: &a.GitHub}
 }
 
 var (
@@ -116,7 +126,7 @@ func (c *IdPConfig) applyDefaults(name string) error {
 		}
 		c.ClientID = strings.ToLower(c.ClientID)
 		fallthrough
-	case idpGoogle:
+	case idpGoogle, idpGitHub:
 		if c.ClientSecretFile == "" {
 			return fmt.Errorf("auth.%s: client_secret_file is required", name)
 		}
@@ -137,7 +147,7 @@ func (c *IdPConfig) applyDefaults(name string) error {
 			}
 		}
 	}
-	for _, u := range []string{c.AuthURL, c.TokenURL, c.JWKSURL} {
+	for _, u := range []string{c.AuthURL, c.TokenURL, c.JWKSURL, c.APIURL} {
 		if u == "" {
 			continue
 		}
@@ -207,6 +217,7 @@ type idProvider struct {
 	name, label                      string
 	cfg                              *IdPConfig
 	authURL, tokenURL, issuer, scope string
+	apiURL                           string // GitHub: the account from its API, no ID token
 	formPost, pkce, selectAccount    bool
 	keys                             *jwks
 }
@@ -219,8 +230,12 @@ func newIdProviders(a *AuthConfig) map[string]*idProvider {
 		}
 		d := idpDefaults[name]
 		p := &idProvider{name: name, label: d.label, cfg: c, authURL: cmpOr(c.AuthURL, d.auth), tokenURL: cmpOr(c.TokenURL, d.token),
-			issuer: cmpOr(c.Issuer, d.issuer), scope: d.scope, formPost: d.formPost, pkce: d.pkce, selectAccount: d.selectAccount,
-			keys: newJWKS(cmpOr(c.JWKSURL, d.jwks))}
+			issuer: cmpOr(c.Issuer, d.issuer), scope: d.scope, formPost: d.formPost, pkce: d.pkce, selectAccount: d.selectAccount}
+		if d.api != "" {
+			p.apiURL = strings.TrimSuffix(cmpOr(c.APIURL, d.api), "/")
+		} else {
+			p.keys = newJWKS(cmpOr(c.JWKSURL, d.jwks))
+		}
 		out[name] = p
 	}
 	return out
@@ -387,7 +402,8 @@ func (p *idProvider) appleClientSecret(now time.Time) (string, error) {
 	return body + "." + b64url.EncodeToString(sig), nil
 }
 
-// redeem exchanges an authorization code for the ID token.
+// redeem exchanges an authorization code for the ID token (GitHub: the
+// access token).
 func (p *idProvider) redeem(ctx context.Context, code, verifier, redirectURI string) (string, error) {
 	form := url.Values{"client_id": {p.cfg.ClientID}, "grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}}
 	if p.pkce {
@@ -418,17 +434,75 @@ func (p *idProvider) redeem(ctx context.Context, code, verifier, redirectURI str
 	}
 	defer resp.Body.Close()
 	var out struct {
-		IDToken string `json:"id_token"`
-		Error   string `json:"error"`
+		IDToken     string `json:"id_token"`
+		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
 		return "", fmt.Errorf("token endpoint: %s: %w", resp.Status, err)
 	}
-	if resp.StatusCode != http.StatusOK || out.IDToken == "" {
+	tok := out.IDToken
+	if p.apiURL != "" {
+		tok = out.AccessToken
+	}
+	// GitHub answers a bad code with 200 and an error.
+	if resp.StatusCode != http.StatusOK || out.Error != "" || tok == "" {
 		// The error code only: descriptions can echo request data.
 		return "", fmt.Errorf("token endpoint: %s %s", resp.Status, out.Error)
 	}
-	return out.IDToken, nil
+	return tok, nil
+}
+
+// githubIdentity reads a GitHub account with its access token: the
+// subject is its numeric ID (a login can be renamed and then taken by
+// somebody else), the e-mail address its primary one if GitHub verified it.
+func (p *idProvider) githubIdentity(ctx context.Context, token string) (entraIdentity, error) {
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	if err := p.githubGet(ctx, token, "/user", &u); err != nil {
+		return entraIdentity{}, err
+	}
+	if u.ID <= 0 {
+		return entraIdentity{}, errors.New("the account has no ID")
+	}
+	id := entraIdentity{provider: p.name, oid: strconv.FormatInt(u.ID, 10)}
+	var emails []struct {
+		Email             string
+		Primary, Verified bool
+	}
+	if err := p.githubGet(ctx, token, "/user/emails", &emails); err != nil {
+		return entraIdentity{}, err
+	}
+	for _, e := range emails {
+		if e.Primary && e.Verified && upnEntryRE.MatchString(strings.ToLower(e.Email)) {
+			id.upn = strings.ToLower(e.Email)
+		}
+	}
+	return id, nil
+}
+
+func (p *idProvider) githubGet(ctx context.Context, token, path string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.apiURL+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", "longarm-hub") // GitHub refuses requests without one
+	resp, err := entraHTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %s", path, resp.Status)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------- web
@@ -483,7 +557,10 @@ func (h *Hub) signInStart(w http.ResponseWriter, r *http.Request) {
 	}
 	h.setOIDCCookieFor(w, val, int(oidcStateTTL.Seconds()), p.formPost)
 	q := url.Values{"client_id": {p.cfg.ClientID}, "response_type": {"code"}, "redirect_uri": {h.idpRedirectURI(r, p)},
-		"scope": {p.scope}, "state": {st.State}, "nonce": {st.Nonce}}
+		"scope": {p.scope}, "state": {st.State}}
+	if p.apiURL == "" { // the nonce binds an ID token
+		q.Set("nonce", st.Nonce)
+	}
 	if p.formPost {
 		q.Set("response_mode", "form_post")
 	}
@@ -539,14 +616,20 @@ func (h *Hub) idpCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	idToken, err := p.redeem(ctx, params.Get("code"), st.Verifier, h.idpRedirectURI(r, p))
+	token, err := p.redeem(ctx, params.Get("code"), st.Verifier, h.idpRedirectURI(r, p))
 	if err != nil {
 		h.log.Warn("web sign-in: code redemption failed", "provider", p.name, "err", err, "remote", ip)
 		h.entraPage(w, http.StatusBadGateway, "The hub could not complete the sign-in with "+p.label+": "+err.Error(), "")
 		return
 	}
-	id, err := p.verifyIDToken(ctx, idToken, st.Nonce, time.Now())
-	if err != nil {
+	var id entraIdentity
+	if p.apiURL != "" {
+		if id, err = p.githubIdentity(ctx, token); err != nil {
+			h.log.Warn("web sign-in: reading the account failed", "provider", p.name, "err", err, "remote", ip)
+			h.entraPage(w, http.StatusBadGateway, "The hub could not read your "+p.label+" account: "+err.Error(), "")
+			return
+		}
+	} else if id, err = p.verifyIDToken(ctx, token, st.Nonce, time.Now()); err != nil {
 		h.log.Warn("web sign-in: ID token rejected", "provider", p.name, "err", err, "remote", ip)
 		h.entraPage(w, http.StatusUnauthorized, "The ID token was rejected: "+err.Error(), "")
 		return

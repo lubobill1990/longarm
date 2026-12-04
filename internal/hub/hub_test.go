@@ -82,7 +82,7 @@ func TestStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.SchemaVersion() != 6 { // 1 initial, 2 release channels/signatures (P2), 3 tenants, 4 port links, 5 audit attribution, 6 node IDs
+	if st.SchemaVersion() != 7 { // 1 initial, 2 release channels/signatures (P2), 3 tenants, 4 port links, 5 audit attribution, 6 node IDs, 7 traffic history
 		st.Close()
 		t.Fatalf("schema %d", st.SchemaVersion())
 	}
@@ -131,7 +131,7 @@ func TestStore(t *testing.T) {
 	if len(nodes) != 1 || nodes[0].Labels["a"] != "b" {
 		t.Fatalf("nodes %v", nodes)
 	}
-	if v, _ := st.Meta("schema_version"); v != "6" {
+	if v, _ := st.Meta("schema_version"); v != "7" {
 		t.Fatal(v)
 	}
 }

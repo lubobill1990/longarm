@@ -70,6 +70,7 @@ type hubAgent struct {
 	tailnet   *tailnetLegs
 	relay     *relayLeg    // nil: no hub relay leg (relayleg.go)
 	links     *linkManager // port links (nil in tests)
+	peers     *peerTraffic // connections from other nodes (nil in tests)
 	channel   string
 	connected atomic.Bool // a session reached the welcome at least once
 	log       *slog.Logger
@@ -569,6 +570,8 @@ func (a *hubAgent) session(ctx context.Context) error {
 	defer metricsT.Stop()
 	slowT := time.NewTicker(2 * time.Second) // audit tail, job resync, renewal
 	defer slowT.Stop()
+	peersT := time.NewTicker(peerTrafficEvery) // peertraffic.go
+	defer peersT.Stop()
 	a.maybeRenew(sctx, conn)
 	for {
 		changed := a.spaces.Changed()
@@ -585,6 +588,12 @@ func (a *hubAgent) session(ctx context.Context) error {
 			a.reportJobs(sent, true)
 			auditOff = a.forwardAudit(auditOff)
 			a.maybeRenew(sctx, conn)
+		case <-peersT.C:
+			if a.peers != nil {
+				if g := a.peers.growth(); g != nil {
+					a.send(&pb.NodeReport{Msg: &pb.NodeReport_PeerTraffic{PeerTraffic: g}}, false)
+				}
+			}
 		}
 	}
 }

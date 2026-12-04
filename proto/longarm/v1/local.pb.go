@@ -1039,9 +1039,11 @@ type ClientJobsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Worker        string                 `protobuf:"bytes,1,opt,name=worker,proto3" json:"worker,omitempty"`
 	Mine          bool                   `protobuf:"varint,2,opt,name=mine,proto3" json:"mine,omitempty"`
-	Active        bool                   `protobuf:"varint,3,opt,name=active,proto3" json:"active,omitempty"` // only non-terminal jobs
-	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	Active        bool                   `protobuf:"varint,3,opt,name=active,proto3" json:"active,omitempty"`   // only non-terminal jobs
+	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`     // a page (FleetJobsRequest.limit: 0 = 10)
 	Summary       bool                   `protobuf:"varint,5,opt,name=summary,proto3" json:"summary,omitempty"` // FleetJobsRequest.summary: details by GET /v1/jobs/{id}
+	Before        string                 `protobuf:"bytes,6,opt,name=before,proto3" json:"before,omitempty"`    // the next page: FleetJobsResponse.next
+	Full          bool                   `protobuf:"varint,7,opt,name=full,proto3" json:"full,omitempty"`       // whole jobs (FleetJobsRequest.full)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1107,6 +1109,20 @@ func (x *ClientJobsRequest) GetLimit() int32 {
 func (x *ClientJobsRequest) GetSummary() bool {
 	if x != nil {
 		return x.Summary
+	}
+	return false
+}
+
+func (x *ClientJobsRequest) GetBefore() string {
+	if x != nil {
+		return x.Before
+	}
+	return ""
+}
+
+func (x *ClientJobsRequest) GetFull() bool {
+	if x != nil {
+		return x.Full
 	}
 	return false
 }
@@ -1637,13 +1653,15 @@ const file_longarm_v1_local_proto_rawDesc = "" +
 	"\x04node\x18\b \x01(\v2\x14.longarm.v1.NodeInfoR\x04node\x12\x14\n" +
 	"\x05error\x18\t \x01(\tR\x05error\x12\x17\n" +
 	"\amy_jobs\x18\n" +
-	" \x01(\x05R\x06myJobs\"\x87\x01\n" +
+	" \x01(\x05R\x06myJobs\"\xb3\x01\n" +
 	"\x11ClientJobsRequest\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12\x12\n" +
 	"\x04mine\x18\x02 \x01(\bR\x04mine\x12\x16\n" +
 	"\x06active\x18\x03 \x01(\bR\x06active\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x18\n" +
-	"\asummary\x18\x05 \x01(\bR\asummary\"k\n" +
+	"\asummary\x18\x05 \x01(\bR\asummary\x12\x16\n" +
+	"\x06before\x18\x06 \x01(\tR\x06before\x12\x12\n" +
+	"\x04full\x18\a \x01(\bR\x04full\"k\n" +
 	"\x11ClientLogsRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06worker\x18\x02 \x01(\tR\x06worker\x12\x16\n" +

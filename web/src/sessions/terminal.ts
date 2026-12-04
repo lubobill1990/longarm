@@ -16,6 +16,8 @@ export interface Term {
   focus(): void
   /** the program asked for bracketed paste (a paste goes between marks) */
   bracketedPaste?(): boolean
+  /** another font size (px); fit() after it for the new cols / rows */
+  setFontSize?(px: number): void
   dispose(): void
 }
 
@@ -92,29 +94,42 @@ export function termTheme(el: HTMLElement): ITheme {
 }
 
 /**
- * One finger scrolls (the phone app): the scrollback on the normal screen;
- * a full-screen program (the alternate screen: vim, less, Claude Code)
- * gets wheel reports when it asked for the mouse, else arrow keys - what a
- * mouse wheel does in a desktop terminal. A tap is a click for a program
+ * One finger scrolls (the phone app) as a mouse wheel does in a desktop
+ * terminal: a program that asked for the mouse (Claude Code, Copilot CLI -
+ * on either screen, and only while they ask) gets wheel reports at the
+ * cell under the finger; otherwise the scrollback on the normal screen,
+ * arrow keys on the alternate one (vim, less). A tap is a click for a program
  * that asked for the mouse (Claude Code, Copilot CLI): tapClick.
  */
-export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) => void) {
+export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) => void, pinch?: Pinch) {
   el.style.touchAction = 'none' // the page doesn't scroll under it
   let lastY: number | undefined
   let acc = 0
   let start: { x: number; y: number; t: number } | undefined // a tap, until the finger moves
+  let at: { x: number; y: number } | undefined // where the finger went down: the wheel's cell
+  let span0 = 0 // two fingers: their first distance (a pinch: the font size)
   el.addEventListener(
     'touchstart',
     (e) => {
       lastY = e.touches.length === 1 ? e.touches[0].clientY : undefined
       acc = 0
       start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : undefined
+      at = start
+      if (e.touches.length === 2 && pinch) {
+        span0 = span(e.touches)
+        pinch('start', 1)
+      }
     },
     { passive: true },
   )
   el.addEventListener(
     'touchmove',
     (e) => {
+      if (e.touches.length === 2 && span0 > 0 && pinch) {
+        e.preventDefault()
+        pinch('move', span(e.touches) / span0)
+        return
+      }
       if (lastY === undefined || e.touches.length !== 1) return
       e.preventDefault()
       const y = e.touches[0].clientY
@@ -125,7 +140,8 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
       const lines = Math.trunc(acc / cell) // > 0: the finger went down - back in time
       if (lines === 0) return
       acc -= lines * cell
-      scrollBy(term, lines, send)
+      const screen = term.element?.querySelector('.xterm-screen')
+      scrollBy(term, lines, send, screen && at ? cellAt(term, screen.getBoundingClientRect(), at.x, at.y) : undefined)
     },
     { passive: false },
   )
@@ -133,6 +149,10 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
     'touchend',
     (e) => {
       lastY = undefined
+      if (span0 > 0 && e.touches.length < 2) {
+        span0 = 0
+        pinch?.('end', 1)
+      }
       const p = e.changedTouches[0]
       if (start && p && e.touches.length === 0 && Date.now() - start.t < TAP_MS) {
         const screen = term.element?.querySelector('.xterm-screen')
@@ -143,6 +163,11 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
     { passive: true },
   )
 }
+
+/** Pinch: two fingers on the terminal - their distance over the first one (the phone app's font size). */
+export type Pinch = (phase: 'start' | 'move' | 'end', scale: number) => void
+
+const span = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1
 
 const TAP_SLOP = 10 // px a tap may move
 const TAP_MS = 500
@@ -161,32 +186,40 @@ export function tapClick(
 ): boolean {
   const mode = term.modes.mouseTrackingMode
   if (mode === 'none' || !r.width || !r.height) return false
-  const clamp = (v: number, max: number) => Math.min(Math.max(v, 1), max)
-  const col = clamp(Math.floor(((x - r.left) / r.width) * term.cols) + 1, term.cols)
-  const row = clamp(Math.floor(((y - r.top) / r.height) * term.rows) + 1, term.rows)
+  const { col, row } = cellAt(term, r, x, y)
   send(`\x1b[<0;${col};${row}M` + (mode === 'x10' ? '' : `\x1b[<0;${col};${row}m`))
   return true
 }
 
-/** scrollBy: lines > 0 up (older), < 0 down. */
-export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'>, lines: number, send: (s: string) => void) {
-  if (term.buffer.active.type === 'normal') {
-    term.scrollLines(-lines)
-    return
+/** cellAt: the cell (1-based) under (x, y) in the screen's rectangle r. */
+export function cellAt(term: Pick<Terminal, 'cols' | 'rows'>, r: { left: number; top: number; width: number; height: number }, x: number, y: number) {
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, 1), max)
+  return {
+    col: clamp(Math.floor(((x - r.left) / r.width) * term.cols) + 1, term.cols),
+    row: clamp(Math.floor(((y - r.top) / r.height) * term.rows) + 1, term.rows),
   }
+}
+
+/** scrollBy: lines > 0 up (older), < 0 down; at: the cell for wheel reports (1;1 without). */
+export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'>, lines: number, send: (s: string) => void, at?: { col: number; row: number }) {
   const n = Math.abs(lines)
   if (term.modes.mouseTrackingMode !== 'none') {
-    send(`\x1b[<${lines > 0 ? 64 : 65};1;1M`.repeat(n)) // SGR wheel up / down
+    const c = at ?? { col: 1, row: 1 }
+    send(`\x1b[<${lines > 0 ? 64 : 65};${c.col};${c.row}M`.repeat(n)) // SGR wheel up / down
+    return
+  }
+  if (term.buffer.active.type === 'normal') {
+    term.scrollLines(-lines)
     return
   }
   const app = term.modes.applicationCursorKeysMode
   send((lines > 0 ? (app ? '\x1bOA' : '\x1b[A') : app ? '\x1bOB' : '\x1b[B').repeat(n))
 }
 
-export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}): Term {
+export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSize?: number; pinch?: Pinch } = {}): Term {
   const term = new Terminal({
     fontFamily: token(el, '--mono', 'monospace'),
-    fontSize: opts.touch ? 12 : 13,
+    fontSize: opts.fontSize ?? (opts.touch ? 12 : 13),
     // touch (the phone app): the soft keyboard types into an input of its
     // own (mobile/KeyInput) - xterm's hidden textarea mangles composition
     // input on Android (letters doubled) and pops the keyboard on every tap
@@ -208,7 +241,19 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
   term.attachCustomKeyEventHandler((e) => clipboardKey(term, e))
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
-  if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))))
+  if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))), opts.pinch)
+  if (opts.touch) {
+    // xterm focuses its hidden textarea on a tap: on a phone that brings up
+    // the keyboard - the key bar's button does that (mobile/KeyBar)
+    const ta = term.textarea
+    if (ta) {
+      ta.setAttribute('inputmode', 'none')
+      ta.readOnly = true
+      ta.disabled = true // xterm's own focus() calls can't take it
+      ta.tabIndex = -1
+      ta.addEventListener('focus', () => ta.blur())
+    }
+  }
   return {
     write: (d) => term.write(d),
     reset: () => term.reset(),
@@ -225,6 +270,9 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean } = {}):
     size: () => ({ cols: term.cols, rows: term.rows }),
     focus: () => term.focus(),
     bracketedPaste: () => term.modes.bracketedPasteMode,
+    setFontSize: (px) => {
+      if (term.options.fontSize !== px) term.options.fontSize = px
+    },
     dispose: () => {
       themed.disconnect()
       term.dispose()

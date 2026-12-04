@@ -1956,10 +1956,11 @@ without a public HTTPS panel, which fail with a message asking for it.
 (`--ca-fingerprint`, else trust on first use with a warning).
 
 
-## Sign-in with Google, Apple and personal Microsoft accounts
+## Sign-in with Google, Apple, GitHub and personal Microsoft accounts
 
-With `[auth.google]`, `[auth.apple]` or `[auth.microsoft]` (docs/usage.md
-"Sign in with a Google, Apple or personal Microsoft account") the hub
+With `[auth.google]`, `[auth.apple]`, `[auth.github]` or `[auth.microsoft]`
+(docs/usage.md "Sign in with a Google, Apple, GitHub or personal Microsoft
+account") the hub
 vouches for whoever the provider vouches for, like with Entra, through the
 web sign-in only (the panel, and `/link` for devices and workers):
 
@@ -1978,6 +1979,12 @@ web sign-in only (the panel, and `/link` for devices and workers):
   audience = the hub's `client_id`, expiry and not-before, nonce, a subject;
   for `[auth.microsoft]` the consumer tenant
   (`9188040d-6c67-4c5b-b47c-a35d26f2fe1d`): work accounts are refused there.
+- **GitHub has no ID token** (an OAuth app, not OpenID Connect): the hub
+  redeems the code (client secret, PKCE; no nonce) for an access token
+  with `read:user user:email`, reads `/user` and `/user/emails` from
+  GitHub's API over TLS and drops the token. The subject is the account's
+  numeric ID, never its login (logins can be renamed and taken by somebody
+  else); the address is the primary one, only if GitHub marks it verified.
 - **Identity = provider + subject**, never the e-mail address: an address
   that changes or is reassigned doesn't move an account to another user.
   The address names the user and is matched against `admins` / `allowed`
