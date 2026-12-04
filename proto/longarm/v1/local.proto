@@ -188,8 +188,10 @@ message ClientJobsRequest {
   string worker = 1;
   bool mine = 2;
   bool active = 3; // only non-terminal jobs
-  int32 limit = 4;
+  int32 limit = 4; // a page (FleetJobsRequest.limit: 0 = 10)
   bool summary = 5; // FleetJobsRequest.summary: details by GET /v1/jobs/{id}
+  string before = 6; // the next page: FleetJobsResponse.next
+  bool full = 7; // whole jobs (FleetJobsRequest.full)
 }
 
 message ClientLogsRequest {

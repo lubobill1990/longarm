@@ -25,6 +25,7 @@ import type {
   Team,
   TenantUser,
   ToolSpec,
+  TrafficHistory,
 } from './types'
 
 const enc = encodeURIComponent
@@ -134,12 +135,14 @@ export const hubApi = {
   authInfo: () => get<{ entra?: boolean; mode?: string; providers?: AuthProvider[]; feedback_url?: string; repo_url?: string }>('/auth/info'),
   /** the newest release of a channel (stable when none: preview, dev) */
   latestRelease: (channel?: string) => get<LatestRelease>(`/releases/latest.json${channel && channel !== 'stable' ? `?channel=${channel}` : ''}`),
-  jobs: (q: { worker?: string; states?: string[]; limit?: number } = {}) => {
+  /** a page of job summaries, newest first (the hub's default: 10); next continues (before) */
+  jobs: (q: { worker?: string; states?: string[]; limit?: number; before?: string } = {}) => {
     const p = new URLSearchParams()
     if (q.worker) p.set('worker', q.worker)
     for (const s of q.states ?? []) p.append('state', s)
     if (q.limit) p.set('limit', String(q.limit))
-    return get<{ jobs?: FleetJob[] }>(`/api/jobs?${p}`).then((r) => r.jobs ?? [])
+    if (q.before) p.set('before', q.before)
+    return get<{ jobs?: FleetJob[]; next?: string }>(`/api/jobs?${p}`).then((r) => ({ jobs: r.jobs ?? [], next: r.next ?? '' }))
   },
   job: (id: string, worker?: string) => get<FleetJob>(`/api/jobs/${enc(id)}${worker ? `?worker=${enc(worker)}` : ''}`),
   submit: (body: { worker: string; command: string; name?: string; cwd?: string; require?: Record<string, string> }) =>
@@ -159,6 +162,9 @@ export const hubApi = {
   },
   // administrators: per-user counts of machines, no names (audited)
   fleetSummary: (rows = false) => get<FleetSummary>(`/api/admin/summary${rows ? '?rows=1' : ''}`),
+  // bytes per bucket (hour, day, all) and the columns in by (kind, user, node, detail)
+  trafficHistory: (days: number, step: 'hour' | 'day' | 'all', by: string[]) =>
+    get<TrafficHistory>(`/api/traffic/history?days=${days}&step=${step}&by=${by.join(',')}`),
   history: () => get<{ nodes?: { node: string; node_id?: string; points?: MetricsPoint[] }[] }>('/api/history').then((r) => r.nodes ?? []),
   links: () => get<{ reports?: LinkReport[] }>('/api/links').then((r) => r.reports ?? []),
   // port links (longarm link): the login's own, administrators see everybody's

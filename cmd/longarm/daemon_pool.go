@@ -141,12 +141,15 @@ var poolMaxDirect = func() int {
 	return 32
 }()
 
-// poolSideLoops reports links to the hub and counts this client's jobs.
+// poolSideLoops reports links to the hub, and counts this client's jobs
+// while the hub's job events don't (myLive: no list polled then).
 func (d *daemon) poolSideLoops(ctx context.Context) {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	for {
-		d.countMyJobs(ctx)
+		if !d.myLive.Load() {
+			d.countMyJobs(ctx)
+		}
 		if h := d.s.optionalHub(ctx); h != nil {
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			if _, err := h.Fleet().ReportLinks(cctx, d.mon.LinkReport()); err != nil && status.Code(err) != codes.Unimplemented && hubUnavailable(err) {
@@ -172,8 +175,11 @@ func activeState(s pb.JobState) bool {
 	return false
 }
 
+// myJobsPage bounds the active jobs one count asks for.
+const myJobsPage = 200
+
 func (d *daemon) countMyJobs(ctx context.Context) {
-	r, err := d.ListJobs(ctx, &pb.ClientJobsRequest{Mine: true, Active: true})
+	r, err := d.ListJobs(ctx, &pb.ClientJobsRequest{Mine: true, Active: true, Limit: myJobsPage})
 	if err != nil {
 		return
 	}
@@ -181,6 +187,53 @@ func (d *daemon) countMyJobs(ctx context.Context) {
 	for _, j := range r.Jobs {
 		counts[j.Worker]++
 	}
+	d.mon.SetMyJobs(counts)
+}
+
+// seedMyJobs starts the count of this client's active jobs from one list,
+// for the job events that follow (myJobEvent) to keep.
+func (d *daemon) seedMyJobs(ctx context.Context) {
+	r, err := d.ListJobs(ctx, &pb.ClientJobsRequest{Mine: true, Active: true, Limit: myJobsPage})
+	if err != nil {
+		return
+	}
+	d.myMu.Lock()
+	d.myActive = map[string]string{}
+	for _, j := range r.Jobs {
+		d.myActive[j.Worker+"/"+j.GetJob().GetSpec().GetId()] = j.Worker
+	}
+	d.myMu.Unlock()
+	d.myLive.Store(true)
+	d.publishMyJobs()
+}
+
+// myJobEvent follows a job event in the count of this client's active jobs.
+func (d *daemon) myJobEvent(fj *pb.FleetJob) {
+	if !d.myLive.Load() || fj.GetJob().GetSpec().GetSubmittedBy() != d.identity() {
+		return
+	}
+	k := fj.Worker + "/" + fj.GetJob().GetSpec().GetId()
+	d.myMu.Lock()
+	_, had := d.myActive[k]
+	active := activeState(fj.GetJob().GetState())
+	if active {
+		d.myActive[k] = fj.Worker
+	} else {
+		delete(d.myActive, k)
+	}
+	d.myMu.Unlock()
+	if had != active {
+		d.publishMyJobs()
+	}
+}
+
+func (d *daemon) publishMyJobs() {
+	counts := map[string]int32{}
+	d.myMu.Lock()
+	for _, w := range d.myActive {
+		counts[w]++
+	}
+	d.myMu.Unlock()
 	d.mon.SetMyJobs(counts)
 }
 
@@ -276,13 +329,21 @@ func (d *daemon) ListJobs(ctx context.Context, req *pb.ClientJobsRequest) (*pb.F
 					out.Jobs = append(out.Jobs, j)
 				}
 			}
+			out.Next = r.Next // a page; "" from older hubs (everything came)
 			return limitJobs(out, req.Limit), nil
 		}
 		if hubUnavailable(err) {
 			d.s.hubDown(err)
 		}
 	}
-	// Without the hub: ask each worker (in parallel).
+	// Without the hub: ask each worker (in parallel) - the newest page
+	// only (workers don't page; the hub's cursors are the hub's).
+	if req.Before != "" {
+		return out, nil
+	}
+	if req.Limit <= 0 {
+		req.Limit = 10
+	}
 	names := d.mon.Workers()
 	if req.Worker != "" {
 		names = []string{req.Worker}
@@ -299,7 +360,7 @@ func (d *daemon) ListJobs(ctx context.Context, req *pb.ClientJobsRequest) (*pb.F
 			}
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			r, err := c.Jobs().List(cctx, &pb.ListJobsRequest{States: states, Limit: 200})
+			r, err := c.Jobs().List(cctx, &pb.ListJobsRequest{States: states, Limit: req.Limit})
 			if err != nil {
 				return
 			}
@@ -326,7 +387,7 @@ func (d *daemon) ListJobs(ctx context.Context, req *pb.ClientJobsRequest) (*pb.F
 // the limit (the caller filters and limits what comes back either way).
 func myHubJobs(ctx context.Context, list func(context.Context, *pb.FleetJobsRequest, ...grpc.CallOption) (*pb.FleetJobsResponse, error),
 	req *pb.ClientJobsRequest, states []pb.JobState, me string) (*pb.FleetJobsResponse, error) {
-	fr := &pb.FleetJobsRequest{Worker: req.Worker, States: states, Limit: req.Limit, Summary: req.Summary}
+	fr := &pb.FleetJobsRequest{Worker: req.Worker, States: states, Limit: req.Limit, Summary: req.Summary, Before: req.Before, Full: req.Full}
 	if req.Mine {
 		fr.SubmittedBy = me
 	}
@@ -472,7 +533,7 @@ func (d *daemon) poolGateway(mux *http.ServeMux) {
 		q := r.URL.Query()
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		res, err := d.ListJobs(r.Context(), &pb.ClientJobsRequest{Worker: q.Get("worker"), Mine: flag(r, "mine"),
-			Active: flag(r, "active"), Limit: int32(limit), Summary: flag(r, "summary")})
+			Active: flag(r, "active"), Limit: int32(limit), Summary: flag(r, "summary"), Before: q.Get("before"), Full: flag(r, "full")})
 		localapi.WriteProto(w, res, err)
 	})
 	// one job in full: what a summary list (summary=1) leaves out

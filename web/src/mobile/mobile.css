@@ -411,6 +411,7 @@
   .m-head-right {
     display: flex;
     justify-content: flex-end;
+    gap: 6px;
   }
 
   /* the machines: cards with the latest numbers and their buttons */
@@ -540,13 +541,21 @@
     background: var(--m-fill-down);
   }
   /* reconnecting (back from another app): a quiet note, not an error */
+  /* over the page, under the header: nothing below it moves */
   .m-reconnect {
+    position: fixed;
+    z-index: 6;
+    top: calc(64px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 32px);
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 14px;
-    margin-bottom: 10px;
-    border-radius: 14px;
+    padding: 10px 16px;
+    border-radius: 16px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
     background: var(--m-raised);
     color: var(--text-2);
     font-size: 14px;
@@ -716,5 +725,119 @@
   & .m-app .m-btn.danger,
   & .m-desk .m-btn.danger {
     color: var(--red-ink, var(--red));
+  }
+}
+
+/* the terminal's font size: Aa in its bar, a panel under it */
+:root[data-app="tray"] {
+  & .m-aa {
+    font: 600 14px var(--font, system-ui);
+  }
+  & .m-app .m-aa.on {
+    --btn: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & .m-fontpanel {
+    position: absolute;
+    z-index: 7;
+    top: calc(52px + env(safe-area-inset-top));
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 16px;
+    background: var(--m-raised);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+  }
+  & .m-fontsize {
+    min-width: 24px;
+    text-align: center;
+    font-size: 15px;
+  }
+  & .m-app .m-key:disabled,
+  & .m-app .m-link:disabled {
+    opacity: 0.4;
+  }
+}
+
+/* a session being stopped: dimmed, its button says so */
+:root[data-app="tray"] {
+  & .m-session[data-stopping] {
+    opacity: 0.55;
+  }
+  & .m-app .m-stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & .m-app .m-stop:disabled {
+    opacity: 1;
+    color: var(--text-2);
+  }
+  & .m-spin.small {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+  }
+}
+
+/* the key bar's own keys (Shortcuts.tsx): the editor over the toolbar */
+:root[data-app="tray"] {
+  & .m-shortcuts {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 8px;
+    padding: 10px;
+    border-radius: 16px;
+    background: var(--m-well);
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  & :is(.m-app, .m-desk) .m-shortcuts .m-chip {
+    height: 30px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 15px;
+    background: var(--m-fill);
+    color: var(--text);
+    font-size: 13px;
+  }
+  & :is(.m-app, .m-desk) .m-shortcuts .m-chip.on {
+    background: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & :is(.m-app, .m-desk) .m-shortcuts .m-chip.small {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  & .m-chip-del {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--mono, monospace);
+  }
+  & :is(.m-app, .m-desk) .m-chip-del button {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--m-fill-down);
+    color: var(--text);
+  }
+  & :is(.m-app, .m-desk) input.m-shortcut-char {
+    width: 64px;
+    height: 30px;
+    padding: 0 8px;
+    text-align: center;
+    background: var(--m-raised);
+  }
+  & .m-key.mine {
+    font-family: var(--mono, monospace);
+    font-size: 12px;
   }
 }

@@ -15,7 +15,9 @@ failing assertion.
 | `e2e TestUITraySmoke` | macos-latest | (#113) |
 | `e2e TestNodeIDs/rename_and_dispatch` | ubuntu-latest | the hub recorded the rename before the worker's listeners served the new certificate; fixed in #113 by waiting for the new name to answer |
 | `e2e TestProgramsFixtures` | ubuntu-latest | `worker-ls.json: nodes[].toolchain.updated_at is missing`: captured before the worker's first inventory; fixed by waiting for it |
-| `e2e TestExternalRelay` | ubuntu-latest (#118), windows-latest (#127) | `timed out waiting for wa online on both relays` (ext_relay_test.go:158) |
+| `e2e TestRemoteDesktop` | windows-latest (main after #219) | `panic: invalid memory address or nil pointer dereference` in the H.264 decoder's GetOutputAvailableType call (`screen/codec_windows.go:119` `pickNV12`, via `capture_windows.go:75` `comCall`), not the "no type" case #215 handles: the runner's Media Foundation decoder crashes inside the call - look at the object the call goes to (a released or half-initialized decoder) |
+| `web confirm.test.tsx` "with a host: our dialog, never the webview native one" | ubuntu-latest (main after #219) | `Test timed out in 5000ms` |
+| `e2e TestExternalRelay` | ubuntu-latest (#118), windows-latest (#127), macos-latest (#220) | `timed out waiting for wa online on both relays` (ext_relay_test.go:158) |
 | `e2e TestOldWorkerPortLinks/direct` | macos-latest (#115), ubuntu-latest (#127) | `timed out waiting for ow -> nw (direct): the path in link ls` (compat_old_test.go:775); the relayed links of the same test were up |
 | `e2e TestUIPanelAPI` | macos-latest (main after #142) | `auto submit 429 … wa: free 1.8 GB - reserved 0.0 GB < 2.0 GB needed`: the runner's free memory under the job's 2 GB gate; the test could ask for less |
 | `e2e TestUITraySmoke` | windows-latest (#142) | the daemon answered `0 workers, source none` before its first pool view; fixed in #142 (the smoke check waits for it) |

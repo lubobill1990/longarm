@@ -43,6 +43,7 @@ type AuthConfig struct {
 	Microsoft IdPConfig   `toml:"microsoft"` // personal Microsoft accounts
 	Google    IdPConfig   `toml:"google"`
 	Apple     IdPConfig   `toml:"apple"`
+	GitHub    IdPConfig   `toml:"github"` // a GitHub OAuth app
 }
 
 func (a *AuthConfig) applyDefaults() error {
