@@ -18,6 +18,7 @@ import { NodesPage } from './NodesPage'
 import { PortLinksPage } from './PortLinksPage'
 import { ProfilesPage } from './ProfilesPage'
 import { TenantsPage } from './TenantsPage'
+import { TrafficPage } from './TrafficPage'
 import { UsersPage } from './UsersPage'
 
 // its own chunk (fonts, illustrations): the panel pages and the tray don't load it
@@ -28,6 +29,7 @@ const LandingPage = lazy(() => import('../landing/LandingPage'))
 const ADMIN_NAV: [string, string][] = [
   ['/nodes', 'Nodes'],
   ['/fleet', 'Fleet'],
+  ['/traffic', 'Traffic'],
   ['/jobs', 'Jobs'],
   ['/joincodes', 'Add machine'],
   ['/tenants', 'People'],
@@ -46,6 +48,7 @@ const USER_NAV: [string, string][] = [
   ['/machines', 'My machines'],
   ['/nodes', 'Nodes'],
   ['/port-links', 'Port links'],
+  ['/traffic', 'Traffic'],
   ['/get', 'Get Longarm'],
   ['/me', 'Me'],
 ]
@@ -139,6 +142,7 @@ export function PanelApp() {
           {page === '/get' && <GetPage me={me} />}
           {!admin && page === '/machines' && <MachinesPage me={me} />}
           {admin && page === '/fleet' && <FleetPage />}
+          {page === '/traffic' && <TrafficPage admin={admin} />}
           {admin && page === '/joincodes' && <JoinCodesPage me={me} />}
           {admin && page === '/tenants' && <TenantsPage me={me} />}
           {admin && page === '/profiles' && <ProfilesPage />}

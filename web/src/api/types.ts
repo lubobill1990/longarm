@@ -462,6 +462,34 @@ export interface UserFleetSummary {
   versions?: VersionCount[] // with rows: the user's machines by version - aggregates only
 }
 
+/** A row of GET /api/traffic/history (internal/hub/traffichistory.go). */
+export interface TrafficHistoryRow {
+  t: string // the bucket's start
+  kind?: string // grpc, relay, http; p2p: between machines
+  user?: string
+  node?: string // "(other users)": machines an administrator doesn't see
+  node_id?: string
+  detail?: string // grpc: the method; http: api, panel, signin, downloads, meta
+  bytes_in: number
+  bytes_out: number
+}
+
+/** GET /api/traffic/history: bytes per bucket and the chosen columns. */
+export interface TrafficHistory {
+  since: string
+  until: string
+  step: 'hour' | 'day' | 'all'
+  by: string[]
+  user?: string // whose rows ("" = everybody's: an administrator)
+  rows: TrafficHistoryRow[]
+  bytes_in: number // the hub's own (grpc, relay, http)
+  bytes_out: number
+  p2p_bytes_in?: number // between machines: not the hub's (kind p2p)
+  p2p_bytes_out?: number
+  egress_usd_per_gb?: number
+  egress_usd?: number
+}
+
 export interface FleetSummary {
   time?: string
   users?: UserFleetSummary[]

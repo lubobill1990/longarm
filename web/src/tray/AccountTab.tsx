@@ -17,7 +17,7 @@ import { ErrorBox, useAction } from '../components/common'
 import { IconExternal, IconFeedback, IconUser } from '../components/icons'
 import { feedbackURL } from '../lib/feedback'
 import { Banner } from './ui'
-import { AddHubCard } from './Hubs'
+import { HubsCard, RemoveHub } from './Hubs'
 
 /**
  * longarm-tray's account tab: "Sign in" (one code, one
@@ -80,7 +80,9 @@ export function AccountTab({ info, onChange }: { info: TrayInfo; onChange?: () =
             <>
               <AccountCard acct={acct} info={info} onChange={onChange} onStarted={setSt} />
               {info.hub && (
-                <AddHubCard
+                <HubsCard
+                  info={info}
+                  onChange={onChange}
                   onStarted={(s) => {
                     setSt(s)
                     onChange?.()
@@ -89,6 +91,8 @@ export function AccountTab({ info, onChange }: { info: TrayInfo; onChange?: () =
               )}
             </>
           )}
+          {/* a hub not signed in to (yet): it can go from here; signed in, the Hubs card has Remove */}
+          {acct.needed && info.hub && info.hub !== 'default' && <RemoveHub hub={info.hub} onChange={onChange} />}
         </>
       )}
       {acct.roles && <RolesCard acct={acct} info={info} cur={acct.roles} busy={running} onChange={onChange} />}
@@ -290,7 +294,7 @@ function SignInProgress({ st }: { st: SignInState }) {
             >
               {c.url}
             </a>
-            . Sign in there (Microsoft, Google or Apple account) and enter this code:
+            . Sign in there (Microsoft, Google, Apple or GitHub account) and enter this code:
           </p>
           <div className="signin-codebox">
             <div className="signin-code mono" data-testid="signin-code">
@@ -434,7 +438,7 @@ function AccountCard({
           <button
             data-testid="signin-again"
             disabled={busy}
-            title="Sign in again as another account (Microsoft, Google or Apple): this machine becomes that account's"
+            title="Sign in again as another account (Microsoft, Google, Apple or GitHub): this machine becomes that account's"
             onClick={async () => {
               const r = await run(() => trayApi.signinStart())
               if (r) onStarted?.(r)

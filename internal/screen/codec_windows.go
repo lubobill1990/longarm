@@ -114,7 +114,9 @@ func openH264Decoder(w, h int, mgr *comObj) (*comObj, error) {
 func pickNV12(dec *comObj) (texW, texH, stride int, err error) {
 	for i := 0; ; i++ {
 		var t *comObj
-		if r := comCall(dec, slotMFTGetOutputAvailType, 0, uintptr(i), uintptr(unsafe.Pointer(&t))); int32(r) < 0 {
+		// S_OK with no type (a CI runner's decoder, the second time it was
+		// asked) ends the list as an error does: not a crash.
+		if r := comCall(dec, slotMFTGetOutputAvailType, 0, uintptr(i), uintptr(unsafe.Pointer(&t))); int32(r) < 0 || t == nil {
 			return 0, 0, 0, fmt.Errorf("the decoder offers no NV12 output: HRESULT 0x%08X", uint32(r))
 		}
 		var sub windows.GUID
@@ -171,7 +173,10 @@ func newH264Decoder(w, h int) (VideoDecoder, error) {
 		return nil, err
 	}
 	d := &swDecoder{dec: dec, w: w, h: h, bgra: make([]byte, w*h*4)}
-	d.texW, d.texH, d.strd, _ = pickNV12(dec)
+	if d.texW, d.texH, d.strd, err = pickNV12(dec); err != nil {
+		release(dec)
+		return nil, err
+	}
 	d.sizeOut()
 	return d, nil
 }

@@ -1281,6 +1281,7 @@ type NodeReport struct {
 	//	*NodeReport_Update
 	//	*NodeReport_Reply
 	//	*NodeReport_PortLinks
+	//	*NodeReport_PeerTraffic
 	Msg           isNodeReport_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1404,6 +1405,15 @@ func (x *NodeReport) GetPortLinks() *PortLinkReport {
 	return nil
 }
 
+func (x *NodeReport) GetPeerTraffic() *PeerTraffic {
+	if x != nil {
+		if x, ok := x.Msg.(*NodeReport_PeerTraffic); ok {
+			return x.PeerTraffic
+		}
+	}
+	return nil
+}
+
 type isNodeReport_Msg interface {
 	isNodeReport_Msg()
 }
@@ -1447,6 +1457,12 @@ type NodeReport_PortLinks struct {
 	PortLinks *PortLinkReport `protobuf:"bytes,9,opt,name=port_links,json=portLinks,proto3,oneof"`
 }
 
+type NodeReport_PeerTraffic struct {
+	// What other nodes' connections to this worker carried since the
+	// last report (the hub's traffic history, kind p2p).
+	PeerTraffic *PeerTraffic `protobuf:"bytes,10,opt,name=peer_traffic,json=peerTraffic,proto3,oneof"`
+}
+
 func (*NodeReport_Hello) isNodeReport_Msg() {}
 
 func (*NodeReport_Metrics) isNodeReport_Msg() {}
@@ -1465,6 +1481,134 @@ func (*NodeReport_Reply) isNodeReport_Msg() {}
 
 func (*NodeReport_PortLinks) isNodeReport_Msg() {}
 
+func (*NodeReport_PeerTraffic) isNodeReport_Msg() {}
+
+// PeerTraffic is the growth of a worker's byte counters of the
+// connections other nodes opened to it (clients, port links of other
+// workers), per peer and path; loopback connections are not counted.
+// Counted on the accepting side only, every connection once.
+type PeerTraffic struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Peers         []*PeerBytes           `protobuf:"bytes,1,rep,name=peers,proto3" json:"peers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PeerTraffic) Reset() {
+	*x = PeerTraffic{}
+	mi := &file_longarm_v1_hub_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PeerTraffic) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PeerTraffic) ProtoMessage() {}
+
+func (x *PeerTraffic) ProtoReflect() protoreflect.Message {
+	mi := &file_longarm_v1_hub_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PeerTraffic.ProtoReflect.Descriptor instead.
+func (*PeerTraffic) Descriptor() ([]byte, []int) {
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PeerTraffic) GetPeers() []*PeerBytes {
+	if x != nil {
+		return x.Peers
+	}
+	return nil
+}
+
+type PeerBytes struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Peer   string                 `protobuf:"bytes,1,opt,name=peer,proto3" json:"peer,omitempty"`                   // the peer certificate's identity ("client/alice-laptop")
+	PeerId string                 `protobuf:"bytes,2,opt,name=peer_id,json=peerId,proto3" json:"peer_id,omitempty"` // its node ID ("" for certificates without one)
+	// how the bytes went: direct, relay, peer-relay, derp (longnet's live
+	// path), tailnet, tcp
+	Path          string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	BytesIn       uint64 `protobuf:"varint,4,opt,name=bytes_in,json=bytesIn,proto3" json:"bytes_in,omitempty"`    // from the peer (after TLS)
+	BytesOut      uint64 `protobuf:"varint,5,opt,name=bytes_out,json=bytesOut,proto3" json:"bytes_out,omitempty"` // to the peer
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PeerBytes) Reset() {
+	*x = PeerBytes{}
+	mi := &file_longarm_v1_hub_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PeerBytes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PeerBytes) ProtoMessage() {}
+
+func (x *PeerBytes) ProtoReflect() protoreflect.Message {
+	mi := &file_longarm_v1_hub_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PeerBytes.ProtoReflect.Descriptor instead.
+func (*PeerBytes) Descriptor() ([]byte, []int) {
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PeerBytes) GetPeer() string {
+	if x != nil {
+		return x.Peer
+	}
+	return ""
+}
+
+func (x *PeerBytes) GetPeerId() string {
+	if x != nil {
+		return x.PeerId
+	}
+	return ""
+}
+
+func (x *PeerBytes) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *PeerBytes) GetBytesIn() uint64 {
+	if x != nil {
+		return x.BytesIn
+	}
+	return 0
+}
+
+func (x *PeerBytes) GetBytesOut() uint64 {
+	if x != nil {
+		return x.BytesOut
+	}
+	return 0
+}
+
 // HubReply answers a HubCommand that carries a request_id.
 type HubReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1481,7 +1625,7 @@ type HubReply struct {
 
 func (x *HubReply) Reset() {
 	*x = HubReply{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[16]
+	mi := &file_longarm_v1_hub_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1493,7 +1637,7 @@ func (x *HubReply) String() string {
 func (*HubReply) ProtoMessage() {}
 
 func (x *HubReply) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[16]
+	mi := &file_longarm_v1_hub_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1506,7 +1650,7 @@ func (x *HubReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubReply.ProtoReflect.Descriptor instead.
 func (*HubReply) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{16}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *HubReply) GetRequestId() string {
@@ -1594,7 +1738,7 @@ type NodeHello struct {
 
 func (x *NodeHello) Reset() {
 	*x = NodeHello{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[17]
+	mi := &file_longarm_v1_hub_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1606,7 +1750,7 @@ func (x *NodeHello) String() string {
 func (*NodeHello) ProtoMessage() {}
 
 func (x *NodeHello) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[17]
+	mi := &file_longarm_v1_hub_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1619,7 +1763,7 @@ func (x *NodeHello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeHello.ProtoReflect.Descriptor instead.
 func (*NodeHello) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{17}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *NodeHello) GetVersion() string {
@@ -1773,7 +1917,7 @@ type NodeState struct {
 
 func (x *NodeState) Reset() {
 	*x = NodeState{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[18]
+	mi := &file_longarm_v1_hub_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1785,7 +1929,7 @@ func (x *NodeState) String() string {
 func (*NodeState) ProtoMessage() {}
 
 func (x *NodeState) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[18]
+	mi := &file_longarm_v1_hub_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1798,7 +1942,7 @@ func (x *NodeState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeState.ProtoReflect.Descriptor instead.
 func (*NodeState) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{18}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *NodeState) GetDraining() bool {
@@ -1851,7 +1995,7 @@ type UpdateAvailable struct {
 
 func (x *UpdateAvailable) Reset() {
 	*x = UpdateAvailable{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[19]
+	mi := &file_longarm_v1_hub_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1863,7 +2007,7 @@ func (x *UpdateAvailable) String() string {
 func (*UpdateAvailable) ProtoMessage() {}
 
 func (x *UpdateAvailable) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[19]
+	mi := &file_longarm_v1_hub_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1876,7 +2020,7 @@ func (x *UpdateAvailable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAvailable.ProtoReflect.Descriptor instead.
 func (*UpdateAvailable) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{19}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *UpdateAvailable) GetVersion() string {
@@ -1913,7 +2057,7 @@ type JobsReport struct {
 
 func (x *JobsReport) Reset() {
 	*x = JobsReport{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[20]
+	mi := &file_longarm_v1_hub_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1925,7 +2069,7 @@ func (x *JobsReport) String() string {
 func (*JobsReport) ProtoMessage() {}
 
 func (x *JobsReport) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[20]
+	mi := &file_longarm_v1_hub_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1938,7 +2082,7 @@ func (x *JobsReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobsReport.ProtoReflect.Descriptor instead.
 func (*JobsReport) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{20}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *JobsReport) GetFull() bool {
@@ -1974,7 +2118,7 @@ type AuditBatch struct {
 
 func (x *AuditBatch) Reset() {
 	*x = AuditBatch{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[21]
+	mi := &file_longarm_v1_hub_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1986,7 +2130,7 @@ func (x *AuditBatch) String() string {
 func (*AuditBatch) ProtoMessage() {}
 
 func (x *AuditBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[21]
+	mi := &file_longarm_v1_hub_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1999,7 +2143,7 @@ func (x *AuditBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditBatch.ProtoReflect.Descriptor instead.
 func (*AuditBatch) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{21}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AuditBatch) GetLines() []string {
@@ -2026,7 +2170,7 @@ type ToolSpec struct {
 
 func (x *ToolSpec) Reset() {
 	*x = ToolSpec{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[22]
+	mi := &file_longarm_v1_hub_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2182,7 @@ func (x *ToolSpec) String() string {
 func (*ToolSpec) ProtoMessage() {}
 
 func (x *ToolSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[22]
+	mi := &file_longarm_v1_hub_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,7 +2195,7 @@ func (x *ToolSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolSpec.ProtoReflect.Descriptor instead.
 func (*ToolSpec) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{22}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ToolSpec) GetName() string {
@@ -2085,7 +2229,7 @@ type ToolchainReport struct {
 
 func (x *ToolchainReport) Reset() {
 	*x = ToolchainReport{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[23]
+	mi := &file_longarm_v1_hub_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2097,7 +2241,7 @@ func (x *ToolchainReport) String() string {
 func (*ToolchainReport) ProtoMessage() {}
 
 func (x *ToolchainReport) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[23]
+	mi := &file_longarm_v1_hub_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2110,7 +2254,7 @@ func (x *ToolchainReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolchainReport.ProtoReflect.Descriptor instead.
 func (*ToolchainReport) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{23}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ToolchainReport) GetProfile() string {
@@ -2190,7 +2334,7 @@ type HubCommand struct {
 
 func (x *HubCommand) Reset() {
 	*x = HubCommand{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[24]
+	mi := &file_longarm_v1_hub_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2202,7 +2346,7 @@ func (x *HubCommand) String() string {
 func (*HubCommand) ProtoMessage() {}
 
 func (x *HubCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[24]
+	mi := &file_longarm_v1_hub_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2215,7 +2359,7 @@ func (x *HubCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubCommand.ProtoReflect.Descriptor instead.
 func (*HubCommand) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{24}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *HubCommand) GetMsg() isHubCommand_Msg {
@@ -2517,7 +2661,7 @@ type HubRestarting struct {
 
 func (x *HubRestarting) Reset() {
 	*x = HubRestarting{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[25]
+	mi := &file_longarm_v1_hub_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2529,7 +2673,7 @@ func (x *HubRestarting) String() string {
 func (*HubRestarting) ProtoMessage() {}
 
 func (x *HubRestarting) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[25]
+	mi := &file_longarm_v1_hub_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2542,7 +2686,7 @@ func (x *HubRestarting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubRestarting.ProtoReflect.Descriptor instead.
 func (*HubRestarting) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{25}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *HubRestarting) GetReconnectAfter() *durationpb.Duration {
@@ -2573,7 +2717,7 @@ type WorkerAccess struct {
 
 func (x *WorkerAccess) Reset() {
 	*x = WorkerAccess{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[26]
+	mi := &file_longarm_v1_hub_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2585,7 +2729,7 @@ func (x *WorkerAccess) String() string {
 func (*WorkerAccess) ProtoMessage() {}
 
 func (x *WorkerAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[26]
+	mi := &file_longarm_v1_hub_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2598,7 +2742,7 @@ func (x *WorkerAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerAccess.ProtoReflect.Descriptor instead.
 func (*WorkerAccess) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{26}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WorkerAccess) GetVersion() int64 {
@@ -2633,7 +2777,7 @@ type WorkerShares struct {
 
 func (x *WorkerShares) Reset() {
 	*x = WorkerShares{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[27]
+	mi := &file_longarm_v1_hub_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2645,7 +2789,7 @@ func (x *WorkerShares) String() string {
 func (*WorkerShares) ProtoMessage() {}
 
 func (x *WorkerShares) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[27]
+	mi := &file_longarm_v1_hub_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2658,7 +2802,7 @@ func (x *WorkerShares) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerShares.ProtoReflect.Descriptor instead.
 func (*WorkerShares) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{27}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *WorkerShares) GetUsers() []string {
@@ -2693,7 +2837,7 @@ type HubJobKill struct {
 
 func (x *HubJobKill) Reset() {
 	*x = HubJobKill{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[28]
+	mi := &file_longarm_v1_hub_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2705,7 +2849,7 @@ func (x *HubJobKill) String() string {
 func (*HubJobKill) ProtoMessage() {}
 
 func (x *HubJobKill) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[28]
+	mi := &file_longarm_v1_hub_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2718,7 +2862,7 @@ func (x *HubJobKill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubJobKill.ProtoReflect.Descriptor instead.
 func (*HubJobKill) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{28}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *HubJobKill) GetRequestId() string {
@@ -2755,7 +2899,7 @@ type HubLogRequest struct {
 
 func (x *HubLogRequest) Reset() {
 	*x = HubLogRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[29]
+	mi := &file_longarm_v1_hub_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2767,7 +2911,7 @@ func (x *HubLogRequest) String() string {
 func (*HubLogRequest) ProtoMessage() {}
 
 func (x *HubLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[29]
+	mi := &file_longarm_v1_hub_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2780,7 +2924,7 @@ func (x *HubLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubLogRequest.ProtoReflect.Descriptor instead.
 func (*HubLogRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{29}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *HubLogRequest) GetRequestId() string {
@@ -2834,7 +2978,7 @@ type HubJobSubmit struct {
 
 func (x *HubJobSubmit) Reset() {
 	*x = HubJobSubmit{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[30]
+	mi := &file_longarm_v1_hub_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2846,7 +2990,7 @@ func (x *HubJobSubmit) String() string {
 func (*HubJobSubmit) ProtoMessage() {}
 
 func (x *HubJobSubmit) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[30]
+	mi := &file_longarm_v1_hub_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2859,7 +3003,7 @@ func (x *HubJobSubmit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubJobSubmit.ProtoReflect.Descriptor instead.
 func (*HubJobSubmit) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{30}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *HubJobSubmit) GetRequestId() string {
@@ -2900,7 +3044,7 @@ type HubToolchainApply struct {
 
 func (x *HubToolchainApply) Reset() {
 	*x = HubToolchainApply{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[31]
+	mi := &file_longarm_v1_hub_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2912,7 +3056,7 @@ func (x *HubToolchainApply) String() string {
 func (*HubToolchainApply) ProtoMessage() {}
 
 func (x *HubToolchainApply) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[31]
+	mi := &file_longarm_v1_hub_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2925,7 +3069,7 @@ func (x *HubToolchainApply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubToolchainApply.ProtoReflect.Descriptor instead.
 func (*HubToolchainApply) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{31}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *HubToolchainApply) GetRequestId() string {
@@ -2973,7 +3117,7 @@ type HubWelcome struct {
 
 func (x *HubWelcome) Reset() {
 	*x = HubWelcome{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[32]
+	mi := &file_longarm_v1_hub_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2985,7 +3129,7 @@ func (x *HubWelcome) String() string {
 func (*HubWelcome) ProtoMessage() {}
 
 func (x *HubWelcome) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[32]
+	mi := &file_longarm_v1_hub_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2998,7 +3142,7 @@ func (x *HubWelcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubWelcome.ProtoReflect.Descriptor instead.
 func (*HubWelcome) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{32}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *HubWelcome) GetNodeState() string {
@@ -3083,7 +3227,7 @@ type Revocations struct {
 
 func (x *Revocations) Reset() {
 	*x = Revocations{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[33]
+	mi := &file_longarm_v1_hub_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3095,7 +3239,7 @@ func (x *Revocations) String() string {
 func (*Revocations) ProtoMessage() {}
 
 func (x *Revocations) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[33]
+	mi := &file_longarm_v1_hub_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3108,7 +3252,7 @@ func (x *Revocations) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Revocations.ProtoReflect.Descriptor instead.
 func (*Revocations) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{33}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Revocations) GetVersion() int64 {
@@ -3150,7 +3294,7 @@ type RevokedName struct {
 
 func (x *RevokedName) Reset() {
 	*x = RevokedName{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[34]
+	mi := &file_longarm_v1_hub_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3162,7 +3306,7 @@ func (x *RevokedName) String() string {
 func (*RevokedName) ProtoMessage() {}
 
 func (x *RevokedName) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[34]
+	mi := &file_longarm_v1_hub_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3175,7 +3319,7 @@ func (x *RevokedName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokedName.ProtoReflect.Descriptor instead.
 func (*RevokedName) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{34}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *RevokedName) GetRole() string {
@@ -3210,7 +3354,7 @@ type RevokedNode struct {
 
 func (x *RevokedNode) Reset() {
 	*x = RevokedNode{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[35]
+	mi := &file_longarm_v1_hub_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3222,7 +3366,7 @@ func (x *RevokedNode) String() string {
 func (*RevokedNode) ProtoMessage() {}
 
 func (x *RevokedNode) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[35]
+	mi := &file_longarm_v1_hub_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3235,7 +3379,7 @@ func (x *RevokedNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokedNode.ProtoReflect.Descriptor instead.
 func (*RevokedNode) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{35}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *RevokedNode) GetId() string {
@@ -3263,7 +3407,7 @@ type RevokedCert struct {
 
 func (x *RevokedCert) Reset() {
 	*x = RevokedCert{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[36]
+	mi := &file_longarm_v1_hub_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3275,7 +3419,7 @@ func (x *RevokedCert) String() string {
 func (*RevokedCert) ProtoMessage() {}
 
 func (x *RevokedCert) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[36]
+	mi := &file_longarm_v1_hub_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3288,7 +3432,7 @@ func (x *RevokedCert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokedCert.ProtoReflect.Descriptor instead.
 func (*RevokedCert) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{36}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RevokedCert) GetSerial() string {
@@ -3324,7 +3468,7 @@ type ToolchainDesired struct {
 
 func (x *ToolchainDesired) Reset() {
 	*x = ToolchainDesired{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[37]
+	mi := &file_longarm_v1_hub_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3336,7 +3480,7 @@ func (x *ToolchainDesired) String() string {
 func (*ToolchainDesired) ProtoMessage() {}
 
 func (x *ToolchainDesired) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[37]
+	mi := &file_longarm_v1_hub_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3349,7 +3493,7 @@ func (x *ToolchainDesired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolchainDesired.ProtoReflect.Descriptor instead.
 func (*ToolchainDesired) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{37}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ToolchainDesired) GetProfile() string {
@@ -3389,7 +3533,7 @@ type AuditAck struct {
 
 func (x *AuditAck) Reset() {
 	*x = AuditAck{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[38]
+	mi := &file_longarm_v1_hub_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3401,7 +3545,7 @@ func (x *AuditAck) String() string {
 func (*AuditAck) ProtoMessage() {}
 
 func (x *AuditAck) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[38]
+	mi := &file_longarm_v1_hub_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3414,7 +3558,7 @@ func (x *AuditAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditAck.ProtoReflect.Descriptor instead.
 func (*AuditAck) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{38}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AuditAck) GetOffset() int64 {
@@ -3433,7 +3577,7 @@ type DrainCommand struct {
 
 func (x *DrainCommand) Reset() {
 	*x = DrainCommand{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[39]
+	mi := &file_longarm_v1_hub_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3445,7 +3589,7 @@ func (x *DrainCommand) String() string {
 func (*DrainCommand) ProtoMessage() {}
 
 func (x *DrainCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[39]
+	mi := &file_longarm_v1_hub_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3458,7 +3602,7 @@ func (x *DrainCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DrainCommand.ProtoReflect.Descriptor instead.
 func (*DrainCommand) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{39}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *DrainCommand) GetDraining() bool {
@@ -3477,7 +3621,7 @@ type RenewRequest struct {
 
 func (x *RenewRequest) Reset() {
 	*x = RenewRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[40]
+	mi := &file_longarm_v1_hub_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3489,7 +3633,7 @@ func (x *RenewRequest) String() string {
 func (*RenewRequest) ProtoMessage() {}
 
 func (x *RenewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[40]
+	mi := &file_longarm_v1_hub_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3502,7 +3646,7 @@ func (x *RenewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewRequest.ProtoReflect.Descriptor instead.
 func (*RenewRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{40}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *RenewRequest) GetCsrPem() []byte {
@@ -3522,7 +3666,7 @@ type RenewResponse struct {
 
 func (x *RenewResponse) Reset() {
 	*x = RenewResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[41]
+	mi := &file_longarm_v1_hub_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3534,7 +3678,7 @@ func (x *RenewResponse) String() string {
 func (*RenewResponse) ProtoMessage() {}
 
 func (x *RenewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[41]
+	mi := &file_longarm_v1_hub_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3547,7 +3691,7 @@ func (x *RenewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewResponse.ProtoReflect.Descriptor instead.
 func (*RenewResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{41}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RenewResponse) GetCertPem() []byte {
@@ -3575,7 +3719,7 @@ type LinkSample struct {
 
 func (x *LinkSample) Reset() {
 	*x = LinkSample{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[42]
+	mi := &file_longarm_v1_hub_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3587,7 +3731,7 @@ func (x *LinkSample) String() string {
 func (*LinkSample) ProtoMessage() {}
 
 func (x *LinkSample) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[42]
+	mi := &file_longarm_v1_hub_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3600,7 +3744,7 @@ func (x *LinkSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkSample.ProtoReflect.Descriptor instead.
 func (*LinkSample) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{42}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *LinkSample) GetTime() *timestamppb.Timestamp {
@@ -3639,7 +3783,7 @@ type LegStatus struct {
 
 func (x *LegStatus) Reset() {
 	*x = LegStatus{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[43]
+	mi := &file_longarm_v1_hub_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3651,7 +3795,7 @@ func (x *LegStatus) String() string {
 func (*LegStatus) ProtoMessage() {}
 
 func (x *LegStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[43]
+	mi := &file_longarm_v1_hub_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3664,7 +3808,7 @@ func (x *LegStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LegStatus.ProtoReflect.Descriptor instead.
 func (*LegStatus) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{43}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *LegStatus) GetTransport() string {
@@ -3772,7 +3916,7 @@ type WorkerLink struct {
 
 func (x *WorkerLink) Reset() {
 	*x = WorkerLink{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[44]
+	mi := &file_longarm_v1_hub_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3784,7 +3928,7 @@ func (x *WorkerLink) String() string {
 func (*WorkerLink) ProtoMessage() {}
 
 func (x *WorkerLink) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[44]
+	mi := &file_longarm_v1_hub_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3797,7 +3941,7 @@ func (x *WorkerLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerLink.ProtoReflect.Descriptor instead.
 func (*WorkerLink) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{44}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *WorkerLink) GetWorker() string {
@@ -3854,7 +3998,7 @@ type LinkReport struct {
 
 func (x *LinkReport) Reset() {
 	*x = LinkReport{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[45]
+	mi := &file_longarm_v1_hub_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3866,7 +4010,7 @@ func (x *LinkReport) String() string {
 func (*LinkReport) ProtoMessage() {}
 
 func (x *LinkReport) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[45]
+	mi := &file_longarm_v1_hub_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3879,7 +4023,7 @@ func (x *LinkReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkReport.ProtoReflect.Descriptor instead.
 func (*LinkReport) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{45}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *LinkReport) GetClient() string {
@@ -3918,7 +4062,7 @@ type ReportLinksResponse struct {
 
 func (x *ReportLinksResponse) Reset() {
 	*x = ReportLinksResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[46]
+	mi := &file_longarm_v1_hub_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3930,7 +4074,7 @@ func (x *ReportLinksResponse) String() string {
 func (*ReportLinksResponse) ProtoMessage() {}
 
 func (x *ReportLinksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[46]
+	mi := &file_longarm_v1_hub_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3943,7 +4087,7 @@ func (x *ReportLinksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLinksResponse.ProtoReflect.Descriptor instead.
 func (*ReportLinksResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{46}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{48}
 }
 
 type LinksRequest struct {
@@ -3954,7 +4098,7 @@ type LinksRequest struct {
 
 func (x *LinksRequest) Reset() {
 	*x = LinksRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[47]
+	mi := &file_longarm_v1_hub_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3966,7 +4110,7 @@ func (x *LinksRequest) String() string {
 func (*LinksRequest) ProtoMessage() {}
 
 func (x *LinksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[47]
+	mi := &file_longarm_v1_hub_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3979,7 +4123,7 @@ func (x *LinksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinksRequest.ProtoReflect.Descriptor instead.
 func (*LinksRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{47}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{49}
 }
 
 type LinksResponse struct {
@@ -3991,7 +4135,7 @@ type LinksResponse struct {
 
 func (x *LinksResponse) Reset() {
 	*x = LinksResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[48]
+	mi := &file_longarm_v1_hub_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4003,7 +4147,7 @@ func (x *LinksResponse) String() string {
 func (*LinksResponse) ProtoMessage() {}
 
 func (x *LinksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[48]
+	mi := &file_longarm_v1_hub_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4016,7 +4160,7 @@ func (x *LinksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinksResponse.ProtoReflect.Descriptor instead.
 func (*LinksResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{48}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *LinksResponse) GetReports() []*LinkReport {
@@ -4035,7 +4179,7 @@ type HistoryRequest struct {
 
 func (x *HistoryRequest) Reset() {
 	*x = HistoryRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[49]
+	mi := &file_longarm_v1_hub_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4047,7 +4191,7 @@ func (x *HistoryRequest) String() string {
 func (*HistoryRequest) ProtoMessage() {}
 
 func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[49]
+	mi := &file_longarm_v1_hub_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4060,7 +4204,7 @@ func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryRequest.ProtoReflect.Descriptor instead.
 func (*HistoryRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{49}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *HistoryRequest) GetNode() string {
@@ -4084,7 +4228,7 @@ type MetricsPoint struct {
 
 func (x *MetricsPoint) Reset() {
 	*x = MetricsPoint{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[50]
+	mi := &file_longarm_v1_hub_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4096,7 +4240,7 @@ func (x *MetricsPoint) String() string {
 func (*MetricsPoint) ProtoMessage() {}
 
 func (x *MetricsPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[50]
+	mi := &file_longarm_v1_hub_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4109,7 +4253,7 @@ func (x *MetricsPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsPoint.ProtoReflect.Descriptor instead.
 func (*MetricsPoint) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{50}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *MetricsPoint) GetTime() *timestamppb.Timestamp {
@@ -4165,7 +4309,7 @@ type NodeHistory struct {
 
 func (x *NodeHistory) Reset() {
 	*x = NodeHistory{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[51]
+	mi := &file_longarm_v1_hub_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4177,7 +4321,7 @@ func (x *NodeHistory) String() string {
 func (*NodeHistory) ProtoMessage() {}
 
 func (x *NodeHistory) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[51]
+	mi := &file_longarm_v1_hub_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4190,7 +4334,7 @@ func (x *NodeHistory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeHistory.ProtoReflect.Descriptor instead.
 func (*NodeHistory) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{51}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *NodeHistory) GetNode() string {
@@ -4223,7 +4367,7 @@ type HistoryResponse struct {
 
 func (x *HistoryResponse) Reset() {
 	*x = HistoryResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[52]
+	mi := &file_longarm_v1_hub_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4235,7 +4379,7 @@ func (x *HistoryResponse) String() string {
 func (*HistoryResponse) ProtoMessage() {}
 
 func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[52]
+	mi := &file_longarm_v1_hub_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4248,7 +4392,7 @@ func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryResponse.ProtoReflect.Descriptor instead.
 func (*HistoryResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{52}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *HistoryResponse) GetNodes() []*NodeHistory {
@@ -4329,7 +4473,7 @@ type NodeInfo struct {
 
 func (x *NodeInfo) Reset() {
 	*x = NodeInfo{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[53]
+	mi := &file_longarm_v1_hub_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4341,7 +4485,7 @@ func (x *NodeInfo) String() string {
 func (*NodeInfo) ProtoMessage() {}
 
 func (x *NodeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[53]
+	mi := &file_longarm_v1_hub_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4354,7 +4498,7 @@ func (x *NodeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeInfo.ProtoReflect.Descriptor instead.
 func (*NodeInfo) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{53}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *NodeInfo) GetName() string {
@@ -4695,7 +4839,7 @@ type NodeUpdate struct {
 
 func (x *NodeUpdate) Reset() {
 	*x = NodeUpdate{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[54]
+	mi := &file_longarm_v1_hub_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4707,7 +4851,7 @@ func (x *NodeUpdate) String() string {
 func (*NodeUpdate) ProtoMessage() {}
 
 func (x *NodeUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[54]
+	mi := &file_longarm_v1_hub_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4720,7 +4864,7 @@ func (x *NodeUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeUpdate.ProtoReflect.Descriptor instead.
 func (*NodeUpdate) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{54}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *NodeUpdate) GetState() string {
@@ -4872,14 +5016,21 @@ type ListNodesRequest struct {
 	// expects that name in its certificate) a node is listed under the name
 	// in its certificate - e.g. a worker the node ID migration renamed, whose
 	// older longarmd keeps its certificate's name.
-	NodeIds       bool `protobuf:"varint,2,opt,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	NodeIds bool `protobuf:"varint,2,opt,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	// Summaries for a list polled every few seconds: without the metrics'
+	// process lists (top_cpu, top_mem), the toolchain report and the tailnet
+	// state. Older hubs ignore it.
+	Summary bool `protobuf:"varint,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	// Only the workers the caller's user owns (the phone app's machines).
+	// Older hubs ignore it: filter what comes back too.
+	Owned         bool `protobuf:"varint,4,opt,name=owned,proto3" json:"owned,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListNodesRequest) Reset() {
 	*x = ListNodesRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[55]
+	mi := &file_longarm_v1_hub_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4891,7 +5042,7 @@ func (x *ListNodesRequest) String() string {
 func (*ListNodesRequest) ProtoMessage() {}
 
 func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[55]
+	mi := &file_longarm_v1_hub_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4904,7 +5055,7 @@ func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesRequest.ProtoReflect.Descriptor instead.
 func (*ListNodesRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{55}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ListNodesRequest) GetAll() bool {
@@ -4921,6 +5072,20 @@ func (x *ListNodesRequest) GetNodeIds() bool {
 	return false
 }
 
+func (x *ListNodesRequest) GetSummary() bool {
+	if x != nil {
+		return x.Summary
+	}
+	return false
+}
+
+func (x *ListNodesRequest) GetOwned() bool {
+	if x != nil {
+		return x.Owned
+	}
+	return false
+}
+
 type ListNodesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Nodes         []*NodeInfo            `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
@@ -4930,7 +5095,7 @@ type ListNodesResponse struct {
 
 func (x *ListNodesResponse) Reset() {
 	*x = ListNodesResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[56]
+	mi := &file_longarm_v1_hub_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4942,7 +5107,7 @@ func (x *ListNodesResponse) String() string {
 func (*ListNodesResponse) ProtoMessage() {}
 
 func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[56]
+	mi := &file_longarm_v1_hub_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4955,7 +5120,7 @@ func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodesResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{56}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListNodesResponse) GetNodes() []*NodeInfo {
@@ -4978,7 +5143,7 @@ type FleetJob struct {
 
 func (x *FleetJob) Reset() {
 	*x = FleetJob{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[57]
+	mi := &file_longarm_v1_hub_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4990,7 +5155,7 @@ func (x *FleetJob) String() string {
 func (*FleetJob) ProtoMessage() {}
 
 func (x *FleetJob) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[57]
+	mi := &file_longarm_v1_hub_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5003,7 +5168,7 @@ func (x *FleetJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetJob.ProtoReflect.Descriptor instead.
 func (*FleetJob) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{57}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *FleetJob) GetWorker() string {
@@ -5045,22 +5210,29 @@ type FleetJobsRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Worker string                 `protobuf:"bytes,1,opt,name=worker,proto3" json:"worker,omitempty"` // "" = all; a target: name, ID, ID prefix, id:<prefix>, name:<name>
 	States []JobState             `protobuf:"varint,2,rep,packed,name=states,proto3,enum=longarm.v1.JobState" json:"states,omitempty"`
-	Limit  int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"` // applied after every filter
+	// A page: the newest jobs after every filter. 0 = 10; hubs that page
+	// cap it (FleetJobsResponse.next continues). Older hubs: 0 = all.
+	Limit int32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	// Only jobs whose spec.submitted_by is this ("" = all) - "my jobs"
 	// without the hub sending everyone else's (limit counts these only).
 	SubmittedBy string `protobuf:"bytes,4,opt,name=submitted_by,json=submittedBy,proto3" json:"submitted_by,omitempty"`
-	// Summaries: each job without what a list doesn't show - the spec's
-	// argv, env, cwd, workspace, steer, agent auth (agents' prompts are in
-	// argv) - for lists polled every few seconds; Fleet.GetJob has it all.
-	// Older hubs ignore it and send everything.
-	Summary       bool `protobuf:"varint,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	// Summaries were opt-in; hubs that page send summaries unless full is
+	// set (summary is then ignored). A summary is a job without what a
+	// list doesn't show: env, cwd, workspace, agent auth, the steer
+	// message and transcript; argv abbreviated (agents' prompts are in
+	// it). Fleet.GetJob has it all.
+	Summary bool `protobuf:"varint,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	// The next page: FleetJobsResponse.next of the previous one.
+	Before string `protobuf:"bytes,6,opt,name=before,proto3" json:"before,omitempty"`
+	// Whole jobs instead of summaries (a page of at most 50).
+	Full          bool `protobuf:"varint,7,opt,name=full,proto3" json:"full,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FleetJobsRequest) Reset() {
 	*x = FleetJobsRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[58]
+	mi := &file_longarm_v1_hub_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5072,7 +5244,7 @@ func (x *FleetJobsRequest) String() string {
 func (*FleetJobsRequest) ProtoMessage() {}
 
 func (x *FleetJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[58]
+	mi := &file_longarm_v1_hub_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5085,7 +5257,7 @@ func (x *FleetJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetJobsRequest.ProtoReflect.Descriptor instead.
 func (*FleetJobsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{58}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *FleetJobsRequest) GetWorker() string {
@@ -5123,19 +5295,36 @@ func (x *FleetJobsRequest) GetSummary() bool {
 	return false
 }
 
+func (x *FleetJobsRequest) GetBefore() string {
+	if x != nil {
+		return x.Before
+	}
+	return ""
+}
+
+func (x *FleetJobsRequest) GetFull() bool {
+	if x != nil {
+		return x.Full
+	}
+	return false
+}
+
 type FleetJobsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Jobs  []*FleetJob            `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
 	// The hub applied submitted_by (older hubs ignore it, and their limit
 	// then counts other submitters' jobs too).
 	SubmittedByApplied bool `protobuf:"varint,2,opt,name=submitted_by_applied,json=submittedByApplied,proto3" json:"submitted_by_applied,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The cursor of the next (older) page: FleetJobsRequest.before; "" =
+	// this was the last one (older hubs: always "").
+	Next          string `protobuf:"bytes,3,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FleetJobsResponse) Reset() {
 	*x = FleetJobsResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[59]
+	mi := &file_longarm_v1_hub_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5147,7 +5336,7 @@ func (x *FleetJobsResponse) String() string {
 func (*FleetJobsResponse) ProtoMessage() {}
 
 func (x *FleetJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[59]
+	mi := &file_longarm_v1_hub_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5160,7 +5349,7 @@ func (x *FleetJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetJobsResponse.ProtoReflect.Descriptor instead.
 func (*FleetJobsResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{59}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *FleetJobsResponse) GetJobs() []*FleetJob {
@@ -5177,6 +5366,13 @@ func (x *FleetJobsResponse) GetSubmittedByApplied() bool {
 	return false
 }
 
+func (x *FleetJobsResponse) GetNext() string {
+	if x != nil {
+		return x.Next
+	}
+	return ""
+}
+
 type FleetJobRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -5187,7 +5383,7 @@ type FleetJobRequest struct {
 
 func (x *FleetJobRequest) Reset() {
 	*x = FleetJobRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[60]
+	mi := &file_longarm_v1_hub_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5199,7 +5395,7 @@ func (x *FleetJobRequest) String() string {
 func (*FleetJobRequest) ProtoMessage() {}
 
 func (x *FleetJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[60]
+	mi := &file_longarm_v1_hub_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5212,7 +5408,7 @@ func (x *FleetJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetJobRequest.ProtoReflect.Descriptor instead.
 func (*FleetJobRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{60}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *FleetJobRequest) GetId() string {
@@ -5234,15 +5430,22 @@ type EventsRequest struct {
 	// "job", "node", "queue", "metrics", "hub"; empty = job, node, queue.
 	// "hub" (only when asked for): {kind "hub", message "restarting"} right
 	// before the hub stops - reconnect promptly, it is not an outage.
-	Kinds         []string `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
-	JobId         string   `protobuf:"bytes,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"` // only this job
+	Kinds []string `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	JobId string   `protobuf:"bytes,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"` // only this job
+	// Whole jobs in job events. Without it (and without job_id) hubs that
+	// page send summaries (FleetJobsRequest.full); older hubs send whole
+	// jobs either way.
+	Full bool `protobuf:"varint,3,opt,name=full,proto3" json:"full,omitempty"`
+	// The local daemon's LocalClient.Events only: job events of the jobs
+	// this client submitted (ClientJobsRequest.mine). The hub ignores it.
+	Mine          bool `protobuf:"varint,4,opt,name=mine,proto3" json:"mine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EventsRequest) Reset() {
 	*x = EventsRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[61]
+	mi := &file_longarm_v1_hub_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5254,7 +5457,7 @@ func (x *EventsRequest) String() string {
 func (*EventsRequest) ProtoMessage() {}
 
 func (x *EventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[61]
+	mi := &file_longarm_v1_hub_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5267,7 +5470,7 @@ func (x *EventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventsRequest.ProtoReflect.Descriptor instead.
 func (*EventsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{61}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *EventsRequest) GetKinds() []string {
@@ -5282,6 +5485,20 @@ func (x *EventsRequest) GetJobId() string {
 		return x.JobId
 	}
 	return ""
+}
+
+func (x *EventsRequest) GetFull() bool {
+	if x != nil {
+		return x.Full
+	}
+	return false
+}
+
+func (x *EventsRequest) GetMine() bool {
+	if x != nil {
+		return x.Mine
+	}
+	return false
 }
 
 type FleetEvent struct {
@@ -5299,7 +5516,7 @@ type FleetEvent struct {
 
 func (x *FleetEvent) Reset() {
 	*x = FleetEvent{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[62]
+	mi := &file_longarm_v1_hub_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5311,7 +5528,7 @@ func (x *FleetEvent) String() string {
 func (*FleetEvent) ProtoMessage() {}
 
 func (x *FleetEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[62]
+	mi := &file_longarm_v1_hub_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5324,7 +5541,7 @@ func (x *FleetEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetEvent.ProtoReflect.Descriptor instead.
 func (*FleetEvent) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{62}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *FleetEvent) GetTime() *timestamppb.Timestamp {
@@ -5391,7 +5608,7 @@ type PlaceRequest struct {
 
 func (x *PlaceRequest) Reset() {
 	*x = PlaceRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[63]
+	mi := &file_longarm_v1_hub_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5403,7 +5620,7 @@ func (x *PlaceRequest) String() string {
 func (*PlaceRequest) ProtoMessage() {}
 
 func (x *PlaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[63]
+	mi := &file_longarm_v1_hub_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5416,7 +5633,7 @@ func (x *PlaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceRequest.ProtoReflect.Descriptor instead.
 func (*PlaceRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{63}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *PlaceRequest) GetJobId() string {
@@ -5484,7 +5701,7 @@ type PlaceUpdate struct {
 
 func (x *PlaceUpdate) Reset() {
 	*x = PlaceUpdate{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[64]
+	mi := &file_longarm_v1_hub_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5496,7 +5713,7 @@ func (x *PlaceUpdate) String() string {
 func (*PlaceUpdate) ProtoMessage() {}
 
 func (x *PlaceUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[64]
+	mi := &file_longarm_v1_hub_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5509,7 +5726,7 @@ func (x *PlaceUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceUpdate.ProtoReflect.Descriptor instead.
 func (*PlaceUpdate) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{64}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *PlaceUpdate) GetState() string {
@@ -5579,7 +5796,7 @@ type AuditRequest struct {
 
 func (x *AuditRequest) Reset() {
 	*x = AuditRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[65]
+	mi := &file_longarm_v1_hub_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5591,7 +5808,7 @@ func (x *AuditRequest) String() string {
 func (*AuditRequest) ProtoMessage() {}
 
 func (x *AuditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[65]
+	mi := &file_longarm_v1_hub_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5604,7 +5821,7 @@ func (x *AuditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditRequest.ProtoReflect.Descriptor instead.
 func (*AuditRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{65}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *AuditRequest) GetNode() string {
@@ -5642,7 +5859,7 @@ type AuditRecord struct {
 
 func (x *AuditRecord) Reset() {
 	*x = AuditRecord{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[66]
+	mi := &file_longarm_v1_hub_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5654,7 +5871,7 @@ func (x *AuditRecord) String() string {
 func (*AuditRecord) ProtoMessage() {}
 
 func (x *AuditRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[66]
+	mi := &file_longarm_v1_hub_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5667,7 +5884,7 @@ func (x *AuditRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditRecord.ProtoReflect.Descriptor instead.
 func (*AuditRecord) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{66}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *AuditRecord) GetNode() string {
@@ -5728,7 +5945,7 @@ type AuditResponse struct {
 
 func (x *AuditResponse) Reset() {
 	*x = AuditResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[67]
+	mi := &file_longarm_v1_hub_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5740,7 +5957,7 @@ func (x *AuditResponse) String() string {
 func (*AuditResponse) ProtoMessage() {}
 
 func (x *AuditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[67]
+	mi := &file_longarm_v1_hub_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5753,7 +5970,7 @@ func (x *AuditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditResponse.ProtoReflect.Descriptor instead.
 func (*AuditResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{67}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *AuditResponse) GetRecords() []*AuditRecord {
@@ -5787,7 +6004,7 @@ type AuditCount struct {
 
 func (x *AuditCount) Reset() {
 	*x = AuditCount{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[68]
+	mi := &file_longarm_v1_hub_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5799,7 +6016,7 @@ func (x *AuditCount) String() string {
 func (*AuditCount) ProtoMessage() {}
 
 func (x *AuditCount) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[68]
+	mi := &file_longarm_v1_hub_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5812,7 +6029,7 @@ func (x *AuditCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditCount.ProtoReflect.Descriptor instead.
 func (*AuditCount) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{68}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *AuditCount) GetMethod() string {
@@ -5840,7 +6057,7 @@ type WhoamiRequest struct {
 
 func (x *WhoamiRequest) Reset() {
 	*x = WhoamiRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[69]
+	mi := &file_longarm_v1_hub_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5852,7 +6069,7 @@ func (x *WhoamiRequest) String() string {
 func (*WhoamiRequest) ProtoMessage() {}
 
 func (x *WhoamiRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[69]
+	mi := &file_longarm_v1_hub_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5865,7 +6082,7 @@ func (x *WhoamiRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoamiRequest.ProtoReflect.Descriptor instead.
 func (*WhoamiRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{69}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *WhoamiRequest) GetOs() string {
@@ -5896,7 +6113,7 @@ type CreateWorkerCodeRequest struct {
 
 func (x *CreateWorkerCodeRequest) Reset() {
 	*x = CreateWorkerCodeRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[70]
+	mi := &file_longarm_v1_hub_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5908,7 +6125,7 @@ func (x *CreateWorkerCodeRequest) String() string {
 func (*CreateWorkerCodeRequest) ProtoMessage() {}
 
 func (x *CreateWorkerCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[70]
+	mi := &file_longarm_v1_hub_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5921,7 +6138,7 @@ func (x *CreateWorkerCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkerCodeRequest.ProtoReflect.Descriptor instead.
 func (*CreateWorkerCodeRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{70}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *CreateWorkerCodeRequest) GetName() string {
@@ -5961,7 +6178,7 @@ type ClaimWorkerRequest struct {
 
 func (x *ClaimWorkerRequest) Reset() {
 	*x = ClaimWorkerRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[71]
+	mi := &file_longarm_v1_hub_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5973,7 +6190,7 @@ func (x *ClaimWorkerRequest) String() string {
 func (*ClaimWorkerRequest) ProtoMessage() {}
 
 func (x *ClaimWorkerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[71]
+	mi := &file_longarm_v1_hub_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5986,7 +6203,7 @@ func (x *ClaimWorkerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimWorkerRequest.ProtoReflect.Descriptor instead.
 func (*ClaimWorkerRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{71}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ClaimWorkerRequest) GetWorker() string {
@@ -6021,7 +6238,7 @@ type TrustPairing struct {
 
 func (x *TrustPairing) Reset() {
 	*x = TrustPairing{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[72]
+	mi := &file_longarm_v1_hub_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6033,7 +6250,7 @@ func (x *TrustPairing) String() string {
 func (*TrustPairing) ProtoMessage() {}
 
 func (x *TrustPairing) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[72]
+	mi := &file_longarm_v1_hub_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6046,7 +6263,7 @@ func (x *TrustPairing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrustPairing.ProtoReflect.Descriptor instead.
 func (*TrustPairing) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{72}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *TrustPairing) GetId() string {
@@ -6158,7 +6375,7 @@ type TrustEndorsement struct {
 
 func (x *TrustEndorsement) Reset() {
 	*x = TrustEndorsement{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[73]
+	mi := &file_longarm_v1_hub_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6170,7 +6387,7 @@ func (x *TrustEndorsement) String() string {
 func (*TrustEndorsement) ProtoMessage() {}
 
 func (x *TrustEndorsement) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[73]
+	mi := &file_longarm_v1_hub_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6183,7 +6400,7 @@ func (x *TrustEndorsement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrustEndorsement.ProtoReflect.Descriptor instead.
 func (*TrustEndorsement) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{73}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *TrustEndorsement) GetPairingId() string {
@@ -6209,7 +6426,7 @@ type ListTrustPairingsRequest struct {
 
 func (x *ListTrustPairingsRequest) Reset() {
 	*x = ListTrustPairingsRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[74]
+	mi := &file_longarm_v1_hub_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6221,7 +6438,7 @@ func (x *ListTrustPairingsRequest) String() string {
 func (*ListTrustPairingsRequest) ProtoMessage() {}
 
 func (x *ListTrustPairingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[74]
+	mi := &file_longarm_v1_hub_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6234,7 +6451,7 @@ func (x *ListTrustPairingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTrustPairingsRequest.ProtoReflect.Descriptor instead.
 func (*ListTrustPairingsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{74}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ListTrustPairingsRequest) GetIds() []string {
@@ -6253,7 +6470,7 @@ type ListTrustPairingsResponse struct {
 
 func (x *ListTrustPairingsResponse) Reset() {
 	*x = ListTrustPairingsResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[75]
+	mi := &file_longarm_v1_hub_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6265,7 +6482,7 @@ func (x *ListTrustPairingsResponse) String() string {
 func (*ListTrustPairingsResponse) ProtoMessage() {}
 
 func (x *ListTrustPairingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[75]
+	mi := &file_longarm_v1_hub_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6278,7 +6495,7 @@ func (x *ListTrustPairingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTrustPairingsResponse.ProtoReflect.Descriptor instead.
 func (*ListTrustPairingsResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{75}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ListTrustPairingsResponse) GetPairings() []*TrustPairing {
@@ -6300,7 +6517,7 @@ type CompleteTrustPairingRequest struct {
 
 func (x *CompleteTrustPairingRequest) Reset() {
 	*x = CompleteTrustPairingRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[76]
+	mi := &file_longarm_v1_hub_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6312,7 +6529,7 @@ func (x *CompleteTrustPairingRequest) String() string {
 func (*CompleteTrustPairingRequest) ProtoMessage() {}
 
 func (x *CompleteTrustPairingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[76]
+	mi := &file_longarm_v1_hub_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6325,7 +6542,7 @@ func (x *CompleteTrustPairingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteTrustPairingRequest.ProtoReflect.Descriptor instead.
 func (*CompleteTrustPairingRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{76}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *CompleteTrustPairingRequest) GetId() string {
@@ -6365,7 +6582,7 @@ type PublishUserKeyRequest struct {
 
 func (x *PublishUserKeyRequest) Reset() {
 	*x = PublishUserKeyRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[77]
+	mi := &file_longarm_v1_hub_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6377,7 +6594,7 @@ func (x *PublishUserKeyRequest) String() string {
 func (*PublishUserKeyRequest) ProtoMessage() {}
 
 func (x *PublishUserKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[77]
+	mi := &file_longarm_v1_hub_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6390,7 +6607,7 @@ func (x *PublishUserKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishUserKeyRequest.ProtoReflect.Descriptor instead.
 func (*PublishUserKeyRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{77}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *PublishUserKeyRequest) GetUserKey() []byte {
@@ -6409,7 +6626,7 @@ type SetSecurityModeRequest struct {
 
 func (x *SetSecurityModeRequest) Reset() {
 	*x = SetSecurityModeRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[78]
+	mi := &file_longarm_v1_hub_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6421,7 +6638,7 @@ func (x *SetSecurityModeRequest) String() string {
 func (*SetSecurityModeRequest) ProtoMessage() {}
 
 func (x *SetSecurityModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[78]
+	mi := &file_longarm_v1_hub_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6434,7 +6651,7 @@ func (x *SetSecurityModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSecurityModeRequest.ProtoReflect.Descriptor instead.
 func (*SetSecurityModeRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{78}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SetSecurityModeRequest) GetMode() string {
@@ -6453,7 +6670,7 @@ type PanelLoginRequest struct {
 
 func (x *PanelLoginRequest) Reset() {
 	*x = PanelLoginRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[79]
+	mi := &file_longarm_v1_hub_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6465,7 +6682,7 @@ func (x *PanelLoginRequest) String() string {
 func (*PanelLoginRequest) ProtoMessage() {}
 
 func (x *PanelLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[79]
+	mi := &file_longarm_v1_hub_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6478,7 +6695,7 @@ func (x *PanelLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelLoginRequest.ProtoReflect.Descriptor instead.
 func (*PanelLoginRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{79}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *PanelLoginRequest) GetReset_() bool {
@@ -6500,7 +6717,7 @@ type PanelLoginResponse struct {
 
 func (x *PanelLoginResponse) Reset() {
 	*x = PanelLoginResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[80]
+	mi := &file_longarm_v1_hub_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6512,7 +6729,7 @@ func (x *PanelLoginResponse) String() string {
 func (*PanelLoginResponse) ProtoMessage() {}
 
 func (x *PanelLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[80]
+	mi := &file_longarm_v1_hub_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6525,7 +6742,7 @@ func (x *PanelLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelLoginResponse.ProtoReflect.Descriptor instead.
 func (*PanelLoginResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{80}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *PanelLoginResponse) GetLogin() string {
@@ -6571,7 +6788,7 @@ type ShareWorkerRequest struct {
 
 func (x *ShareWorkerRequest) Reset() {
 	*x = ShareWorkerRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[81]
+	mi := &file_longarm_v1_hub_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6583,7 +6800,7 @@ func (x *ShareWorkerRequest) String() string {
 func (*ShareWorkerRequest) ProtoMessage() {}
 
 func (x *ShareWorkerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[81]
+	mi := &file_longarm_v1_hub_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6596,7 +6813,7 @@ func (x *ShareWorkerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShareWorkerRequest.ProtoReflect.Descriptor instead.
 func (*ShareWorkerRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{81}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ShareWorkerRequest) GetWorker() string {
@@ -6682,7 +6899,7 @@ type WhoamiResponse struct {
 
 func (x *WhoamiResponse) Reset() {
 	*x = WhoamiResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[82]
+	mi := &file_longarm_v1_hub_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6694,7 +6911,7 @@ func (x *WhoamiResponse) String() string {
 func (*WhoamiResponse) ProtoMessage() {}
 
 func (x *WhoamiResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[82]
+	mi := &file_longarm_v1_hub_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6707,7 +6924,7 @@ func (x *WhoamiResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoamiResponse.ProtoReflect.Descriptor instead.
 func (*WhoamiResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{82}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *WhoamiResponse) GetName() string {
@@ -6883,7 +7100,7 @@ type Quota struct {
 
 func (x *Quota) Reset() {
 	*x = Quota{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[83]
+	mi := &file_longarm_v1_hub_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6895,7 +7112,7 @@ func (x *Quota) String() string {
 func (*Quota) ProtoMessage() {}
 
 func (x *Quota) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[83]
+	mi := &file_longarm_v1_hub_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6908,7 +7125,7 @@ func (x *Quota) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Quota.ProtoReflect.Descriptor instead.
 func (*Quota) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{83}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *Quota) GetMaxJobs() int32 {
@@ -6984,7 +7201,7 @@ type QuotaUsage struct {
 
 func (x *QuotaUsage) Reset() {
 	*x = QuotaUsage{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[84]
+	mi := &file_longarm_v1_hub_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6996,7 +7213,7 @@ func (x *QuotaUsage) String() string {
 func (*QuotaUsage) ProtoMessage() {}
 
 func (x *QuotaUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[84]
+	mi := &file_longarm_v1_hub_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7009,7 +7226,7 @@ func (x *QuotaUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuotaUsage.ProtoReflect.Descriptor instead.
 func (*QuotaUsage) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{84}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *QuotaUsage) GetJobs() int32 {
@@ -7057,7 +7274,7 @@ type TenantUser struct {
 
 func (x *TenantUser) Reset() {
 	*x = TenantUser{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[85]
+	mi := &file_longarm_v1_hub_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7069,7 +7286,7 @@ func (x *TenantUser) String() string {
 func (*TenantUser) ProtoMessage() {}
 
 func (x *TenantUser) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[85]
+	mi := &file_longarm_v1_hub_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7082,7 +7299,7 @@ func (x *TenantUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantUser.ProtoReflect.Descriptor instead.
 func (*TenantUser) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{85}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *TenantUser) GetName() string {
@@ -7208,7 +7425,7 @@ type TenancyPolicy struct {
 
 func (x *TenancyPolicy) Reset() {
 	*x = TenancyPolicy{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[86]
+	mi := &file_longarm_v1_hub_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7220,7 +7437,7 @@ func (x *TenancyPolicy) String() string {
 func (*TenancyPolicy) ProtoMessage() {}
 
 func (x *TenancyPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[86]
+	mi := &file_longarm_v1_hub_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7233,7 +7450,7 @@ func (x *TenancyPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenancyPolicy.ProtoReflect.Descriptor instead.
 func (*TenancyPolicy) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{86}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *TenancyPolicy) GetVersion() int64 {
@@ -7303,7 +7520,7 @@ type PutUserRequest struct {
 
 func (x *PutUserRequest) Reset() {
 	*x = PutUserRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[87]
+	mi := &file_longarm_v1_hub_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7315,7 +7532,7 @@ func (x *PutUserRequest) String() string {
 func (*PutUserRequest) ProtoMessage() {}
 
 func (x *PutUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[87]
+	mi := &file_longarm_v1_hub_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7328,7 +7545,7 @@ func (x *PutUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutUserRequest.ProtoReflect.Descriptor instead.
 func (*PutUserRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{87}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *PutUserRequest) GetName() string {
@@ -7463,7 +7680,7 @@ type PutUserResponse struct {
 
 func (x *PutUserResponse) Reset() {
 	*x = PutUserResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[88]
+	mi := &file_longarm_v1_hub_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7475,7 +7692,7 @@ func (x *PutUserResponse) String() string {
 func (*PutUserResponse) ProtoMessage() {}
 
 func (x *PutUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[88]
+	mi := &file_longarm_v1_hub_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7488,7 +7705,7 @@ func (x *PutUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutUserResponse.ProtoReflect.Descriptor instead.
 func (*PutUserResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{88}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *PutUserResponse) GetUser() *TenantUser {
@@ -7534,7 +7751,7 @@ type ListUsersRequest struct {
 
 func (x *ListUsersRequest) Reset() {
 	*x = ListUsersRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[89]
+	mi := &file_longarm_v1_hub_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7546,7 +7763,7 @@ func (x *ListUsersRequest) String() string {
 func (*ListUsersRequest) ProtoMessage() {}
 
 func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[89]
+	mi := &file_longarm_v1_hub_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7559,7 +7776,7 @@ func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{89}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{91}
 }
 
 type ListUsersResponse struct {
@@ -7573,7 +7790,7 @@ type ListUsersResponse struct {
 
 func (x *ListUsersResponse) Reset() {
 	*x = ListUsersResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[90]
+	mi := &file_longarm_v1_hub_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7585,7 +7802,7 @@ func (x *ListUsersResponse) String() string {
 func (*ListUsersResponse) ProtoMessage() {}
 
 func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[90]
+	mi := &file_longarm_v1_hub_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7598,7 +7815,7 @@ func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{90}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ListUsersResponse) GetUsers() []*TenantUser {
@@ -7632,7 +7849,7 @@ type RemoveUserRequest struct {
 
 func (x *RemoveUserRequest) Reset() {
 	*x = RemoveUserRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[91]
+	mi := &file_longarm_v1_hub_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7644,7 +7861,7 @@ func (x *RemoveUserRequest) String() string {
 func (*RemoveUserRequest) ProtoMessage() {}
 
 func (x *RemoveUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[91]
+	mi := &file_longarm_v1_hub_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7657,7 +7874,7 @@ func (x *RemoveUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveUserRequest.ProtoReflect.Descriptor instead.
 func (*RemoveUserRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{91}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *RemoveUserRequest) GetName() string {
@@ -7685,7 +7902,7 @@ type RemoveUserResponse struct {
 
 func (x *RemoveUserResponse) Reset() {
 	*x = RemoveUserResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[92]
+	mi := &file_longarm_v1_hub_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7697,7 +7914,7 @@ func (x *RemoveUserResponse) String() string {
 func (*RemoveUserResponse) ProtoMessage() {}
 
 func (x *RemoveUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[92]
+	mi := &file_longarm_v1_hub_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7710,7 +7927,7 @@ func (x *RemoveUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveUserResponse.ProtoReflect.Descriptor instead.
 func (*RemoveUserResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{92}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *RemoveUserResponse) GetRevoked() []string {
@@ -7745,7 +7962,7 @@ type SetTeamRequest struct {
 
 func (x *SetTeamRequest) Reset() {
 	*x = SetTeamRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[93]
+	mi := &file_longarm_v1_hub_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7757,7 +7974,7 @@ func (x *SetTeamRequest) String() string {
 func (*SetTeamRequest) ProtoMessage() {}
 
 func (x *SetTeamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[93]
+	mi := &file_longarm_v1_hub_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7770,7 +7987,7 @@ func (x *SetTeamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTeamRequest.ProtoReflect.Descriptor instead.
 func (*SetTeamRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{93}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *SetTeamRequest) GetTeam() string {
@@ -7804,7 +8021,7 @@ type Team struct {
 
 func (x *Team) Reset() {
 	*x = Team{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[94]
+	mi := &file_longarm_v1_hub_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7816,7 +8033,7 @@ func (x *Team) String() string {
 func (*Team) ProtoMessage() {}
 
 func (x *Team) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[94]
+	mi := &file_longarm_v1_hub_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7829,7 +8046,7 @@ func (x *Team) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Team.ProtoReflect.Descriptor instead.
 func (*Team) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{94}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *Team) GetName() string {
@@ -7854,7 +8071,7 @@ type ListTeamsRequest struct {
 
 func (x *ListTeamsRequest) Reset() {
 	*x = ListTeamsRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[95]
+	mi := &file_longarm_v1_hub_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7866,7 +8083,7 @@ func (x *ListTeamsRequest) String() string {
 func (*ListTeamsRequest) ProtoMessage() {}
 
 func (x *ListTeamsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[95]
+	mi := &file_longarm_v1_hub_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7879,7 +8096,7 @@ func (x *ListTeamsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTeamsRequest.ProtoReflect.Descriptor instead.
 func (*ListTeamsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{95}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{97}
 }
 
 type ListTeamsResponse struct {
@@ -7891,7 +8108,7 @@ type ListTeamsResponse struct {
 
 func (x *ListTeamsResponse) Reset() {
 	*x = ListTeamsResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[96]
+	mi := &file_longarm_v1_hub_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7903,7 +8120,7 @@ func (x *ListTeamsResponse) String() string {
 func (*ListTeamsResponse) ProtoMessage() {}
 
 func (x *ListTeamsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[96]
+	mi := &file_longarm_v1_hub_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7916,7 +8133,7 @@ func (x *ListTeamsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTeamsResponse.ProtoReflect.Descriptor instead.
 func (*ListTeamsResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{96}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ListTeamsResponse) GetTeams() []*Team {
@@ -7935,7 +8152,7 @@ type FleetSummaryRequest struct {
 
 func (x *FleetSummaryRequest) Reset() {
 	*x = FleetSummaryRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[97]
+	mi := &file_longarm_v1_hub_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7947,7 +8164,7 @@ func (x *FleetSummaryRequest) String() string {
 func (*FleetSummaryRequest) ProtoMessage() {}
 
 func (x *FleetSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[97]
+	mi := &file_longarm_v1_hub_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7960,7 +8177,7 @@ func (x *FleetSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetSummaryRequest.ProtoReflect.Descriptor instead.
 func (*FleetSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{97}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *FleetSummaryRequest) GetRows() bool {
@@ -7986,7 +8203,7 @@ type FleetCounts struct {
 
 func (x *FleetCounts) Reset() {
 	*x = FleetCounts{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[98]
+	mi := &file_longarm_v1_hub_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7998,7 +8215,7 @@ func (x *FleetCounts) String() string {
 func (*FleetCounts) ProtoMessage() {}
 
 func (x *FleetCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[98]
+	mi := &file_longarm_v1_hub_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8011,7 +8228,7 @@ func (x *FleetCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetCounts.ProtoReflect.Descriptor instead.
 func (*FleetCounts) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{98}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *FleetCounts) GetWorkers() int32 {
@@ -8071,7 +8288,7 @@ type FleetMachine struct {
 
 func (x *FleetMachine) Reset() {
 	*x = FleetMachine{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[99]
+	mi := &file_longarm_v1_hub_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8083,7 +8300,7 @@ func (x *FleetMachine) String() string {
 func (*FleetMachine) ProtoMessage() {}
 
 func (x *FleetMachine) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[99]
+	mi := &file_longarm_v1_hub_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8096,7 +8313,7 @@ func (x *FleetMachine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetMachine.ProtoReflect.Descriptor instead.
 func (*FleetMachine) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{99}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *FleetMachine) GetRole() string {
@@ -8147,7 +8364,7 @@ type UserFleetSummary struct {
 
 func (x *UserFleetSummary) Reset() {
 	*x = UserFleetSummary{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[100]
+	mi := &file_longarm_v1_hub_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8159,7 +8376,7 @@ func (x *UserFleetSummary) String() string {
 func (*UserFleetSummary) ProtoMessage() {}
 
 func (x *UserFleetSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[100]
+	mi := &file_longarm_v1_hub_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8172,7 +8389,7 @@ func (x *UserFleetSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserFleetSummary.ProtoReflect.Descriptor instead.
 func (*UserFleetSummary) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{100}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *UserFleetSummary) GetUser() string {
@@ -8222,7 +8439,7 @@ type VersionCount struct {
 
 func (x *VersionCount) Reset() {
 	*x = VersionCount{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[101]
+	mi := &file_longarm_v1_hub_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8234,7 +8451,7 @@ func (x *VersionCount) String() string {
 func (*VersionCount) ProtoMessage() {}
 
 func (x *VersionCount) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[101]
+	mi := &file_longarm_v1_hub_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8247,7 +8464,7 @@ func (x *VersionCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VersionCount.ProtoReflect.Descriptor instead.
 func (*VersionCount) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{101}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *VersionCount) GetVersion() string {
@@ -8291,7 +8508,7 @@ type FleetSummaryResponse struct {
 
 func (x *FleetSummaryResponse) Reset() {
 	*x = FleetSummaryResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[102]
+	mi := &file_longarm_v1_hub_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8303,7 +8520,7 @@ func (x *FleetSummaryResponse) String() string {
 func (*FleetSummaryResponse) ProtoMessage() {}
 
 func (x *FleetSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[102]
+	mi := &file_longarm_v1_hub_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8316,7 +8533,7 @@ func (x *FleetSummaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FleetSummaryResponse.ProtoReflect.Descriptor instead.
 func (*FleetSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{102}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *FleetSummaryResponse) GetTime() *timestamppb.Timestamp {
@@ -8366,7 +8583,7 @@ type HubLogsRequest struct {
 
 func (x *HubLogsRequest) Reset() {
 	*x = HubLogsRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[103]
+	mi := &file_longarm_v1_hub_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8378,7 +8595,7 @@ func (x *HubLogsRequest) String() string {
 func (*HubLogsRequest) ProtoMessage() {}
 
 func (x *HubLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[103]
+	mi := &file_longarm_v1_hub_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8391,7 +8608,7 @@ func (x *HubLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubLogsRequest.ProtoReflect.Descriptor instead.
 func (*HubLogsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{103}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *HubLogsRequest) GetId() string {
@@ -8438,7 +8655,7 @@ type HubSubmitRequest struct {
 
 func (x *HubSubmitRequest) Reset() {
 	*x = HubSubmitRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[104]
+	mi := &file_longarm_v1_hub_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8450,7 +8667,7 @@ func (x *HubSubmitRequest) String() string {
 func (*HubSubmitRequest) ProtoMessage() {}
 
 func (x *HubSubmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[104]
+	mi := &file_longarm_v1_hub_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8463,7 +8680,7 @@ func (x *HubSubmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HubSubmitRequest.ProtoReflect.Descriptor instead.
 func (*HubSubmitRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{104}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *HubSubmitRequest) GetWorker() string {
@@ -8541,7 +8758,7 @@ type CreateJoinCodeRequest struct {
 
 func (x *CreateJoinCodeRequest) Reset() {
 	*x = CreateJoinCodeRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[105]
+	mi := &file_longarm_v1_hub_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8553,7 +8770,7 @@ func (x *CreateJoinCodeRequest) String() string {
 func (*CreateJoinCodeRequest) ProtoMessage() {}
 
 func (x *CreateJoinCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[105]
+	mi := &file_longarm_v1_hub_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8566,7 +8783,7 @@ func (x *CreateJoinCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateJoinCodeRequest.ProtoReflect.Descriptor instead.
 func (*CreateJoinCodeRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{105}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *CreateJoinCodeRequest) GetRole() string {
@@ -8639,7 +8856,7 @@ type JoinCode struct {
 
 func (x *JoinCode) Reset() {
 	*x = JoinCode{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[106]
+	mi := &file_longarm_v1_hub_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8651,7 +8868,7 @@ func (x *JoinCode) String() string {
 func (*JoinCode) ProtoMessage() {}
 
 func (x *JoinCode) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[106]
+	mi := &file_longarm_v1_hub_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8664,7 +8881,7 @@ func (x *JoinCode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinCode.ProtoReflect.Descriptor instead.
 func (*JoinCode) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{106}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *JoinCode) GetCode() string {
@@ -8766,7 +8983,7 @@ type ListJoinCodesRequest struct {
 
 func (x *ListJoinCodesRequest) Reset() {
 	*x = ListJoinCodesRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[107]
+	mi := &file_longarm_v1_hub_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8778,7 +8995,7 @@ func (x *ListJoinCodesRequest) String() string {
 func (*ListJoinCodesRequest) ProtoMessage() {}
 
 func (x *ListJoinCodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[107]
+	mi := &file_longarm_v1_hub_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8791,7 +9008,7 @@ func (x *ListJoinCodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJoinCodesRequest.ProtoReflect.Descriptor instead.
 func (*ListJoinCodesRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{107}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{109}
 }
 
 type ListJoinCodesResponse struct {
@@ -8803,7 +9020,7 @@ type ListJoinCodesResponse struct {
 
 func (x *ListJoinCodesResponse) Reset() {
 	*x = ListJoinCodesResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[108]
+	mi := &file_longarm_v1_hub_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8815,7 +9032,7 @@ func (x *ListJoinCodesResponse) String() string {
 func (*ListJoinCodesResponse) ProtoMessage() {}
 
 func (x *ListJoinCodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[108]
+	mi := &file_longarm_v1_hub_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8828,7 +9045,7 @@ func (x *ListJoinCodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJoinCodesResponse.ProtoReflect.Descriptor instead.
 func (*ListJoinCodesResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{108}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *ListJoinCodesResponse) GetCodes() []*JoinCode {
@@ -8850,7 +9067,7 @@ type NodeRequest struct {
 
 func (x *NodeRequest) Reset() {
 	*x = NodeRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[109]
+	mi := &file_longarm_v1_hub_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8862,7 +9079,7 @@ func (x *NodeRequest) String() string {
 func (*NodeRequest) ProtoMessage() {}
 
 func (x *NodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[109]
+	mi := &file_longarm_v1_hub_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8875,7 +9092,7 @@ func (x *NodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRequest.ProtoReflect.Descriptor instead.
 func (*NodeRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{109}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *NodeRequest) GetName() string {
@@ -8895,7 +9112,7 @@ type RenameNodeRequest struct {
 
 func (x *RenameNodeRequest) Reset() {
 	*x = RenameNodeRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[110]
+	mi := &file_longarm_v1_hub_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8907,7 +9124,7 @@ func (x *RenameNodeRequest) String() string {
 func (*RenameNodeRequest) ProtoMessage() {}
 
 func (x *RenameNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[110]
+	mi := &file_longarm_v1_hub_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8920,7 +9137,7 @@ func (x *RenameNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameNodeRequest.ProtoReflect.Descriptor instead.
 func (*RenameNodeRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{110}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *RenameNodeRequest) GetTarget() string {
@@ -8947,7 +9164,7 @@ type SetDrainRequest struct {
 
 func (x *SetDrainRequest) Reset() {
 	*x = SetDrainRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[111]
+	mi := &file_longarm_v1_hub_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8959,7 +9176,7 @@ func (x *SetDrainRequest) String() string {
 func (*SetDrainRequest) ProtoMessage() {}
 
 func (x *SetDrainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[111]
+	mi := &file_longarm_v1_hub_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8972,7 +9189,7 @@ func (x *SetDrainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDrainRequest.ProtoReflect.Descriptor instead.
 func (*SetDrainRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{111}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *SetDrainRequest) GetName() string {
@@ -8999,7 +9216,7 @@ type SetLabelsRequest struct {
 
 func (x *SetLabelsRequest) Reset() {
 	*x = SetLabelsRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[112]
+	mi := &file_longarm_v1_hub_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9011,7 +9228,7 @@ func (x *SetLabelsRequest) String() string {
 func (*SetLabelsRequest) ProtoMessage() {}
 
 func (x *SetLabelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[112]
+	mi := &file_longarm_v1_hub_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9024,7 +9241,7 @@ func (x *SetLabelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLabelsRequest.ProtoReflect.Descriptor instead.
 func (*SetLabelsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{112}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *SetLabelsRequest) GetName() string {
@@ -9058,7 +9275,7 @@ type Profile struct {
 
 func (x *Profile) Reset() {
 	*x = Profile{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[113]
+	mi := &file_longarm_v1_hub_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9070,7 +9287,7 @@ func (x *Profile) String() string {
 func (*Profile) ProtoMessage() {}
 
 func (x *Profile) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[113]
+	mi := &file_longarm_v1_hub_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9083,7 +9300,7 @@ func (x *Profile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Profile.ProtoReflect.Descriptor instead.
 func (*Profile) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{113}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *Profile) GetName() string {
@@ -9143,7 +9360,7 @@ type ListProfilesRequest struct {
 
 func (x *ListProfilesRequest) Reset() {
 	*x = ListProfilesRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[114]
+	mi := &file_longarm_v1_hub_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9155,7 +9372,7 @@ func (x *ListProfilesRequest) String() string {
 func (*ListProfilesRequest) ProtoMessage() {}
 
 func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[114]
+	mi := &file_longarm_v1_hub_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9168,7 +9385,7 @@ func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProfilesRequest.ProtoReflect.Descriptor instead.
 func (*ListProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{114}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{116}
 }
 
 type ListProfilesResponse struct {
@@ -9180,7 +9397,7 @@ type ListProfilesResponse struct {
 
 func (x *ListProfilesResponse) Reset() {
 	*x = ListProfilesResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[115]
+	mi := &file_longarm_v1_hub_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9192,7 +9409,7 @@ func (x *ListProfilesResponse) String() string {
 func (*ListProfilesResponse) ProtoMessage() {}
 
 func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[115]
+	mi := &file_longarm_v1_hub_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9205,7 +9422,7 @@ func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProfilesResponse.ProtoReflect.Descriptor instead.
 func (*ListProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{115}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ListProfilesResponse) GetProfiles() []*Profile {
@@ -9225,7 +9442,7 @@ type AssignProfileRequest struct {
 
 func (x *AssignProfileRequest) Reset() {
 	*x = AssignProfileRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[116]
+	mi := &file_longarm_v1_hub_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9237,7 +9454,7 @@ func (x *AssignProfileRequest) String() string {
 func (*AssignProfileRequest) ProtoMessage() {}
 
 func (x *AssignProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[116]
+	mi := &file_longarm_v1_hub_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9250,7 +9467,7 @@ func (x *AssignProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssignProfileRequest.ProtoReflect.Descriptor instead.
 func (*AssignProfileRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{116}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *AssignProfileRequest) GetNode() string {
@@ -9281,7 +9498,7 @@ type TailnetAuth struct {
 
 func (x *TailnetAuth) Reset() {
 	*x = TailnetAuth{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[117]
+	mi := &file_longarm_v1_hub_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9293,7 +9510,7 @@ func (x *TailnetAuth) String() string {
 func (*TailnetAuth) ProtoMessage() {}
 
 func (x *TailnetAuth) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[117]
+	mi := &file_longarm_v1_hub_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9306,7 +9523,7 @@ func (x *TailnetAuth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetAuth.ProtoReflect.Descriptor instead.
 func (*TailnetAuth) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{117}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *TailnetAuth) GetControlUrl() string {
@@ -9362,7 +9579,7 @@ type TailnetKeyRequest struct {
 
 func (x *TailnetKeyRequest) Reset() {
 	*x = TailnetKeyRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[118]
+	mi := &file_longarm_v1_hub_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9374,7 +9591,7 @@ func (x *TailnetKeyRequest) String() string {
 func (*TailnetKeyRequest) ProtoMessage() {}
 
 func (x *TailnetKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[118]
+	mi := &file_longarm_v1_hub_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9387,7 +9604,7 @@ func (x *TailnetKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetKeyRequest.ProtoReflect.Descriptor instead.
 func (*TailnetKeyRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{118}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *TailnetKeyRequest) GetReason() string {
@@ -9409,7 +9626,7 @@ type TailnetInfo struct {
 
 func (x *TailnetInfo) Reset() {
 	*x = TailnetInfo{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[119]
+	mi := &file_longarm_v1_hub_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9421,7 +9638,7 @@ func (x *TailnetInfo) String() string {
 func (*TailnetInfo) ProtoMessage() {}
 
 func (x *TailnetInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[119]
+	mi := &file_longarm_v1_hub_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9434,7 +9651,7 @@ func (x *TailnetInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetInfo.ProtoReflect.Descriptor instead.
 func (*TailnetInfo) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{119}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *TailnetInfo) GetProvider() string {
@@ -9475,7 +9692,7 @@ type TailnetState struct {
 
 func (x *TailnetState) Reset() {
 	*x = TailnetState{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[120]
+	mi := &file_longarm_v1_hub_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9487,7 +9704,7 @@ func (x *TailnetState) String() string {
 func (*TailnetState) ProtoMessage() {}
 
 func (x *TailnetState) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[120]
+	mi := &file_longarm_v1_hub_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9500,7 +9717,7 @@ func (x *TailnetState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetState.ProtoReflect.Descriptor instead.
 func (*TailnetState) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{120}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *TailnetState) GetControlUrl() string {
@@ -9560,7 +9777,7 @@ type TailnetStatusRequest struct {
 
 func (x *TailnetStatusRequest) Reset() {
 	*x = TailnetStatusRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[121]
+	mi := &file_longarm_v1_hub_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9572,7 +9789,7 @@ func (x *TailnetStatusRequest) String() string {
 func (*TailnetStatusRequest) ProtoMessage() {}
 
 func (x *TailnetStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[121]
+	mi := &file_longarm_v1_hub_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9585,7 +9802,7 @@ func (x *TailnetStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetStatusRequest.ProtoReflect.Descriptor instead.
 func (*TailnetStatusRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{121}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{123}
 }
 
 type TailnetNodeStatus struct {
@@ -9604,7 +9821,7 @@ type TailnetNodeStatus struct {
 
 func (x *TailnetNodeStatus) Reset() {
 	*x = TailnetNodeStatus{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[122]
+	mi := &file_longarm_v1_hub_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9616,7 +9833,7 @@ func (x *TailnetNodeStatus) String() string {
 func (*TailnetNodeStatus) ProtoMessage() {}
 
 func (x *TailnetNodeStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[122]
+	mi := &file_longarm_v1_hub_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9629,7 +9846,7 @@ func (x *TailnetNodeStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetNodeStatus.ProtoReflect.Descriptor instead.
 func (*TailnetNodeStatus) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{122}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *TailnetNodeStatus) GetName() string {
@@ -9713,7 +9930,7 @@ type TailnetStatusResponse struct {
 
 func (x *TailnetStatusResponse) Reset() {
 	*x = TailnetStatusResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[123]
+	mi := &file_longarm_v1_hub_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9725,7 +9942,7 @@ func (x *TailnetStatusResponse) String() string {
 func (*TailnetStatusResponse) ProtoMessage() {}
 
 func (x *TailnetStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[123]
+	mi := &file_longarm_v1_hub_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9738,7 +9955,7 @@ func (x *TailnetStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TailnetStatusResponse.ProtoReflect.Descriptor instead.
 func (*TailnetStatusResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{123}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *TailnetStatusResponse) GetProvider() string {
@@ -9857,7 +10074,7 @@ type UpdateStatus struct {
 
 func (x *UpdateStatus) Reset() {
 	*x = UpdateStatus{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[124]
+	mi := &file_longarm_v1_hub_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9869,7 +10086,7 @@ func (x *UpdateStatus) String() string {
 func (*UpdateStatus) ProtoMessage() {}
 
 func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[124]
+	mi := &file_longarm_v1_hub_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9882,7 +10099,7 @@ func (x *UpdateStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStatus.ProtoReflect.Descriptor instead.
 func (*UpdateStatus) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{124}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *UpdateStatus) GetState() string {
@@ -9999,7 +10216,7 @@ type UpdateHint struct {
 
 func (x *UpdateHint) Reset() {
 	*x = UpdateHint{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[125]
+	mi := &file_longarm_v1_hub_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10011,7 +10228,7 @@ func (x *UpdateHint) String() string {
 func (*UpdateHint) ProtoMessage() {}
 
 func (x *UpdateHint) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[125]
+	mi := &file_longarm_v1_hub_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10024,7 +10241,7 @@ func (x *UpdateHint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateHint.ProtoReflect.Descriptor instead.
 func (*UpdateHint) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{125}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *UpdateHint) GetVersion() string {
@@ -10052,7 +10269,7 @@ type UpdateCheckRequest struct {
 
 func (x *UpdateCheckRequest) Reset() {
 	*x = UpdateCheckRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[126]
+	mi := &file_longarm_v1_hub_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10064,7 +10281,7 @@ func (x *UpdateCheckRequest) String() string {
 func (*UpdateCheckRequest) ProtoMessage() {}
 
 func (x *UpdateCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[126]
+	mi := &file_longarm_v1_hub_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10077,7 +10294,7 @@ func (x *UpdateCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCheckRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCheckRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{126}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *UpdateCheckRequest) GetOs() string {
@@ -10129,7 +10346,7 @@ type UpdateCheckResponse struct {
 
 func (x *UpdateCheckResponse) Reset() {
 	*x = UpdateCheckResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[127]
+	mi := &file_longarm_v1_hub_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10141,7 +10358,7 @@ func (x *UpdateCheckResponse) String() string {
 func (*UpdateCheckResponse) ProtoMessage() {}
 
 func (x *UpdateCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[127]
+	mi := &file_longarm_v1_hub_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10154,7 +10371,7 @@ func (x *UpdateCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCheckResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCheckResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{127}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *UpdateCheckResponse) GetVersion() string {
@@ -10203,7 +10420,7 @@ type ReleaseFile struct {
 
 func (x *ReleaseFile) Reset() {
 	*x = ReleaseFile{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[128]
+	mi := &file_longarm_v1_hub_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10215,7 +10432,7 @@ func (x *ReleaseFile) String() string {
 func (*ReleaseFile) ProtoMessage() {}
 
 func (x *ReleaseFile) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[128]
+	mi := &file_longarm_v1_hub_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10228,7 +10445,7 @@ func (x *ReleaseFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseFile.ProtoReflect.Descriptor instead.
 func (*ReleaseFile) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{128}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *ReleaseFile) GetName() string {
@@ -10291,7 +10508,7 @@ type ReleaseFileRequest struct {
 
 func (x *ReleaseFileRequest) Reset() {
 	*x = ReleaseFileRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[129]
+	mi := &file_longarm_v1_hub_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10303,7 +10520,7 @@ func (x *ReleaseFileRequest) String() string {
 func (*ReleaseFileRequest) ProtoMessage() {}
 
 func (x *ReleaseFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[129]
+	mi := &file_longarm_v1_hub_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10316,7 +10533,7 @@ func (x *ReleaseFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseFileRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseFileRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{129}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *ReleaseFileRequest) GetVersion() string {
@@ -10353,7 +10570,7 @@ type ReleaseVersion struct {
 
 func (x *ReleaseVersion) Reset() {
 	*x = ReleaseVersion{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[130]
+	mi := &file_longarm_v1_hub_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10365,7 +10582,7 @@ func (x *ReleaseVersion) String() string {
 func (*ReleaseVersion) ProtoMessage() {}
 
 func (x *ReleaseVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[130]
+	mi := &file_longarm_v1_hub_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10378,7 +10595,7 @@ func (x *ReleaseVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseVersion.ProtoReflect.Descriptor instead.
 func (*ReleaseVersion) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{130}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *ReleaseVersion) GetVersion() string {
@@ -10432,7 +10649,7 @@ type ReleaseUpload struct {
 
 func (x *ReleaseUpload) Reset() {
 	*x = ReleaseUpload{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[131]
+	mi := &file_longarm_v1_hub_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10444,7 +10661,7 @@ func (x *ReleaseUpload) String() string {
 func (*ReleaseUpload) ProtoMessage() {}
 
 func (x *ReleaseUpload) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[131]
+	mi := &file_longarm_v1_hub_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10457,7 +10674,7 @@ func (x *ReleaseUpload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseUpload.ProtoReflect.Descriptor instead.
 func (*ReleaseUpload) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{131}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *ReleaseUpload) GetMsg() isReleaseUpload_Msg {
@@ -10516,7 +10733,7 @@ type ReleaseUploadHeader struct {
 
 func (x *ReleaseUploadHeader) Reset() {
 	*x = ReleaseUploadHeader{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[132]
+	mi := &file_longarm_v1_hub_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10528,7 +10745,7 @@ func (x *ReleaseUploadHeader) String() string {
 func (*ReleaseUploadHeader) ProtoMessage() {}
 
 func (x *ReleaseUploadHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[132]
+	mi := &file_longarm_v1_hub_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10541,7 +10758,7 @@ func (x *ReleaseUploadHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseUploadHeader.ProtoReflect.Descriptor instead.
 func (*ReleaseUploadHeader) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{132}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ReleaseUploadHeader) GetVersion() string {
@@ -10577,7 +10794,7 @@ type ReleaseUploadChunk struct {
 
 func (x *ReleaseUploadChunk) Reset() {
 	*x = ReleaseUploadChunk{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[133]
+	mi := &file_longarm_v1_hub_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10589,7 +10806,7 @@ func (x *ReleaseUploadChunk) String() string {
 func (*ReleaseUploadChunk) ProtoMessage() {}
 
 func (x *ReleaseUploadChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[133]
+	mi := &file_longarm_v1_hub_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10602,7 +10819,7 @@ func (x *ReleaseUploadChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseUploadChunk.ProtoReflect.Descriptor instead.
 func (*ReleaseUploadChunk) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{133}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *ReleaseUploadChunk) GetName() string {
@@ -10645,7 +10862,7 @@ type ListReleasesRequest struct {
 
 func (x *ListReleasesRequest) Reset() {
 	*x = ListReleasesRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[134]
+	mi := &file_longarm_v1_hub_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10657,7 +10874,7 @@ func (x *ListReleasesRequest) String() string {
 func (*ListReleasesRequest) ProtoMessage() {}
 
 func (x *ListReleasesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[134]
+	mi := &file_longarm_v1_hub_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10670,7 +10887,7 @@ func (x *ListReleasesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReleasesRequest.ProtoReflect.Descriptor instead.
 func (*ListReleasesRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{134}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *ListReleasesRequest) GetIncludeIncomplete() bool {
@@ -10690,7 +10907,7 @@ type ListReleasesResponse struct {
 
 func (x *ListReleasesResponse) Reset() {
 	*x = ListReleasesResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[135]
+	mi := &file_longarm_v1_hub_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10702,7 +10919,7 @@ func (x *ListReleasesResponse) String() string {
 func (*ListReleasesResponse) ProtoMessage() {}
 
 func (x *ListReleasesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[135]
+	mi := &file_longarm_v1_hub_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10715,7 +10932,7 @@ func (x *ListReleasesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReleasesResponse.ProtoReflect.Descriptor instead.
 func (*ListReleasesResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{135}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *ListReleasesResponse) GetReleases() []*ReleaseVersion {
@@ -10751,7 +10968,7 @@ type PushReleaseRequest struct {
 
 func (x *PushReleaseRequest) Reset() {
 	*x = PushReleaseRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[136]
+	mi := &file_longarm_v1_hub_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10763,7 +10980,7 @@ func (x *PushReleaseRequest) String() string {
 func (*PushReleaseRequest) ProtoMessage() {}
 
 func (x *PushReleaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[136]
+	mi := &file_longarm_v1_hub_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10776,7 +10993,7 @@ func (x *PushReleaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushReleaseRequest.ProtoReflect.Descriptor instead.
 func (*PushReleaseRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{136}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *PushReleaseRequest) GetVersion() string {
@@ -10843,7 +11060,7 @@ type GetRolloutRequest struct {
 
 func (x *GetRolloutRequest) Reset() {
 	*x = GetRolloutRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[137]
+	mi := &file_longarm_v1_hub_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10855,7 +11072,7 @@ func (x *GetRolloutRequest) String() string {
 func (*GetRolloutRequest) ProtoMessage() {}
 
 func (x *GetRolloutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[137]
+	mi := &file_longarm_v1_hub_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10868,7 +11085,7 @@ func (x *GetRolloutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRolloutRequest.ProtoReflect.Descriptor instead.
 func (*GetRolloutRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{137}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{139}
 }
 
 type Rollout struct {
@@ -10907,7 +11124,7 @@ type Rollout struct {
 
 func (x *Rollout) Reset() {
 	*x = Rollout{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[138]
+	mi := &file_longarm_v1_hub_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10919,7 +11136,7 @@ func (x *Rollout) String() string {
 func (*Rollout) ProtoMessage() {}
 
 func (x *Rollout) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[138]
+	mi := &file_longarm_v1_hub_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10932,7 +11149,7 @@ func (x *Rollout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rollout.ProtoReflect.Descriptor instead.
 func (*Rollout) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{138}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *Rollout) GetVersion() string {
@@ -11108,7 +11325,7 @@ type LeaveRequest struct {
 
 func (x *LeaveRequest) Reset() {
 	*x = LeaveRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[139]
+	mi := &file_longarm_v1_hub_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11120,7 +11337,7 @@ func (x *LeaveRequest) String() string {
 func (*LeaveRequest) ProtoMessage() {}
 
 func (x *LeaveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[139]
+	mi := &file_longarm_v1_hub_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11133,7 +11350,7 @@ func (x *LeaveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveRequest.ProtoReflect.Descriptor instead.
 func (*LeaveRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{139}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *LeaveRequest) GetReason() string {
@@ -11160,7 +11377,7 @@ type LeaveResponse struct {
 
 func (x *LeaveResponse) Reset() {
 	*x = LeaveResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[140]
+	mi := &file_longarm_v1_hub_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11172,7 +11389,7 @@ func (x *LeaveResponse) String() string {
 func (*LeaveResponse) ProtoMessage() {}
 
 func (x *LeaveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[140]
+	mi := &file_longarm_v1_hub_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11185,7 +11402,7 @@ func (x *LeaveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveResponse.ProtoReflect.Descriptor instead.
 func (*LeaveResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{140}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *LeaveResponse) GetName() string {
@@ -11230,7 +11447,7 @@ type PortLink struct {
 
 func (x *PortLink) Reset() {
 	*x = PortLink{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[141]
+	mi := &file_longarm_v1_hub_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11242,7 +11459,7 @@ func (x *PortLink) String() string {
 func (*PortLink) ProtoMessage() {}
 
 func (x *PortLink) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[141]
+	mi := &file_longarm_v1_hub_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11255,7 +11472,7 @@ func (x *PortLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLink.ProtoReflect.Descriptor instead.
 func (*PortLink) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{141}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *PortLink) GetId() string {
@@ -11374,7 +11591,7 @@ type PortLinkStatus struct {
 
 func (x *PortLinkStatus) Reset() {
 	*x = PortLinkStatus{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[142]
+	mi := &file_longarm_v1_hub_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11386,7 +11603,7 @@ func (x *PortLinkStatus) String() string {
 func (*PortLinkStatus) ProtoMessage() {}
 
 func (x *PortLinkStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[142]
+	mi := &file_longarm_v1_hub_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11399,7 +11616,7 @@ func (x *PortLinkStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinkStatus.ProtoReflect.Descriptor instead.
 func (*PortLinkStatus) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{142}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *PortLinkStatus) GetId() string {
@@ -11481,7 +11698,7 @@ type PortLinkReport struct {
 
 func (x *PortLinkReport) Reset() {
 	*x = PortLinkReport{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[143]
+	mi := &file_longarm_v1_hub_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11493,7 +11710,7 @@ func (x *PortLinkReport) String() string {
 func (*PortLinkReport) ProtoMessage() {}
 
 func (x *PortLinkReport) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[143]
+	mi := &file_longarm_v1_hub_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11506,7 +11723,7 @@ func (x *PortLinkReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinkReport.ProtoReflect.Descriptor instead.
 func (*PortLinkReport) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{143}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *PortLinkReport) GetLinks() []*PortLinkStatus {
@@ -11527,7 +11744,7 @@ type PortLinks struct {
 
 func (x *PortLinks) Reset() {
 	*x = PortLinks{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[144]
+	mi := &file_longarm_v1_hub_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11539,7 +11756,7 @@ func (x *PortLinks) String() string {
 func (*PortLinks) ProtoMessage() {}
 
 func (x *PortLinks) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[144]
+	mi := &file_longarm_v1_hub_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11552,7 +11769,7 @@ func (x *PortLinks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinks.ProtoReflect.Descriptor instead.
 func (*PortLinks) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{144}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *PortLinks) GetVersion() int64 {
@@ -11585,7 +11802,7 @@ type PortLinkAssignment struct {
 
 func (x *PortLinkAssignment) Reset() {
 	*x = PortLinkAssignment{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[145]
+	mi := &file_longarm_v1_hub_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11597,7 +11814,7 @@ func (x *PortLinkAssignment) String() string {
 func (*PortLinkAssignment) ProtoMessage() {}
 
 func (x *PortLinkAssignment) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[145]
+	mi := &file_longarm_v1_hub_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11610,7 +11827,7 @@ func (x *PortLinkAssignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinkAssignment.ProtoReflect.Descriptor instead.
 func (*PortLinkAssignment) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{145}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *PortLinkAssignment) GetLink() *PortLink {
@@ -11662,7 +11879,7 @@ type CreatePortLinkRequest struct {
 
 func (x *CreatePortLinkRequest) Reset() {
 	*x = CreatePortLinkRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[146]
+	mi := &file_longarm_v1_hub_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11674,7 +11891,7 @@ func (x *CreatePortLinkRequest) String() string {
 func (*CreatePortLinkRequest) ProtoMessage() {}
 
 func (x *CreatePortLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[146]
+	mi := &file_longarm_v1_hub_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11687,7 +11904,7 @@ func (x *CreatePortLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePortLinkRequest.ProtoReflect.Descriptor instead.
 func (*CreatePortLinkRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{146}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *CreatePortLinkRequest) GetFrom() string {
@@ -11762,7 +11979,7 @@ type ListPortLinksRequest struct {
 
 func (x *ListPortLinksRequest) Reset() {
 	*x = ListPortLinksRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[147]
+	mi := &file_longarm_v1_hub_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11774,7 +11991,7 @@ func (x *ListPortLinksRequest) String() string {
 func (*ListPortLinksRequest) ProtoMessage() {}
 
 func (x *ListPortLinksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[147]
+	mi := &file_longarm_v1_hub_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11787,7 +12004,7 @@ func (x *ListPortLinksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPortLinksRequest.ProtoReflect.Descriptor instead.
 func (*ListPortLinksRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{147}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ListPortLinksRequest) GetAll() bool {
@@ -11806,7 +12023,7 @@ type ListPortLinksResponse struct {
 
 func (x *ListPortLinksResponse) Reset() {
 	*x = ListPortLinksResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[148]
+	mi := &file_longarm_v1_hub_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11818,7 +12035,7 @@ func (x *ListPortLinksResponse) String() string {
 func (*ListPortLinksResponse) ProtoMessage() {}
 
 func (x *ListPortLinksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[148]
+	mi := &file_longarm_v1_hub_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11831,7 +12048,7 @@ func (x *ListPortLinksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPortLinksResponse.ProtoReflect.Descriptor instead.
 func (*ListPortLinksResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{148}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *ListPortLinksResponse) GetLinks() []*PortLink {
@@ -11850,7 +12067,7 @@ type RemovePortLinkRequest struct {
 
 func (x *RemovePortLinkRequest) Reset() {
 	*x = RemovePortLinkRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[149]
+	mi := &file_longarm_v1_hub_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11862,7 +12079,7 @@ func (x *RemovePortLinkRequest) String() string {
 func (*RemovePortLinkRequest) ProtoMessage() {}
 
 func (x *RemovePortLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[149]
+	mi := &file_longarm_v1_hub_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11875,7 +12092,7 @@ func (x *RemovePortLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemovePortLinkRequest.ProtoReflect.Descriptor instead.
 func (*RemovePortLinkRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{149}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *RemovePortLinkRequest) GetId() string {
@@ -11902,7 +12119,7 @@ type PortLinkConsent struct {
 
 func (x *PortLinkConsent) Reset() {
 	*x = PortLinkConsent{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[150]
+	mi := &file_longarm_v1_hub_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11914,7 +12131,7 @@ func (x *PortLinkConsent) String() string {
 func (*PortLinkConsent) ProtoMessage() {}
 
 func (x *PortLinkConsent) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[150]
+	mi := &file_longarm_v1_hub_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11927,7 +12144,7 @@ func (x *PortLinkConsent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinkConsent.ProtoReflect.Descriptor instead.
 func (*PortLinkConsent) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{150}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *PortLinkConsent) GetSpec() []byte {
@@ -11976,7 +12193,7 @@ type PortLinkSpec struct {
 
 func (x *PortLinkSpec) Reset() {
 	*x = PortLinkSpec{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[151]
+	mi := &file_longarm_v1_hub_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11988,7 +12205,7 @@ func (x *PortLinkSpec) String() string {
 func (*PortLinkSpec) ProtoMessage() {}
 
 func (x *PortLinkSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[151]
+	mi := &file_longarm_v1_hub_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12001,7 +12218,7 @@ func (x *PortLinkSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinkSpec.ProtoReflect.Descriptor instead.
 func (*PortLinkSpec) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{151}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *PortLinkSpec) GetId() string {
@@ -12096,7 +12313,7 @@ type RelaysRequest struct {
 
 func (x *RelaysRequest) Reset() {
 	*x = RelaysRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[152]
+	mi := &file_longarm_v1_hub_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12108,7 +12325,7 @@ func (x *RelaysRequest) String() string {
 func (*RelaysRequest) ProtoMessage() {}
 
 func (x *RelaysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[152]
+	mi := &file_longarm_v1_hub_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12121,7 +12338,7 @@ func (x *RelaysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelaysRequest.ProtoReflect.Descriptor instead.
 func (*RelaysRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{152}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{154}
 }
 
 type RelayStatus struct {
@@ -12137,7 +12354,7 @@ type RelayStatus struct {
 
 func (x *RelayStatus) Reset() {
 	*x = RelayStatus{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[153]
+	mi := &file_longarm_v1_hub_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12149,7 +12366,7 @@ func (x *RelayStatus) String() string {
 func (*RelayStatus) ProtoMessage() {}
 
 func (x *RelayStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[153]
+	mi := &file_longarm_v1_hub_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12162,7 +12379,7 @@ func (x *RelayStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelayStatus.ProtoReflect.Descriptor instead.
 func (*RelayStatus) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{153}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *RelayStatus) GetEndpoint() *RelayEndpoint {
@@ -12215,7 +12432,7 @@ type RelaysResponse struct {
 
 func (x *RelaysResponse) Reset() {
 	*x = RelaysResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[154]
+	mi := &file_longarm_v1_hub_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12227,7 +12444,7 @@ func (x *RelaysResponse) String() string {
 func (*RelaysResponse) ProtoMessage() {}
 
 func (x *RelaysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[154]
+	mi := &file_longarm_v1_hub_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12240,7 +12457,7 @@ func (x *RelaysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelaysResponse.ProtoReflect.Descriptor instead.
 func (*RelaysResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{154}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *RelaysResponse) GetRelays() []*RelayStatus {
@@ -12287,7 +12504,7 @@ type HandoffPairRequest struct {
 
 func (x *HandoffPairRequest) Reset() {
 	*x = HandoffPairRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[155]
+	mi := &file_longarm_v1_hub_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12299,7 +12516,7 @@ func (x *HandoffPairRequest) String() string {
 func (*HandoffPairRequest) ProtoMessage() {}
 
 func (x *HandoffPairRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[155]
+	mi := &file_longarm_v1_hub_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12312,7 +12529,7 @@ func (x *HandoffPairRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffPairRequest.ProtoReflect.Descriptor instead.
 func (*HandoffPairRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{155}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *HandoffPairRequest) GetA() string {
@@ -12366,7 +12583,7 @@ type HandoffPairResponse struct {
 
 func (x *HandoffPairResponse) Reset() {
 	*x = HandoffPairResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[156]
+	mi := &file_longarm_v1_hub_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12378,7 +12595,7 @@ func (x *HandoffPairResponse) String() string {
 func (*HandoffPairResponse) ProtoMessage() {}
 
 func (x *HandoffPairResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[156]
+	mi := &file_longarm_v1_hub_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12391,7 +12608,7 @@ func (x *HandoffPairResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffPairResponse.ProtoReflect.Descriptor instead.
 func (*HandoffPairResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{156}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *HandoffPairResponse) GetExpiresAt() *timestamppb.Timestamp {
@@ -12414,7 +12631,7 @@ type WorkerToolchainRequest struct {
 
 func (x *WorkerToolchainRequest) Reset() {
 	*x = WorkerToolchainRequest{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[157]
+	mi := &file_longarm_v1_hub_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12426,7 +12643,7 @@ func (x *WorkerToolchainRequest) String() string {
 func (*WorkerToolchainRequest) ProtoMessage() {}
 
 func (x *WorkerToolchainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[157]
+	mi := &file_longarm_v1_hub_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12439,7 +12656,7 @@ func (x *WorkerToolchainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerToolchainRequest.ProtoReflect.Descriptor instead.
 func (*WorkerToolchainRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{157}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *WorkerToolchainRequest) GetWorker() string {
@@ -12490,7 +12707,7 @@ type WorkerToolchainResponse struct {
 
 func (x *WorkerToolchainResponse) Reset() {
 	*x = WorkerToolchainResponse{}
-	mi := &file_longarm_v1_hub_proto_msgTypes[158]
+	mi := &file_longarm_v1_hub_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12502,7 +12719,7 @@ func (x *WorkerToolchainResponse) String() string {
 func (*WorkerToolchainResponse) ProtoMessage() {}
 
 func (x *WorkerToolchainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_hub_proto_msgTypes[158]
+	mi := &file_longarm_v1_hub_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12515,7 +12732,7 @@ func (x *WorkerToolchainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerToolchainResponse.ProtoReflect.Descriptor instead.
 func (*WorkerToolchainResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{158}
+	return file_longarm_v1_hub_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *WorkerToolchainResponse) GetWorker() string {
@@ -12671,7 +12888,7 @@ const file_longarm_v1_hub_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1a\n" +
 	"\bembedded\x18\x04 \x01(\bR\bembedded\"=\n" +
 	"\bRelaySet\x121\n" +
-	"\x06relays\x18\x01 \x03(\v2\x19.longarm.v1.RelayEndpointR\x06relays\"\xe4\x03\n" +
+	"\x06relays\x18\x01 \x03(\v2\x19.longarm.v1.RelayEndpointR\x06relays\"\xa2\x04\n" +
 	"\n" +
 	"NodeReport\x12-\n" +
 	"\x05hello\x18\x01 \x01(\v2\x15.longarm.v1.NodeHelloH\x00R\x05hello\x127\n" +
@@ -12683,8 +12900,18 @@ const file_longarm_v1_hub_proto_rawDesc = "" +
 	"\x06update\x18\a \x01(\v2\x18.longarm.v1.UpdateStatusH\x00R\x06update\x12,\n" +
 	"\x05reply\x18\b \x01(\v2\x14.longarm.v1.HubReplyH\x00R\x05reply\x12;\n" +
 	"\n" +
-	"port_links\x18\t \x01(\v2\x1a.longarm.v1.PortLinkReportH\x00R\tportLinksB\x05\n" +
-	"\x03msg\"\xd2\x01\n" +
+	"port_links\x18\t \x01(\v2\x1a.longarm.v1.PortLinkReportH\x00R\tportLinks\x12<\n" +
+	"\fpeer_traffic\x18\n" +
+	" \x01(\v2\x17.longarm.v1.PeerTrafficH\x00R\vpeerTrafficB\x05\n" +
+	"\x03msg\":\n" +
+	"\vPeerTraffic\x12+\n" +
+	"\x05peers\x18\x01 \x03(\v2\x15.longarm.v1.PeerBytesR\x05peers\"\x84\x01\n" +
+	"\tPeerBytes\x12\x12\n" +
+	"\x04peer\x18\x01 \x01(\tR\x04peer\x12\x17\n" +
+	"\apeer_id\x18\x02 \x01(\tR\x06peerId\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x19\n" +
+	"\bbytes_in\x18\x04 \x01(\x04R\abytesIn\x12\x1b\n" +
+	"\tbytes_out\x18\x05 \x01(\x04R\bbytesOut\"\xd2\x01\n" +
 	"\bHubReply\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
@@ -12986,10 +13213,12 @@ const file_longarm_v1_hub_proto_rawDesc = "" +
 	"\vfinished_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\x18\n" +
 	"\aattempt\x18\x13 \x01(\tR\aattempt\x12\x18\n" +
-	"\amessage\x18\x14 \x01(\tR\amessage\"?\n" +
+	"\amessage\x18\x14 \x01(\tR\amessage\"o\n" +
 	"\x10ListNodesRequest\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12\x19\n" +
-	"\bnode_ids\x18\x02 \x01(\bR\anodeIds\"?\n" +
+	"\bnode_ids\x18\x02 \x01(\bR\anodeIds\x12\x18\n" +
+	"\asummary\x18\x03 \x01(\bR\asummary\x12\x14\n" +
+	"\x05owned\x18\x04 \x01(\bR\x05owned\"?\n" +
 	"\x11ListNodesResponse\x12*\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x14.longarm.v1.NodeInfoR\x05nodes\"\xc2\x01\n" +
 	"\bFleetJob\x12\x16\n" +
@@ -12998,22 +13227,27 @@ const file_longarm_v1_hub_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
 	"\rworker_online\x18\x04 \x01(\bR\fworkerOnline\x12\x1b\n" +
-	"\tworker_id\x18\x05 \x01(\tR\bworkerId\"\xab\x01\n" +
+	"\tworker_id\x18\x05 \x01(\tR\bworkerId\"\xd7\x01\n" +
 	"\x10FleetJobsRequest\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12,\n" +
 	"\x06states\x18\x02 \x03(\x0e2\x14.longarm.v1.JobStateR\x06states\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12!\n" +
 	"\fsubmitted_by\x18\x04 \x01(\tR\vsubmittedBy\x12\x18\n" +
-	"\asummary\x18\x05 \x01(\bR\asummary\"o\n" +
+	"\asummary\x18\x05 \x01(\bR\asummary\x12\x16\n" +
+	"\x06before\x18\x06 \x01(\tR\x06before\x12\x12\n" +
+	"\x04full\x18\a \x01(\bR\x04full\"\x83\x01\n" +
 	"\x11FleetJobsResponse\x12(\n" +
 	"\x04jobs\x18\x01 \x03(\v2\x14.longarm.v1.FleetJobR\x04jobs\x120\n" +
-	"\x14submitted_by_applied\x18\x02 \x01(\bR\x12submittedByApplied\"9\n" +
+	"\x14submitted_by_applied\x18\x02 \x01(\bR\x12submittedByApplied\x12\x12\n" +
+	"\x04next\x18\x03 \x01(\tR\x04next\"9\n" +
 	"\x0fFleetJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06worker\x18\x02 \x01(\tR\x06worker\"<\n" +
+	"\x06worker\x18\x02 \x01(\tR\x06worker\"d\n" +
 	"\rEventsRequest\x12\x14\n" +
 	"\x05kinds\x18\x01 \x03(\tR\x05kinds\x12\x15\n" +
-	"\x06job_id\x18\x02 \x01(\tR\x05jobId\"\xf2\x01\n" +
+	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x12\x12\n" +
+	"\x04full\x18\x03 \x01(\bR\x04full\x12\x12\n" +
+	"\x04mine\x18\x04 \x01(\bR\x04mine\"\xf2\x01\n" +
 	"\n" +
 	"FleetEvent\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x12\n" +
@@ -13743,7 +13977,7 @@ func file_longarm_v1_hub_proto_rawDescGZIP() []byte {
 	return file_longarm_v1_hub_proto_rawDescData
 }
 
-var file_longarm_v1_hub_proto_msgTypes = make([]protoimpl.MessageInfo, 174)
+var file_longarm_v1_hub_proto_msgTypes = make([]protoimpl.MessageInfo, 176)
 var file_longarm_v1_hub_proto_goTypes = []any{
 	(*AuthInfoRequest)(nil),             // 0: longarm.v1.AuthInfoRequest
 	(*AuthInfoResponse)(nil),            // 1: longarm.v1.AuthInfoResponse
@@ -13761,511 +13995,515 @@ var file_longarm_v1_hub_proto_goTypes = []any{
 	(*RelayEndpoint)(nil),               // 13: longarm.v1.RelayEndpoint
 	(*RelaySet)(nil),                    // 14: longarm.v1.RelaySet
 	(*NodeReport)(nil),                  // 15: longarm.v1.NodeReport
-	(*HubReply)(nil),                    // 16: longarm.v1.HubReply
-	(*NodeHello)(nil),                   // 17: longarm.v1.NodeHello
-	(*NodeState)(nil),                   // 18: longarm.v1.NodeState
-	(*UpdateAvailable)(nil),             // 19: longarm.v1.UpdateAvailable
-	(*JobsReport)(nil),                  // 20: longarm.v1.JobsReport
-	(*AuditBatch)(nil),                  // 21: longarm.v1.AuditBatch
-	(*ToolSpec)(nil),                    // 22: longarm.v1.ToolSpec
-	(*ToolchainReport)(nil),             // 23: longarm.v1.ToolchainReport
-	(*HubCommand)(nil),                  // 24: longarm.v1.HubCommand
-	(*HubRestarting)(nil),               // 25: longarm.v1.HubRestarting
-	(*WorkerAccess)(nil),                // 26: longarm.v1.WorkerAccess
-	(*WorkerShares)(nil),                // 27: longarm.v1.WorkerShares
-	(*HubJobKill)(nil),                  // 28: longarm.v1.HubJobKill
-	(*HubLogRequest)(nil),               // 29: longarm.v1.HubLogRequest
-	(*HubJobSubmit)(nil),                // 30: longarm.v1.HubJobSubmit
-	(*HubToolchainApply)(nil),           // 31: longarm.v1.HubToolchainApply
-	(*HubWelcome)(nil),                  // 32: longarm.v1.HubWelcome
-	(*Revocations)(nil),                 // 33: longarm.v1.Revocations
-	(*RevokedName)(nil),                 // 34: longarm.v1.RevokedName
-	(*RevokedNode)(nil),                 // 35: longarm.v1.RevokedNode
-	(*RevokedCert)(nil),                 // 36: longarm.v1.RevokedCert
-	(*ToolchainDesired)(nil),            // 37: longarm.v1.ToolchainDesired
-	(*AuditAck)(nil),                    // 38: longarm.v1.AuditAck
-	(*DrainCommand)(nil),                // 39: longarm.v1.DrainCommand
-	(*RenewRequest)(nil),                // 40: longarm.v1.RenewRequest
-	(*RenewResponse)(nil),               // 41: longarm.v1.RenewResponse
-	(*LinkSample)(nil),                  // 42: longarm.v1.LinkSample
-	(*LegStatus)(nil),                   // 43: longarm.v1.LegStatus
-	(*WorkerLink)(nil),                  // 44: longarm.v1.WorkerLink
-	(*LinkReport)(nil),                  // 45: longarm.v1.LinkReport
-	(*ReportLinksResponse)(nil),         // 46: longarm.v1.ReportLinksResponse
-	(*LinksRequest)(nil),                // 47: longarm.v1.LinksRequest
-	(*LinksResponse)(nil),               // 48: longarm.v1.LinksResponse
-	(*HistoryRequest)(nil),              // 49: longarm.v1.HistoryRequest
-	(*MetricsPoint)(nil),                // 50: longarm.v1.MetricsPoint
-	(*NodeHistory)(nil),                 // 51: longarm.v1.NodeHistory
-	(*HistoryResponse)(nil),             // 52: longarm.v1.HistoryResponse
-	(*NodeInfo)(nil),                    // 53: longarm.v1.NodeInfo
-	(*NodeUpdate)(nil),                  // 54: longarm.v1.NodeUpdate
-	(*ListNodesRequest)(nil),            // 55: longarm.v1.ListNodesRequest
-	(*ListNodesResponse)(nil),           // 56: longarm.v1.ListNodesResponse
-	(*FleetJob)(nil),                    // 57: longarm.v1.FleetJob
-	(*FleetJobsRequest)(nil),            // 58: longarm.v1.FleetJobsRequest
-	(*FleetJobsResponse)(nil),           // 59: longarm.v1.FleetJobsResponse
-	(*FleetJobRequest)(nil),             // 60: longarm.v1.FleetJobRequest
-	(*EventsRequest)(nil),               // 61: longarm.v1.EventsRequest
-	(*FleetEvent)(nil),                  // 62: longarm.v1.FleetEvent
-	(*PlaceRequest)(nil),                // 63: longarm.v1.PlaceRequest
-	(*PlaceUpdate)(nil),                 // 64: longarm.v1.PlaceUpdate
-	(*AuditRequest)(nil),                // 65: longarm.v1.AuditRequest
-	(*AuditRecord)(nil),                 // 66: longarm.v1.AuditRecord
-	(*AuditResponse)(nil),               // 67: longarm.v1.AuditResponse
-	(*AuditCount)(nil),                  // 68: longarm.v1.AuditCount
-	(*WhoamiRequest)(nil),               // 69: longarm.v1.WhoamiRequest
-	(*CreateWorkerCodeRequest)(nil),     // 70: longarm.v1.CreateWorkerCodeRequest
-	(*ClaimWorkerRequest)(nil),          // 71: longarm.v1.ClaimWorkerRequest
-	(*TrustPairing)(nil),                // 72: longarm.v1.TrustPairing
-	(*TrustEndorsement)(nil),            // 73: longarm.v1.TrustEndorsement
-	(*ListTrustPairingsRequest)(nil),    // 74: longarm.v1.ListTrustPairingsRequest
-	(*ListTrustPairingsResponse)(nil),   // 75: longarm.v1.ListTrustPairingsResponse
-	(*CompleteTrustPairingRequest)(nil), // 76: longarm.v1.CompleteTrustPairingRequest
-	(*PublishUserKeyRequest)(nil),       // 77: longarm.v1.PublishUserKeyRequest
-	(*SetSecurityModeRequest)(nil),      // 78: longarm.v1.SetSecurityModeRequest
-	(*PanelLoginRequest)(nil),           // 79: longarm.v1.PanelLoginRequest
-	(*PanelLoginResponse)(nil),          // 80: longarm.v1.PanelLoginResponse
-	(*ShareWorkerRequest)(nil),          // 81: longarm.v1.ShareWorkerRequest
-	(*WhoamiResponse)(nil),              // 82: longarm.v1.WhoamiResponse
-	(*Quota)(nil),                       // 83: longarm.v1.Quota
-	(*QuotaUsage)(nil),                  // 84: longarm.v1.QuotaUsage
-	(*TenantUser)(nil),                  // 85: longarm.v1.TenantUser
-	(*TenancyPolicy)(nil),               // 86: longarm.v1.TenancyPolicy
-	(*PutUserRequest)(nil),              // 87: longarm.v1.PutUserRequest
-	(*PutUserResponse)(nil),             // 88: longarm.v1.PutUserResponse
-	(*ListUsersRequest)(nil),            // 89: longarm.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),           // 90: longarm.v1.ListUsersResponse
-	(*RemoveUserRequest)(nil),           // 91: longarm.v1.RemoveUserRequest
-	(*RemoveUserResponse)(nil),          // 92: longarm.v1.RemoveUserResponse
-	(*SetTeamRequest)(nil),              // 93: longarm.v1.SetTeamRequest
-	(*Team)(nil),                        // 94: longarm.v1.Team
-	(*ListTeamsRequest)(nil),            // 95: longarm.v1.ListTeamsRequest
-	(*ListTeamsResponse)(nil),           // 96: longarm.v1.ListTeamsResponse
-	(*FleetSummaryRequest)(nil),         // 97: longarm.v1.FleetSummaryRequest
-	(*FleetCounts)(nil),                 // 98: longarm.v1.FleetCounts
-	(*FleetMachine)(nil),                // 99: longarm.v1.FleetMachine
-	(*UserFleetSummary)(nil),            // 100: longarm.v1.UserFleetSummary
-	(*VersionCount)(nil),                // 101: longarm.v1.VersionCount
-	(*FleetSummaryResponse)(nil),        // 102: longarm.v1.FleetSummaryResponse
-	(*HubLogsRequest)(nil),              // 103: longarm.v1.HubLogsRequest
-	(*HubSubmitRequest)(nil),            // 104: longarm.v1.HubSubmitRequest
-	(*CreateJoinCodeRequest)(nil),       // 105: longarm.v1.CreateJoinCodeRequest
-	(*JoinCode)(nil),                    // 106: longarm.v1.JoinCode
-	(*ListJoinCodesRequest)(nil),        // 107: longarm.v1.ListJoinCodesRequest
-	(*ListJoinCodesResponse)(nil),       // 108: longarm.v1.ListJoinCodesResponse
-	(*NodeRequest)(nil),                 // 109: longarm.v1.NodeRequest
-	(*RenameNodeRequest)(nil),           // 110: longarm.v1.RenameNodeRequest
-	(*SetDrainRequest)(nil),             // 111: longarm.v1.SetDrainRequest
-	(*SetLabelsRequest)(nil),            // 112: longarm.v1.SetLabelsRequest
-	(*Profile)(nil),                     // 113: longarm.v1.Profile
-	(*ListProfilesRequest)(nil),         // 114: longarm.v1.ListProfilesRequest
-	(*ListProfilesResponse)(nil),        // 115: longarm.v1.ListProfilesResponse
-	(*AssignProfileRequest)(nil),        // 116: longarm.v1.AssignProfileRequest
-	(*TailnetAuth)(nil),                 // 117: longarm.v1.TailnetAuth
-	(*TailnetKeyRequest)(nil),           // 118: longarm.v1.TailnetKeyRequest
-	(*TailnetInfo)(nil),                 // 119: longarm.v1.TailnetInfo
-	(*TailnetState)(nil),                // 120: longarm.v1.TailnetState
-	(*TailnetStatusRequest)(nil),        // 121: longarm.v1.TailnetStatusRequest
-	(*TailnetNodeStatus)(nil),           // 122: longarm.v1.TailnetNodeStatus
-	(*TailnetStatusResponse)(nil),       // 123: longarm.v1.TailnetStatusResponse
-	(*UpdateStatus)(nil),                // 124: longarm.v1.UpdateStatus
-	(*UpdateHint)(nil),                  // 125: longarm.v1.UpdateHint
-	(*UpdateCheckRequest)(nil),          // 126: longarm.v1.UpdateCheckRequest
-	(*UpdateCheckResponse)(nil),         // 127: longarm.v1.UpdateCheckResponse
-	(*ReleaseFile)(nil),                 // 128: longarm.v1.ReleaseFile
-	(*ReleaseFileRequest)(nil),          // 129: longarm.v1.ReleaseFileRequest
-	(*ReleaseVersion)(nil),              // 130: longarm.v1.ReleaseVersion
-	(*ReleaseUpload)(nil),               // 131: longarm.v1.ReleaseUpload
-	(*ReleaseUploadHeader)(nil),         // 132: longarm.v1.ReleaseUploadHeader
-	(*ReleaseUploadChunk)(nil),          // 133: longarm.v1.ReleaseUploadChunk
-	(*ListReleasesRequest)(nil),         // 134: longarm.v1.ListReleasesRequest
-	(*ListReleasesResponse)(nil),        // 135: longarm.v1.ListReleasesResponse
-	(*PushReleaseRequest)(nil),          // 136: longarm.v1.PushReleaseRequest
-	(*GetRolloutRequest)(nil),           // 137: longarm.v1.GetRolloutRequest
-	(*Rollout)(nil),                     // 138: longarm.v1.Rollout
-	(*LeaveRequest)(nil),                // 139: longarm.v1.LeaveRequest
-	(*LeaveResponse)(nil),               // 140: longarm.v1.LeaveResponse
-	(*PortLink)(nil),                    // 141: longarm.v1.PortLink
-	(*PortLinkStatus)(nil),              // 142: longarm.v1.PortLinkStatus
-	(*PortLinkReport)(nil),              // 143: longarm.v1.PortLinkReport
-	(*PortLinks)(nil),                   // 144: longarm.v1.PortLinks
-	(*PortLinkAssignment)(nil),          // 145: longarm.v1.PortLinkAssignment
-	(*CreatePortLinkRequest)(nil),       // 146: longarm.v1.CreatePortLinkRequest
-	(*ListPortLinksRequest)(nil),        // 147: longarm.v1.ListPortLinksRequest
-	(*ListPortLinksResponse)(nil),       // 148: longarm.v1.ListPortLinksResponse
-	(*RemovePortLinkRequest)(nil),       // 149: longarm.v1.RemovePortLinkRequest
-	(*PortLinkConsent)(nil),             // 150: longarm.v1.PortLinkConsent
-	(*PortLinkSpec)(nil),                // 151: longarm.v1.PortLinkSpec
-	(*RelaysRequest)(nil),               // 152: longarm.v1.RelaysRequest
-	(*RelayStatus)(nil),                 // 153: longarm.v1.RelayStatus
-	(*RelaysResponse)(nil),              // 154: longarm.v1.RelaysResponse
-	(*HandoffPairRequest)(nil),          // 155: longarm.v1.HandoffPairRequest
-	(*HandoffPairResponse)(nil),         // 156: longarm.v1.HandoffPairResponse
-	(*WorkerToolchainRequest)(nil),      // 157: longarm.v1.WorkerToolchainRequest
-	(*WorkerToolchainResponse)(nil),     // 158: longarm.v1.WorkerToolchainResponse
-	nil,                                 // 159: longarm.v1.EntraJoinRequest.LabelsEntry
-	nil,                                 // 160: longarm.v1.StartLinkRequest.WorkerLabelsEntry
-	nil,                                 // 161: longarm.v1.JoinResponse.LabelsEntry
-	nil,                                 // 162: longarm.v1.NodeHello.LabelsEntry
-	nil,                                 // 163: longarm.v1.ToolchainReport.VersionsEntry
-	nil,                                 // 164: longarm.v1.NodeInfo.LabelsEntry
-	nil,                                 // 165: longarm.v1.PlaceRequest.RequireEntry
-	nil,                                 // 166: longarm.v1.CreateWorkerCodeRequest.LabelsEntry
-	nil,                                 // 167: longarm.v1.HubSubmitRequest.EnvEntry
-	nil,                                 // 168: longarm.v1.HubSubmitRequest.LabelsEntry
-	nil,                                 // 169: longarm.v1.HubSubmitRequest.RequireEntry
-	nil,                                 // 170: longarm.v1.CreateJoinCodeRequest.LabelsEntry
-	nil,                                 // 171: longarm.v1.JoinCode.LabelsEntry
-	nil,                                 // 172: longarm.v1.SetLabelsRequest.LabelsEntry
-	nil,                                 // 173: longarm.v1.RelaysResponse.LegacyVersionsEntry
-	(*timestamppb.Timestamp)(nil),       // 174: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),         // 175: google.protobuf.Duration
-	(*MetricsSnapshot)(nil),             // 176: longarm.v1.MetricsSnapshot
-	(*Job)(nil),                         // 177: longarm.v1.Job
-	(*LogChunk)(nil),                    // 178: longarm.v1.LogChunk
-	(*JobSpec)(nil),                     // 179: longarm.v1.JobSpec
-	(JobState)(0),                       // 180: longarm.v1.JobState
-	(*SignedPortLinkGrant)(nil),         // 181: longarm.v1.SignedPortLinkGrant
-	(*FileChunk)(nil),                   // 182: longarm.v1.FileChunk
+	(*PeerTraffic)(nil),                 // 16: longarm.v1.PeerTraffic
+	(*PeerBytes)(nil),                   // 17: longarm.v1.PeerBytes
+	(*HubReply)(nil),                    // 18: longarm.v1.HubReply
+	(*NodeHello)(nil),                   // 19: longarm.v1.NodeHello
+	(*NodeState)(nil),                   // 20: longarm.v1.NodeState
+	(*UpdateAvailable)(nil),             // 21: longarm.v1.UpdateAvailable
+	(*JobsReport)(nil),                  // 22: longarm.v1.JobsReport
+	(*AuditBatch)(nil),                  // 23: longarm.v1.AuditBatch
+	(*ToolSpec)(nil),                    // 24: longarm.v1.ToolSpec
+	(*ToolchainReport)(nil),             // 25: longarm.v1.ToolchainReport
+	(*HubCommand)(nil),                  // 26: longarm.v1.HubCommand
+	(*HubRestarting)(nil),               // 27: longarm.v1.HubRestarting
+	(*WorkerAccess)(nil),                // 28: longarm.v1.WorkerAccess
+	(*WorkerShares)(nil),                // 29: longarm.v1.WorkerShares
+	(*HubJobKill)(nil),                  // 30: longarm.v1.HubJobKill
+	(*HubLogRequest)(nil),               // 31: longarm.v1.HubLogRequest
+	(*HubJobSubmit)(nil),                // 32: longarm.v1.HubJobSubmit
+	(*HubToolchainApply)(nil),           // 33: longarm.v1.HubToolchainApply
+	(*HubWelcome)(nil),                  // 34: longarm.v1.HubWelcome
+	(*Revocations)(nil),                 // 35: longarm.v1.Revocations
+	(*RevokedName)(nil),                 // 36: longarm.v1.RevokedName
+	(*RevokedNode)(nil),                 // 37: longarm.v1.RevokedNode
+	(*RevokedCert)(nil),                 // 38: longarm.v1.RevokedCert
+	(*ToolchainDesired)(nil),            // 39: longarm.v1.ToolchainDesired
+	(*AuditAck)(nil),                    // 40: longarm.v1.AuditAck
+	(*DrainCommand)(nil),                // 41: longarm.v1.DrainCommand
+	(*RenewRequest)(nil),                // 42: longarm.v1.RenewRequest
+	(*RenewResponse)(nil),               // 43: longarm.v1.RenewResponse
+	(*LinkSample)(nil),                  // 44: longarm.v1.LinkSample
+	(*LegStatus)(nil),                   // 45: longarm.v1.LegStatus
+	(*WorkerLink)(nil),                  // 46: longarm.v1.WorkerLink
+	(*LinkReport)(nil),                  // 47: longarm.v1.LinkReport
+	(*ReportLinksResponse)(nil),         // 48: longarm.v1.ReportLinksResponse
+	(*LinksRequest)(nil),                // 49: longarm.v1.LinksRequest
+	(*LinksResponse)(nil),               // 50: longarm.v1.LinksResponse
+	(*HistoryRequest)(nil),              // 51: longarm.v1.HistoryRequest
+	(*MetricsPoint)(nil),                // 52: longarm.v1.MetricsPoint
+	(*NodeHistory)(nil),                 // 53: longarm.v1.NodeHistory
+	(*HistoryResponse)(nil),             // 54: longarm.v1.HistoryResponse
+	(*NodeInfo)(nil),                    // 55: longarm.v1.NodeInfo
+	(*NodeUpdate)(nil),                  // 56: longarm.v1.NodeUpdate
+	(*ListNodesRequest)(nil),            // 57: longarm.v1.ListNodesRequest
+	(*ListNodesResponse)(nil),           // 58: longarm.v1.ListNodesResponse
+	(*FleetJob)(nil),                    // 59: longarm.v1.FleetJob
+	(*FleetJobsRequest)(nil),            // 60: longarm.v1.FleetJobsRequest
+	(*FleetJobsResponse)(nil),           // 61: longarm.v1.FleetJobsResponse
+	(*FleetJobRequest)(nil),             // 62: longarm.v1.FleetJobRequest
+	(*EventsRequest)(nil),               // 63: longarm.v1.EventsRequest
+	(*FleetEvent)(nil),                  // 64: longarm.v1.FleetEvent
+	(*PlaceRequest)(nil),                // 65: longarm.v1.PlaceRequest
+	(*PlaceUpdate)(nil),                 // 66: longarm.v1.PlaceUpdate
+	(*AuditRequest)(nil),                // 67: longarm.v1.AuditRequest
+	(*AuditRecord)(nil),                 // 68: longarm.v1.AuditRecord
+	(*AuditResponse)(nil),               // 69: longarm.v1.AuditResponse
+	(*AuditCount)(nil),                  // 70: longarm.v1.AuditCount
+	(*WhoamiRequest)(nil),               // 71: longarm.v1.WhoamiRequest
+	(*CreateWorkerCodeRequest)(nil),     // 72: longarm.v1.CreateWorkerCodeRequest
+	(*ClaimWorkerRequest)(nil),          // 73: longarm.v1.ClaimWorkerRequest
+	(*TrustPairing)(nil),                // 74: longarm.v1.TrustPairing
+	(*TrustEndorsement)(nil),            // 75: longarm.v1.TrustEndorsement
+	(*ListTrustPairingsRequest)(nil),    // 76: longarm.v1.ListTrustPairingsRequest
+	(*ListTrustPairingsResponse)(nil),   // 77: longarm.v1.ListTrustPairingsResponse
+	(*CompleteTrustPairingRequest)(nil), // 78: longarm.v1.CompleteTrustPairingRequest
+	(*PublishUserKeyRequest)(nil),       // 79: longarm.v1.PublishUserKeyRequest
+	(*SetSecurityModeRequest)(nil),      // 80: longarm.v1.SetSecurityModeRequest
+	(*PanelLoginRequest)(nil),           // 81: longarm.v1.PanelLoginRequest
+	(*PanelLoginResponse)(nil),          // 82: longarm.v1.PanelLoginResponse
+	(*ShareWorkerRequest)(nil),          // 83: longarm.v1.ShareWorkerRequest
+	(*WhoamiResponse)(nil),              // 84: longarm.v1.WhoamiResponse
+	(*Quota)(nil),                       // 85: longarm.v1.Quota
+	(*QuotaUsage)(nil),                  // 86: longarm.v1.QuotaUsage
+	(*TenantUser)(nil),                  // 87: longarm.v1.TenantUser
+	(*TenancyPolicy)(nil),               // 88: longarm.v1.TenancyPolicy
+	(*PutUserRequest)(nil),              // 89: longarm.v1.PutUserRequest
+	(*PutUserResponse)(nil),             // 90: longarm.v1.PutUserResponse
+	(*ListUsersRequest)(nil),            // 91: longarm.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),           // 92: longarm.v1.ListUsersResponse
+	(*RemoveUserRequest)(nil),           // 93: longarm.v1.RemoveUserRequest
+	(*RemoveUserResponse)(nil),          // 94: longarm.v1.RemoveUserResponse
+	(*SetTeamRequest)(nil),              // 95: longarm.v1.SetTeamRequest
+	(*Team)(nil),                        // 96: longarm.v1.Team
+	(*ListTeamsRequest)(nil),            // 97: longarm.v1.ListTeamsRequest
+	(*ListTeamsResponse)(nil),           // 98: longarm.v1.ListTeamsResponse
+	(*FleetSummaryRequest)(nil),         // 99: longarm.v1.FleetSummaryRequest
+	(*FleetCounts)(nil),                 // 100: longarm.v1.FleetCounts
+	(*FleetMachine)(nil),                // 101: longarm.v1.FleetMachine
+	(*UserFleetSummary)(nil),            // 102: longarm.v1.UserFleetSummary
+	(*VersionCount)(nil),                // 103: longarm.v1.VersionCount
+	(*FleetSummaryResponse)(nil),        // 104: longarm.v1.FleetSummaryResponse
+	(*HubLogsRequest)(nil),              // 105: longarm.v1.HubLogsRequest
+	(*HubSubmitRequest)(nil),            // 106: longarm.v1.HubSubmitRequest
+	(*CreateJoinCodeRequest)(nil),       // 107: longarm.v1.CreateJoinCodeRequest
+	(*JoinCode)(nil),                    // 108: longarm.v1.JoinCode
+	(*ListJoinCodesRequest)(nil),        // 109: longarm.v1.ListJoinCodesRequest
+	(*ListJoinCodesResponse)(nil),       // 110: longarm.v1.ListJoinCodesResponse
+	(*NodeRequest)(nil),                 // 111: longarm.v1.NodeRequest
+	(*RenameNodeRequest)(nil),           // 112: longarm.v1.RenameNodeRequest
+	(*SetDrainRequest)(nil),             // 113: longarm.v1.SetDrainRequest
+	(*SetLabelsRequest)(nil),            // 114: longarm.v1.SetLabelsRequest
+	(*Profile)(nil),                     // 115: longarm.v1.Profile
+	(*ListProfilesRequest)(nil),         // 116: longarm.v1.ListProfilesRequest
+	(*ListProfilesResponse)(nil),        // 117: longarm.v1.ListProfilesResponse
+	(*AssignProfileRequest)(nil),        // 118: longarm.v1.AssignProfileRequest
+	(*TailnetAuth)(nil),                 // 119: longarm.v1.TailnetAuth
+	(*TailnetKeyRequest)(nil),           // 120: longarm.v1.TailnetKeyRequest
+	(*TailnetInfo)(nil),                 // 121: longarm.v1.TailnetInfo
+	(*TailnetState)(nil),                // 122: longarm.v1.TailnetState
+	(*TailnetStatusRequest)(nil),        // 123: longarm.v1.TailnetStatusRequest
+	(*TailnetNodeStatus)(nil),           // 124: longarm.v1.TailnetNodeStatus
+	(*TailnetStatusResponse)(nil),       // 125: longarm.v1.TailnetStatusResponse
+	(*UpdateStatus)(nil),                // 126: longarm.v1.UpdateStatus
+	(*UpdateHint)(nil),                  // 127: longarm.v1.UpdateHint
+	(*UpdateCheckRequest)(nil),          // 128: longarm.v1.UpdateCheckRequest
+	(*UpdateCheckResponse)(nil),         // 129: longarm.v1.UpdateCheckResponse
+	(*ReleaseFile)(nil),                 // 130: longarm.v1.ReleaseFile
+	(*ReleaseFileRequest)(nil),          // 131: longarm.v1.ReleaseFileRequest
+	(*ReleaseVersion)(nil),              // 132: longarm.v1.ReleaseVersion
+	(*ReleaseUpload)(nil),               // 133: longarm.v1.ReleaseUpload
+	(*ReleaseUploadHeader)(nil),         // 134: longarm.v1.ReleaseUploadHeader
+	(*ReleaseUploadChunk)(nil),          // 135: longarm.v1.ReleaseUploadChunk
+	(*ListReleasesRequest)(nil),         // 136: longarm.v1.ListReleasesRequest
+	(*ListReleasesResponse)(nil),        // 137: longarm.v1.ListReleasesResponse
+	(*PushReleaseRequest)(nil),          // 138: longarm.v1.PushReleaseRequest
+	(*GetRolloutRequest)(nil),           // 139: longarm.v1.GetRolloutRequest
+	(*Rollout)(nil),                     // 140: longarm.v1.Rollout
+	(*LeaveRequest)(nil),                // 141: longarm.v1.LeaveRequest
+	(*LeaveResponse)(nil),               // 142: longarm.v1.LeaveResponse
+	(*PortLink)(nil),                    // 143: longarm.v1.PortLink
+	(*PortLinkStatus)(nil),              // 144: longarm.v1.PortLinkStatus
+	(*PortLinkReport)(nil),              // 145: longarm.v1.PortLinkReport
+	(*PortLinks)(nil),                   // 146: longarm.v1.PortLinks
+	(*PortLinkAssignment)(nil),          // 147: longarm.v1.PortLinkAssignment
+	(*CreatePortLinkRequest)(nil),       // 148: longarm.v1.CreatePortLinkRequest
+	(*ListPortLinksRequest)(nil),        // 149: longarm.v1.ListPortLinksRequest
+	(*ListPortLinksResponse)(nil),       // 150: longarm.v1.ListPortLinksResponse
+	(*RemovePortLinkRequest)(nil),       // 151: longarm.v1.RemovePortLinkRequest
+	(*PortLinkConsent)(nil),             // 152: longarm.v1.PortLinkConsent
+	(*PortLinkSpec)(nil),                // 153: longarm.v1.PortLinkSpec
+	(*RelaysRequest)(nil),               // 154: longarm.v1.RelaysRequest
+	(*RelayStatus)(nil),                 // 155: longarm.v1.RelayStatus
+	(*RelaysResponse)(nil),              // 156: longarm.v1.RelaysResponse
+	(*HandoffPairRequest)(nil),          // 157: longarm.v1.HandoffPairRequest
+	(*HandoffPairResponse)(nil),         // 158: longarm.v1.HandoffPairResponse
+	(*WorkerToolchainRequest)(nil),      // 159: longarm.v1.WorkerToolchainRequest
+	(*WorkerToolchainResponse)(nil),     // 160: longarm.v1.WorkerToolchainResponse
+	nil,                                 // 161: longarm.v1.EntraJoinRequest.LabelsEntry
+	nil,                                 // 162: longarm.v1.StartLinkRequest.WorkerLabelsEntry
+	nil,                                 // 163: longarm.v1.JoinResponse.LabelsEntry
+	nil,                                 // 164: longarm.v1.NodeHello.LabelsEntry
+	nil,                                 // 165: longarm.v1.ToolchainReport.VersionsEntry
+	nil,                                 // 166: longarm.v1.NodeInfo.LabelsEntry
+	nil,                                 // 167: longarm.v1.PlaceRequest.RequireEntry
+	nil,                                 // 168: longarm.v1.CreateWorkerCodeRequest.LabelsEntry
+	nil,                                 // 169: longarm.v1.HubSubmitRequest.EnvEntry
+	nil,                                 // 170: longarm.v1.HubSubmitRequest.LabelsEntry
+	nil,                                 // 171: longarm.v1.HubSubmitRequest.RequireEntry
+	nil,                                 // 172: longarm.v1.CreateJoinCodeRequest.LabelsEntry
+	nil,                                 // 173: longarm.v1.JoinCode.LabelsEntry
+	nil,                                 // 174: longarm.v1.SetLabelsRequest.LabelsEntry
+	nil,                                 // 175: longarm.v1.RelaysResponse.LegacyVersionsEntry
+	(*timestamppb.Timestamp)(nil),       // 176: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 177: google.protobuf.Duration
+	(*MetricsSnapshot)(nil),             // 178: longarm.v1.MetricsSnapshot
+	(*Job)(nil),                         // 179: longarm.v1.Job
+	(*LogChunk)(nil),                    // 180: longarm.v1.LogChunk
+	(*JobSpec)(nil),                     // 181: longarm.v1.JobSpec
+	(JobState)(0),                       // 182: longarm.v1.JobState
+	(*SignedPortLinkGrant)(nil),         // 183: longarm.v1.SignedPortLinkGrant
+	(*FileChunk)(nil),                   // 184: longarm.v1.FileChunk
 }
 var file_longarm_v1_hub_proto_depIdxs = []int32{
-	159, // 0: longarm.v1.EntraJoinRequest.labels:type_name -> longarm.v1.EntraJoinRequest.LabelsEntry
-	160, // 1: longarm.v1.StartLinkRequest.worker_labels:type_name -> longarm.v1.StartLinkRequest.WorkerLabelsEntry
+	161, // 0: longarm.v1.EntraJoinRequest.labels:type_name -> longarm.v1.EntraJoinRequest.LabelsEntry
+	162, // 1: longarm.v1.StartLinkRequest.worker_labels:type_name -> longarm.v1.StartLinkRequest.WorkerLabelsEntry
 	4,   // 2: longarm.v1.StartLinkRequest.replaces:type_name -> longarm.v1.LinkReplace
-	174, // 3: longarm.v1.StartLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	175, // 4: longarm.v1.StartLinkResponse.interval:type_name -> google.protobuf.Duration
-	117, // 5: longarm.v1.JoinResponse.tailnet:type_name -> longarm.v1.TailnetAuth
+	176, // 3: longarm.v1.StartLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	177, // 4: longarm.v1.StartLinkResponse.interval:type_name -> google.protobuf.Duration
+	119, // 5: longarm.v1.JoinResponse.tailnet:type_name -> longarm.v1.TailnetAuth
 	8,   // 6: longarm.v1.JoinResponse.worker:type_name -> longarm.v1.JoinResponse
-	161, // 7: longarm.v1.JoinResponse.labels:type_name -> longarm.v1.JoinResponse.LabelsEntry
+	163, // 7: longarm.v1.JoinResponse.labels:type_name -> longarm.v1.JoinResponse.LabelsEntry
 	8,   // 8: longarm.v1.JoinResponse.admin_worker:type_name -> longarm.v1.JoinResponse
-	72,  // 9: longarm.v1.JoinResponse.pairing:type_name -> longarm.v1.TrustPairing
-	174, // 10: longarm.v1.RelayPolicy.time:type_name -> google.protobuf.Timestamp
-	175, // 11: longarm.v1.RelayPolicy.ttl:type_name -> google.protobuf.Duration
-	33,  // 12: longarm.v1.RelayPolicy.revocations:type_name -> longarm.v1.Revocations
+	74,  // 9: longarm.v1.JoinResponse.pairing:type_name -> longarm.v1.TrustPairing
+	176, // 10: longarm.v1.RelayPolicy.time:type_name -> google.protobuf.Timestamp
+	177, // 11: longarm.v1.RelayPolicy.ttl:type_name -> google.protobuf.Duration
+	35,  // 12: longarm.v1.RelayPolicy.revocations:type_name -> longarm.v1.Revocations
 	12,  // 13: longarm.v1.RelayPolicy.worker_pairs:type_name -> longarm.v1.WorkerPair
-	175, // 14: longarm.v1.RelayPolicy.renew_before:type_name -> google.protobuf.Duration
+	177, // 14: longarm.v1.RelayPolicy.renew_before:type_name -> google.protobuf.Duration
 	13,  // 15: longarm.v1.RelaySet.relays:type_name -> longarm.v1.RelayEndpoint
-	17,  // 16: longarm.v1.NodeReport.hello:type_name -> longarm.v1.NodeHello
-	176, // 17: longarm.v1.NodeReport.metrics:type_name -> longarm.v1.MetricsSnapshot
-	20,  // 18: longarm.v1.NodeReport.jobs:type_name -> longarm.v1.JobsReport
-	21,  // 19: longarm.v1.NodeReport.audit:type_name -> longarm.v1.AuditBatch
-	23,  // 20: longarm.v1.NodeReport.toolchain:type_name -> longarm.v1.ToolchainReport
-	18,  // 21: longarm.v1.NodeReport.state:type_name -> longarm.v1.NodeState
-	124, // 22: longarm.v1.NodeReport.update:type_name -> longarm.v1.UpdateStatus
-	16,  // 23: longarm.v1.NodeReport.reply:type_name -> longarm.v1.HubReply
-	143, // 24: longarm.v1.NodeReport.port_links:type_name -> longarm.v1.PortLinkReport
-	177, // 25: longarm.v1.HubReply.job:type_name -> longarm.v1.Job
-	178, // 26: longarm.v1.HubReply.log:type_name -> longarm.v1.LogChunk
-	162, // 27: longarm.v1.NodeHello.labels:type_name -> longarm.v1.NodeHello.LabelsEntry
-	18,  // 28: longarm.v1.NodeHello.state:type_name -> longarm.v1.NodeState
-	124, // 29: longarm.v1.NodeHello.update:type_name -> longarm.v1.UpdateStatus
-	120, // 30: longarm.v1.NodeHello.tailnet:type_name -> longarm.v1.TailnetState
-	19,  // 31: longarm.v1.NodeState.update_available:type_name -> longarm.v1.UpdateAvailable
-	177, // 32: longarm.v1.JobsReport.jobs:type_name -> longarm.v1.Job
-	163, // 33: longarm.v1.ToolchainReport.versions:type_name -> longarm.v1.ToolchainReport.VersionsEntry
-	174, // 34: longarm.v1.ToolchainReport.updated_at:type_name -> google.protobuf.Timestamp
-	32,  // 35: longarm.v1.HubCommand.welcome:type_name -> longarm.v1.HubWelcome
-	33,  // 36: longarm.v1.HubCommand.revocations:type_name -> longarm.v1.Revocations
-	37,  // 37: longarm.v1.HubCommand.toolchain:type_name -> longarm.v1.ToolchainDesired
-	38,  // 38: longarm.v1.HubCommand.audit_ack:type_name -> longarm.v1.AuditAck
-	39,  // 39: longarm.v1.HubCommand.drain:type_name -> longarm.v1.DrainCommand
-	125, // 40: longarm.v1.HubCommand.update:type_name -> longarm.v1.UpdateHint
-	28,  // 41: longarm.v1.HubCommand.kill_job:type_name -> longarm.v1.HubJobKill
-	29,  // 42: longarm.v1.HubCommand.log_request:type_name -> longarm.v1.HubLogRequest
-	30,  // 43: longarm.v1.HubCommand.submit_job:type_name -> longarm.v1.HubJobSubmit
-	31,  // 44: longarm.v1.HubCommand.toolchain_apply:type_name -> longarm.v1.HubToolchainApply
-	119, // 45: longarm.v1.HubCommand.tailnet:type_name -> longarm.v1.TailnetInfo
-	86,  // 46: longarm.v1.HubCommand.tenancy:type_name -> longarm.v1.TenancyPolicy
-	26,  // 47: longarm.v1.HubCommand.worker_access:type_name -> longarm.v1.WorkerAccess
-	144, // 48: longarm.v1.HubCommand.port_links:type_name -> longarm.v1.PortLinks
-	25,  // 49: longarm.v1.HubCommand.restarting:type_name -> longarm.v1.HubRestarting
-	14,  // 50: longarm.v1.HubCommand.relays:type_name -> longarm.v1.RelaySet
-	73,  // 51: longarm.v1.HubCommand.trust_endorsement:type_name -> longarm.v1.TrustEndorsement
-	175, // 52: longarm.v1.HubRestarting.reconnect_after:type_name -> google.protobuf.Duration
-	27,  // 53: longarm.v1.WorkerAccess.shares:type_name -> longarm.v1.WorkerShares
-	179, // 54: longarm.v1.HubJobSubmit.spec:type_name -> longarm.v1.JobSpec
-	175, // 55: longarm.v1.HubWelcome.metrics_interval:type_name -> google.protobuf.Duration
-	175, // 56: longarm.v1.HubWelcome.renew_before:type_name -> google.protobuf.Duration
-	119, // 57: longarm.v1.HubWelcome.tailnet:type_name -> longarm.v1.TailnetInfo
-	13,  // 58: longarm.v1.HubWelcome.relays:type_name -> longarm.v1.RelayEndpoint
-	36,  // 59: longarm.v1.Revocations.certs:type_name -> longarm.v1.RevokedCert
-	35,  // 60: longarm.v1.Revocations.nodes:type_name -> longarm.v1.RevokedNode
-	34,  // 61: longarm.v1.Revocations.names:type_name -> longarm.v1.RevokedName
-	174, // 62: longarm.v1.RevokedName.not_after:type_name -> google.protobuf.Timestamp
-	174, // 63: longarm.v1.RevokedNode.not_after:type_name -> google.protobuf.Timestamp
-	174, // 64: longarm.v1.RevokedCert.not_after:type_name -> google.protobuf.Timestamp
-	22,  // 65: longarm.v1.ToolchainDesired.tools:type_name -> longarm.v1.ToolSpec
-	174, // 66: longarm.v1.LinkSample.time:type_name -> google.protobuf.Timestamp
-	174, // 67: longarm.v1.LegStatus.since:type_name -> google.protobuf.Timestamp
-	42,  // 68: longarm.v1.LegStatus.history:type_name -> longarm.v1.LinkSample
-	174, // 69: longarm.v1.LegStatus.relay_since:type_name -> google.protobuf.Timestamp
-	43,  // 70: longarm.v1.WorkerLink.legs:type_name -> longarm.v1.LegStatus
-	174, // 71: longarm.v1.WorkerLink.since:type_name -> google.protobuf.Timestamp
-	174, // 72: longarm.v1.LinkReport.time:type_name -> google.protobuf.Timestamp
-	44,  // 73: longarm.v1.LinkReport.links:type_name -> longarm.v1.WorkerLink
-	45,  // 74: longarm.v1.LinksResponse.reports:type_name -> longarm.v1.LinkReport
-	174, // 75: longarm.v1.MetricsPoint.time:type_name -> google.protobuf.Timestamp
-	50,  // 76: longarm.v1.NodeHistory.points:type_name -> longarm.v1.MetricsPoint
-	51,  // 77: longarm.v1.HistoryResponse.nodes:type_name -> longarm.v1.NodeHistory
-	164, // 78: longarm.v1.NodeInfo.labels:type_name -> longarm.v1.NodeInfo.LabelsEntry
-	176, // 79: longarm.v1.NodeInfo.metrics:type_name -> longarm.v1.MetricsSnapshot
-	174, // 80: longarm.v1.NodeInfo.last_seen:type_name -> google.protobuf.Timestamp
-	174, // 81: longarm.v1.NodeInfo.joined_at:type_name -> google.protobuf.Timestamp
-	174, // 82: longarm.v1.NodeInfo.cert_not_after:type_name -> google.protobuf.Timestamp
-	23,  // 83: longarm.v1.NodeInfo.toolchain:type_name -> longarm.v1.ToolchainReport
-	120, // 84: longarm.v1.NodeInfo.tailnet:type_name -> longarm.v1.TailnetState
-	27,  // 85: longarm.v1.NodeInfo.shares:type_name -> longarm.v1.WorkerShares
-	19,  // 86: longarm.v1.NodeInfo.update_available:type_name -> longarm.v1.UpdateAvailable
-	54,  // 87: longarm.v1.NodeInfo.update:type_name -> longarm.v1.NodeUpdate
-	174, // 88: longarm.v1.NodeUpdate.started_at:type_name -> google.protobuf.Timestamp
-	174, // 89: longarm.v1.NodeUpdate.deadline:type_name -> google.protobuf.Timestamp
-	174, // 90: longarm.v1.NodeUpdate.updated_at:type_name -> google.protobuf.Timestamp
-	174, // 91: longarm.v1.NodeUpdate.offline_since:type_name -> google.protobuf.Timestamp
-	174, // 92: longarm.v1.NodeUpdate.finished_at:type_name -> google.protobuf.Timestamp
-	53,  // 93: longarm.v1.ListNodesResponse.nodes:type_name -> longarm.v1.NodeInfo
-	177, // 94: longarm.v1.FleetJob.job:type_name -> longarm.v1.Job
-	174, // 95: longarm.v1.FleetJob.updated_at:type_name -> google.protobuf.Timestamp
-	180, // 96: longarm.v1.FleetJobsRequest.states:type_name -> longarm.v1.JobState
-	57,  // 97: longarm.v1.FleetJobsResponse.jobs:type_name -> longarm.v1.FleetJob
-	174, // 98: longarm.v1.FleetEvent.time:type_name -> google.protobuf.Timestamp
-	57,  // 99: longarm.v1.FleetEvent.job:type_name -> longarm.v1.FleetJob
-	53,  // 100: longarm.v1.FleetEvent.node_info:type_name -> longarm.v1.NodeInfo
-	165, // 101: longarm.v1.PlaceRequest.require:type_name -> longarm.v1.PlaceRequest.RequireEntry
-	53,  // 102: longarm.v1.PlaceUpdate.node:type_name -> longarm.v1.NodeInfo
-	174, // 103: longarm.v1.AuditRequest.since:type_name -> google.protobuf.Timestamp
-	174, // 104: longarm.v1.AuditRecord.time:type_name -> google.protobuf.Timestamp
-	66,  // 105: longarm.v1.AuditResponse.records:type_name -> longarm.v1.AuditRecord
-	68,  // 106: longarm.v1.AuditResponse.hidden:type_name -> longarm.v1.AuditCount
-	175, // 107: longarm.v1.CreateWorkerCodeRequest.ttl:type_name -> google.protobuf.Duration
-	166, // 108: longarm.v1.CreateWorkerCodeRequest.labels:type_name -> longarm.v1.CreateWorkerCodeRequest.LabelsEntry
-	72,  // 109: longarm.v1.CreateWorkerCodeRequest.pairing:type_name -> longarm.v1.TrustPairing
-	174, // 110: longarm.v1.TrustPairing.expires_at:type_name -> google.protobuf.Timestamp
-	72,  // 111: longarm.v1.ListTrustPairingsResponse.pairings:type_name -> longarm.v1.TrustPairing
-	174, // 112: longarm.v1.WhoamiResponse.cert_not_after:type_name -> google.protobuf.Timestamp
-	175, // 113: longarm.v1.WhoamiResponse.renew_before:type_name -> google.protobuf.Duration
-	119, // 114: longarm.v1.WhoamiResponse.tailnet:type_name -> longarm.v1.TailnetInfo
-	83,  // 115: longarm.v1.WhoamiResponse.quota:type_name -> longarm.v1.Quota
-	84,  // 116: longarm.v1.WhoamiResponse.usage:type_name -> longarm.v1.QuotaUsage
-	83,  // 117: longarm.v1.TenantUser.quota:type_name -> longarm.v1.Quota
-	174, // 118: longarm.v1.TenantUser.created_at:type_name -> google.protobuf.Timestamp
-	84,  // 119: longarm.v1.TenantUser.usage:type_name -> longarm.v1.QuotaUsage
-	85,  // 120: longarm.v1.TenancyPolicy.users:type_name -> longarm.v1.TenantUser
-	83,  // 121: longarm.v1.TenancyPolicy.default_quota:type_name -> longarm.v1.Quota
-	83,  // 122: longarm.v1.PutUserRequest.quota:type_name -> longarm.v1.Quota
-	175, // 123: longarm.v1.PutUserRequest.ttl:type_name -> google.protobuf.Duration
-	85,  // 124: longarm.v1.PutUserResponse.user:type_name -> longarm.v1.TenantUser
-	106, // 125: longarm.v1.PutUserResponse.join_code:type_name -> longarm.v1.JoinCode
-	85,  // 126: longarm.v1.ListUsersResponse.users:type_name -> longarm.v1.TenantUser
-	83,  // 127: longarm.v1.ListUsersResponse.default_quota:type_name -> longarm.v1.Quota
-	94,  // 128: longarm.v1.ListTeamsResponse.teams:type_name -> longarm.v1.Team
-	174, // 129: longarm.v1.FleetMachine.last_seen:type_name -> google.protobuf.Timestamp
-	98,  // 130: longarm.v1.UserFleetSummary.counts:type_name -> longarm.v1.FleetCounts
-	174, // 131: longarm.v1.UserFleetSummary.last_seen:type_name -> google.protobuf.Timestamp
-	99,  // 132: longarm.v1.UserFleetSummary.machines:type_name -> longarm.v1.FleetMachine
-	101, // 133: longarm.v1.UserFleetSummary.versions:type_name -> longarm.v1.VersionCount
-	174, // 134: longarm.v1.FleetSummaryResponse.time:type_name -> google.protobuf.Timestamp
-	100, // 135: longarm.v1.FleetSummaryResponse.users:type_name -> longarm.v1.UserFleetSummary
-	98,  // 136: longarm.v1.FleetSummaryResponse.totals:type_name -> longarm.v1.FleetCounts
-	101, // 137: longarm.v1.FleetSummaryResponse.worker_versions:type_name -> longarm.v1.VersionCount
-	167, // 138: longarm.v1.HubSubmitRequest.env:type_name -> longarm.v1.HubSubmitRequest.EnvEntry
-	168, // 139: longarm.v1.HubSubmitRequest.labels:type_name -> longarm.v1.HubSubmitRequest.LabelsEntry
-	169, // 140: longarm.v1.HubSubmitRequest.require:type_name -> longarm.v1.HubSubmitRequest.RequireEntry
-	175, // 141: longarm.v1.CreateJoinCodeRequest.ttl:type_name -> google.protobuf.Duration
-	170, // 142: longarm.v1.CreateJoinCodeRequest.labels:type_name -> longarm.v1.CreateJoinCodeRequest.LabelsEntry
-	174, // 143: longarm.v1.JoinCode.expires_at:type_name -> google.protobuf.Timestamp
-	171, // 144: longarm.v1.JoinCode.labels:type_name -> longarm.v1.JoinCode.LabelsEntry
-	106, // 145: longarm.v1.ListJoinCodesResponse.codes:type_name -> longarm.v1.JoinCode
-	172, // 146: longarm.v1.SetLabelsRequest.labels:type_name -> longarm.v1.SetLabelsRequest.LabelsEntry
-	22,  // 147: longarm.v1.Profile.tools:type_name -> longarm.v1.ToolSpec
-	174, // 148: longarm.v1.Profile.updated_at:type_name -> google.protobuf.Timestamp
-	113, // 149: longarm.v1.ListProfilesResponse.profiles:type_name -> longarm.v1.Profile
-	174, // 150: longarm.v1.TailnetState.since:type_name -> google.protobuf.Timestamp
-	120, // 151: longarm.v1.TailnetNodeStatus.state:type_name -> longarm.v1.TailnetState
-	174, // 152: longarm.v1.TailnetNodeStatus.key_minted_at:type_name -> google.protobuf.Timestamp
-	175, // 153: longarm.v1.TailnetStatusResponse.key_ttl:type_name -> google.protobuf.Duration
-	122, // 154: longarm.v1.TailnetStatusResponse.nodes:type_name -> longarm.v1.TailnetNodeStatus
-	174, // 155: longarm.v1.TailnetStatusResponse.last_mint_error_at:type_name -> google.protobuf.Timestamp
-	174, // 156: longarm.v1.UpdateStatus.at:type_name -> google.protobuf.Timestamp
-	174, // 157: longarm.v1.UpdateStatus.started:type_name -> google.protobuf.Timestamp
-	128, // 158: longarm.v1.UpdateCheckResponse.files:type_name -> longarm.v1.ReleaseFile
-	174, // 159: longarm.v1.ReleaseVersion.added_at:type_name -> google.protobuf.Timestamp
-	128, // 160: longarm.v1.ReleaseVersion.files:type_name -> longarm.v1.ReleaseFile
-	132, // 161: longarm.v1.ReleaseUpload.header:type_name -> longarm.v1.ReleaseUploadHeader
-	133, // 162: longarm.v1.ReleaseUpload.chunk:type_name -> longarm.v1.ReleaseUploadChunk
-	130, // 163: longarm.v1.ListReleasesResponse.releases:type_name -> longarm.v1.ReleaseVersion
-	138, // 164: longarm.v1.ListReleasesResponse.rollout:type_name -> longarm.v1.Rollout
-	175, // 165: longarm.v1.PushReleaseRequest.wait:type_name -> google.protobuf.Duration
-	175, // 166: longarm.v1.PushReleaseRequest.batch_wait:type_name -> google.protobuf.Duration
-	174, // 167: longarm.v1.Rollout.started_at:type_name -> google.protobuf.Timestamp
-	174, // 168: longarm.v1.Rollout.phase_since:type_name -> google.protobuf.Timestamp
-	175, // 169: longarm.v1.Rollout.wait:type_name -> google.protobuf.Duration
-	175, // 170: longarm.v1.Rollout.batch_wait:type_name -> google.protobuf.Duration
-	174, // 171: longarm.v1.PortLink.created_at:type_name -> google.protobuf.Timestamp
-	174, // 172: longarm.v1.PortLink.expires_at:type_name -> google.protobuf.Timestamp
-	142, // 173: longarm.v1.PortLink.status:type_name -> longarm.v1.PortLinkStatus
-	150, // 174: longarm.v1.PortLink.consent:type_name -> longarm.v1.PortLinkConsent
-	174, // 175: longarm.v1.PortLinkStatus.updated_at:type_name -> google.protobuf.Timestamp
-	142, // 176: longarm.v1.PortLinkReport.links:type_name -> longarm.v1.PortLinkStatus
-	145, // 177: longarm.v1.PortLinks.links:type_name -> longarm.v1.PortLinkAssignment
-	141, // 178: longarm.v1.PortLinkAssignment.link:type_name -> longarm.v1.PortLink
-	181, // 179: longarm.v1.PortLinkAssignment.grant:type_name -> longarm.v1.SignedPortLinkGrant
-	175, // 180: longarm.v1.CreatePortLinkRequest.ttl:type_name -> google.protobuf.Duration
-	150, // 181: longarm.v1.CreatePortLinkRequest.consent:type_name -> longarm.v1.PortLinkConsent
-	141, // 182: longarm.v1.ListPortLinksResponse.links:type_name -> longarm.v1.PortLink
-	13,  // 183: longarm.v1.RelayStatus.endpoint:type_name -> longarm.v1.RelayEndpoint
-	174, // 184: longarm.v1.RelayStatus.last_seen:type_name -> google.protobuf.Timestamp
-	153, // 185: longarm.v1.RelaysResponse.relays:type_name -> longarm.v1.RelayStatus
-	173, // 186: longarm.v1.RelaysResponse.legacy_versions:type_name -> longarm.v1.RelaysResponse.LegacyVersionsEntry
-	175, // 187: longarm.v1.HandoffPairRequest.ttl:type_name -> google.protobuf.Duration
-	174, // 188: longarm.v1.HandoffPairResponse.expires_at:type_name -> google.protobuf.Timestamp
-	22,  // 189: longarm.v1.WorkerToolchainRequest.tools:type_name -> longarm.v1.ToolSpec
-	22,  // 190: longarm.v1.WorkerToolchainResponse.owner_tools:type_name -> longarm.v1.ToolSpec
-	37,  // 191: longarm.v1.WorkerToolchainResponse.desired:type_name -> longarm.v1.ToolchainDesired
-	23,  // 192: longarm.v1.WorkerToolchainResponse.toolchain:type_name -> longarm.v1.ToolchainReport
-	7,   // 193: longarm.v1.Enroll.Join:input_type -> longarm.v1.JoinRequest
-	9,   // 194: longarm.v1.Enroll.JoinStatus:input_type -> longarm.v1.JoinStatusRequest
-	0,   // 195: longarm.v1.Enroll.AuthInfo:input_type -> longarm.v1.AuthInfoRequest
-	2,   // 196: longarm.v1.Enroll.EntraJoin:input_type -> longarm.v1.EntraJoinRequest
-	3,   // 197: longarm.v1.Enroll.StartLink:input_type -> longarm.v1.StartLinkRequest
-	6,   // 198: longarm.v1.Enroll.PollLink:input_type -> longarm.v1.PollLinkRequest
-	15,  // 199: longarm.v1.HubNode.Connect:input_type -> longarm.v1.NodeReport
-	40,  // 200: longarm.v1.HubNode.Renew:input_type -> longarm.v1.RenewRequest
-	139, // 201: longarm.v1.HubNode.Leave:input_type -> longarm.v1.LeaveRequest
-	10,  // 202: longarm.v1.HubNode.RelaySync:input_type -> longarm.v1.RelaySyncRequest
-	55,  // 203: longarm.v1.Fleet.ListNodes:input_type -> longarm.v1.ListNodesRequest
-	58,  // 204: longarm.v1.Fleet.ListJobs:input_type -> longarm.v1.FleetJobsRequest
-	60,  // 205: longarm.v1.Fleet.GetJob:input_type -> longarm.v1.FleetJobRequest
-	60,  // 206: longarm.v1.Fleet.WaitJob:input_type -> longarm.v1.FleetJobRequest
-	61,  // 207: longarm.v1.Fleet.Events:input_type -> longarm.v1.EventsRequest
-	63,  // 208: longarm.v1.Fleet.Place:input_type -> longarm.v1.PlaceRequest
-	65,  // 209: longarm.v1.Fleet.Audit:input_type -> longarm.v1.AuditRequest
-	69,  // 210: longarm.v1.Fleet.Whoami:input_type -> longarm.v1.WhoamiRequest
-	118, // 211: longarm.v1.Fleet.TailnetKey:input_type -> longarm.v1.TailnetKeyRequest
-	126, // 212: longarm.v1.Fleet.CheckUpdate:input_type -> longarm.v1.UpdateCheckRequest
-	129, // 213: longarm.v1.Fleet.DownloadRelease:input_type -> longarm.v1.ReleaseFileRequest
-	45,  // 214: longarm.v1.Fleet.ReportLinks:input_type -> longarm.v1.LinkReport
-	47,  // 215: longarm.v1.Fleet.Links:input_type -> longarm.v1.LinksRequest
-	49,  // 216: longarm.v1.Fleet.History:input_type -> longarm.v1.HistoryRequest
-	70,  // 217: longarm.v1.Fleet.CreateWorkerCode:input_type -> longarm.v1.CreateWorkerCodeRequest
-	79,  // 218: longarm.v1.Fleet.PanelLogin:input_type -> longarm.v1.PanelLoginRequest
-	71,  // 219: longarm.v1.Fleet.ClaimWorker:input_type -> longarm.v1.ClaimWorkerRequest
-	78,  // 220: longarm.v1.Fleet.SetSecurityMode:input_type -> longarm.v1.SetSecurityModeRequest
-	74,  // 221: longarm.v1.Fleet.ListTrustPairings:input_type -> longarm.v1.ListTrustPairingsRequest
-	76,  // 222: longarm.v1.Fleet.CompleteTrustPairing:input_type -> longarm.v1.CompleteTrustPairingRequest
-	72,  // 223: longarm.v1.Fleet.OfferDevicePairing:input_type -> longarm.v1.TrustPairing
-	77,  // 224: longarm.v1.Fleet.PublishUserKey:input_type -> longarm.v1.PublishUserKeyRequest
-	81,  // 225: longarm.v1.Fleet.ShareWorker:input_type -> longarm.v1.ShareWorkerRequest
-	109, // 226: longarm.v1.Fleet.RemoveWorker:input_type -> longarm.v1.NodeRequest
-	112, // 227: longarm.v1.Fleet.SetWorkerLabels:input_type -> longarm.v1.SetLabelsRequest
-	157, // 228: longarm.v1.Fleet.WorkerToolchain:input_type -> longarm.v1.WorkerToolchainRequest
-	110, // 229: longarm.v1.Fleet.RenameWorker:input_type -> longarm.v1.RenameNodeRequest
-	146, // 230: longarm.v1.Fleet.CreatePortLink:input_type -> longarm.v1.CreatePortLinkRequest
-	147, // 231: longarm.v1.Fleet.ListPortLinks:input_type -> longarm.v1.ListPortLinksRequest
-	149, // 232: longarm.v1.Fleet.RemovePortLink:input_type -> longarm.v1.RemovePortLinkRequest
-	155, // 233: longarm.v1.Fleet.HandoffPair:input_type -> longarm.v1.HandoffPairRequest
-	105, // 234: longarm.v1.HubAdmin.CreateJoinCode:input_type -> longarm.v1.CreateJoinCodeRequest
-	107, // 235: longarm.v1.HubAdmin.ListJoinCodes:input_type -> longarm.v1.ListJoinCodesRequest
-	109, // 236: longarm.v1.HubAdmin.Approve:input_type -> longarm.v1.NodeRequest
-	109, // 237: longarm.v1.HubAdmin.Revoke:input_type -> longarm.v1.NodeRequest
-	111, // 238: longarm.v1.HubAdmin.SetDrain:input_type -> longarm.v1.SetDrainRequest
-	112, // 239: longarm.v1.HubAdmin.SetLabels:input_type -> longarm.v1.SetLabelsRequest
-	113, // 240: longarm.v1.HubAdmin.PutProfile:input_type -> longarm.v1.Profile
-	114, // 241: longarm.v1.HubAdmin.ListProfiles:input_type -> longarm.v1.ListProfilesRequest
-	116, // 242: longarm.v1.HubAdmin.AssignProfile:input_type -> longarm.v1.AssignProfileRequest
-	134, // 243: longarm.v1.HubAdmin.ListReleases:input_type -> longarm.v1.ListReleasesRequest
-	136, // 244: longarm.v1.HubAdmin.PushRelease:input_type -> longarm.v1.PushReleaseRequest
-	131, // 245: longarm.v1.HubAdmin.PublishRelease:input_type -> longarm.v1.ReleaseUpload
-	137, // 246: longarm.v1.HubAdmin.GetRollout:input_type -> longarm.v1.GetRolloutRequest
-	137, // 247: longarm.v1.HubAdmin.AbortRollout:input_type -> longarm.v1.GetRolloutRequest
-	60,  // 248: longarm.v1.HubAdmin.KillJob:input_type -> longarm.v1.FleetJobRequest
-	103, // 249: longarm.v1.HubAdmin.JobLogs:input_type -> longarm.v1.HubLogsRequest
-	104, // 250: longarm.v1.HubAdmin.SubmitJob:input_type -> longarm.v1.HubSubmitRequest
-	109, // 251: longarm.v1.HubAdmin.ToolchainApply:input_type -> longarm.v1.NodeRequest
-	121, // 252: longarm.v1.HubAdmin.TailnetStatus:input_type -> longarm.v1.TailnetStatusRequest
-	109, // 253: longarm.v1.HubAdmin.TailnetRekey:input_type -> longarm.v1.NodeRequest
-	152, // 254: longarm.v1.HubAdmin.Relays:input_type -> longarm.v1.RelaysRequest
-	87,  // 255: longarm.v1.HubAdmin.PutUser:input_type -> longarm.v1.PutUserRequest
-	89,  // 256: longarm.v1.HubAdmin.ListUsers:input_type -> longarm.v1.ListUsersRequest
-	91,  // 257: longarm.v1.HubAdmin.RemoveUser:input_type -> longarm.v1.RemoveUserRequest
-	93,  // 258: longarm.v1.HubAdmin.SetTeam:input_type -> longarm.v1.SetTeamRequest
-	95,  // 259: longarm.v1.HubAdmin.ListTeams:input_type -> longarm.v1.ListTeamsRequest
-	97,  // 260: longarm.v1.HubAdmin.FleetSummary:input_type -> longarm.v1.FleetSummaryRequest
-	110, // 261: longarm.v1.HubAdmin.RenameNode:input_type -> longarm.v1.RenameNodeRequest
-	8,   // 262: longarm.v1.Enroll.Join:output_type -> longarm.v1.JoinResponse
-	8,   // 263: longarm.v1.Enroll.JoinStatus:output_type -> longarm.v1.JoinResponse
-	1,   // 264: longarm.v1.Enroll.AuthInfo:output_type -> longarm.v1.AuthInfoResponse
-	8,   // 265: longarm.v1.Enroll.EntraJoin:output_type -> longarm.v1.JoinResponse
-	5,   // 266: longarm.v1.Enroll.StartLink:output_type -> longarm.v1.StartLinkResponse
-	8,   // 267: longarm.v1.Enroll.PollLink:output_type -> longarm.v1.JoinResponse
-	24,  // 268: longarm.v1.HubNode.Connect:output_type -> longarm.v1.HubCommand
-	41,  // 269: longarm.v1.HubNode.Renew:output_type -> longarm.v1.RenewResponse
-	140, // 270: longarm.v1.HubNode.Leave:output_type -> longarm.v1.LeaveResponse
-	11,  // 271: longarm.v1.HubNode.RelaySync:output_type -> longarm.v1.RelayPolicy
-	56,  // 272: longarm.v1.Fleet.ListNodes:output_type -> longarm.v1.ListNodesResponse
-	59,  // 273: longarm.v1.Fleet.ListJobs:output_type -> longarm.v1.FleetJobsResponse
-	57,  // 274: longarm.v1.Fleet.GetJob:output_type -> longarm.v1.FleetJob
-	57,  // 275: longarm.v1.Fleet.WaitJob:output_type -> longarm.v1.FleetJob
-	62,  // 276: longarm.v1.Fleet.Events:output_type -> longarm.v1.FleetEvent
-	64,  // 277: longarm.v1.Fleet.Place:output_type -> longarm.v1.PlaceUpdate
-	67,  // 278: longarm.v1.Fleet.Audit:output_type -> longarm.v1.AuditResponse
-	82,  // 279: longarm.v1.Fleet.Whoami:output_type -> longarm.v1.WhoamiResponse
-	117, // 280: longarm.v1.Fleet.TailnetKey:output_type -> longarm.v1.TailnetAuth
-	127, // 281: longarm.v1.Fleet.CheckUpdate:output_type -> longarm.v1.UpdateCheckResponse
-	182, // 282: longarm.v1.Fleet.DownloadRelease:output_type -> longarm.v1.FileChunk
-	46,  // 283: longarm.v1.Fleet.ReportLinks:output_type -> longarm.v1.ReportLinksResponse
-	48,  // 284: longarm.v1.Fleet.Links:output_type -> longarm.v1.LinksResponse
-	52,  // 285: longarm.v1.Fleet.History:output_type -> longarm.v1.HistoryResponse
-	106, // 286: longarm.v1.Fleet.CreateWorkerCode:output_type -> longarm.v1.JoinCode
-	80,  // 287: longarm.v1.Fleet.PanelLogin:output_type -> longarm.v1.PanelLoginResponse
-	53,  // 288: longarm.v1.Fleet.ClaimWorker:output_type -> longarm.v1.NodeInfo
-	85,  // 289: longarm.v1.Fleet.SetSecurityMode:output_type -> longarm.v1.TenantUser
-	75,  // 290: longarm.v1.Fleet.ListTrustPairings:output_type -> longarm.v1.ListTrustPairingsResponse
-	72,  // 291: longarm.v1.Fleet.CompleteTrustPairing:output_type -> longarm.v1.TrustPairing
-	72,  // 292: longarm.v1.Fleet.OfferDevicePairing:output_type -> longarm.v1.TrustPairing
-	85,  // 293: longarm.v1.Fleet.PublishUserKey:output_type -> longarm.v1.TenantUser
-	53,  // 294: longarm.v1.Fleet.ShareWorker:output_type -> longarm.v1.NodeInfo
-	53,  // 295: longarm.v1.Fleet.RemoveWorker:output_type -> longarm.v1.NodeInfo
-	53,  // 296: longarm.v1.Fleet.SetWorkerLabels:output_type -> longarm.v1.NodeInfo
-	158, // 297: longarm.v1.Fleet.WorkerToolchain:output_type -> longarm.v1.WorkerToolchainResponse
-	53,  // 298: longarm.v1.Fleet.RenameWorker:output_type -> longarm.v1.NodeInfo
-	141, // 299: longarm.v1.Fleet.CreatePortLink:output_type -> longarm.v1.PortLink
-	148, // 300: longarm.v1.Fleet.ListPortLinks:output_type -> longarm.v1.ListPortLinksResponse
-	141, // 301: longarm.v1.Fleet.RemovePortLink:output_type -> longarm.v1.PortLink
-	156, // 302: longarm.v1.Fleet.HandoffPair:output_type -> longarm.v1.HandoffPairResponse
-	106, // 303: longarm.v1.HubAdmin.CreateJoinCode:output_type -> longarm.v1.JoinCode
-	108, // 304: longarm.v1.HubAdmin.ListJoinCodes:output_type -> longarm.v1.ListJoinCodesResponse
-	53,  // 305: longarm.v1.HubAdmin.Approve:output_type -> longarm.v1.NodeInfo
-	53,  // 306: longarm.v1.HubAdmin.Revoke:output_type -> longarm.v1.NodeInfo
-	53,  // 307: longarm.v1.HubAdmin.SetDrain:output_type -> longarm.v1.NodeInfo
-	53,  // 308: longarm.v1.HubAdmin.SetLabels:output_type -> longarm.v1.NodeInfo
-	113, // 309: longarm.v1.HubAdmin.PutProfile:output_type -> longarm.v1.Profile
-	115, // 310: longarm.v1.HubAdmin.ListProfiles:output_type -> longarm.v1.ListProfilesResponse
-	53,  // 311: longarm.v1.HubAdmin.AssignProfile:output_type -> longarm.v1.NodeInfo
-	135, // 312: longarm.v1.HubAdmin.ListReleases:output_type -> longarm.v1.ListReleasesResponse
-	138, // 313: longarm.v1.HubAdmin.PushRelease:output_type -> longarm.v1.Rollout
-	130, // 314: longarm.v1.HubAdmin.PublishRelease:output_type -> longarm.v1.ReleaseVersion
-	138, // 315: longarm.v1.HubAdmin.GetRollout:output_type -> longarm.v1.Rollout
-	138, // 316: longarm.v1.HubAdmin.AbortRollout:output_type -> longarm.v1.Rollout
-	57,  // 317: longarm.v1.HubAdmin.KillJob:output_type -> longarm.v1.FleetJob
-	178, // 318: longarm.v1.HubAdmin.JobLogs:output_type -> longarm.v1.LogChunk
-	57,  // 319: longarm.v1.HubAdmin.SubmitJob:output_type -> longarm.v1.FleetJob
-	53,  // 320: longarm.v1.HubAdmin.ToolchainApply:output_type -> longarm.v1.NodeInfo
-	123, // 321: longarm.v1.HubAdmin.TailnetStatus:output_type -> longarm.v1.TailnetStatusResponse
-	122, // 322: longarm.v1.HubAdmin.TailnetRekey:output_type -> longarm.v1.TailnetNodeStatus
-	154, // 323: longarm.v1.HubAdmin.Relays:output_type -> longarm.v1.RelaysResponse
-	88,  // 324: longarm.v1.HubAdmin.PutUser:output_type -> longarm.v1.PutUserResponse
-	90,  // 325: longarm.v1.HubAdmin.ListUsers:output_type -> longarm.v1.ListUsersResponse
-	92,  // 326: longarm.v1.HubAdmin.RemoveUser:output_type -> longarm.v1.RemoveUserResponse
-	96,  // 327: longarm.v1.HubAdmin.SetTeam:output_type -> longarm.v1.ListTeamsResponse
-	96,  // 328: longarm.v1.HubAdmin.ListTeams:output_type -> longarm.v1.ListTeamsResponse
-	102, // 329: longarm.v1.HubAdmin.FleetSummary:output_type -> longarm.v1.FleetSummaryResponse
-	53,  // 330: longarm.v1.HubAdmin.RenameNode:output_type -> longarm.v1.NodeInfo
-	262, // [262:331] is the sub-list for method output_type
-	193, // [193:262] is the sub-list for method input_type
-	193, // [193:193] is the sub-list for extension type_name
-	193, // [193:193] is the sub-list for extension extendee
-	0,   // [0:193] is the sub-list for field type_name
+	19,  // 16: longarm.v1.NodeReport.hello:type_name -> longarm.v1.NodeHello
+	178, // 17: longarm.v1.NodeReport.metrics:type_name -> longarm.v1.MetricsSnapshot
+	22,  // 18: longarm.v1.NodeReport.jobs:type_name -> longarm.v1.JobsReport
+	23,  // 19: longarm.v1.NodeReport.audit:type_name -> longarm.v1.AuditBatch
+	25,  // 20: longarm.v1.NodeReport.toolchain:type_name -> longarm.v1.ToolchainReport
+	20,  // 21: longarm.v1.NodeReport.state:type_name -> longarm.v1.NodeState
+	126, // 22: longarm.v1.NodeReport.update:type_name -> longarm.v1.UpdateStatus
+	18,  // 23: longarm.v1.NodeReport.reply:type_name -> longarm.v1.HubReply
+	145, // 24: longarm.v1.NodeReport.port_links:type_name -> longarm.v1.PortLinkReport
+	16,  // 25: longarm.v1.NodeReport.peer_traffic:type_name -> longarm.v1.PeerTraffic
+	17,  // 26: longarm.v1.PeerTraffic.peers:type_name -> longarm.v1.PeerBytes
+	179, // 27: longarm.v1.HubReply.job:type_name -> longarm.v1.Job
+	180, // 28: longarm.v1.HubReply.log:type_name -> longarm.v1.LogChunk
+	164, // 29: longarm.v1.NodeHello.labels:type_name -> longarm.v1.NodeHello.LabelsEntry
+	20,  // 30: longarm.v1.NodeHello.state:type_name -> longarm.v1.NodeState
+	126, // 31: longarm.v1.NodeHello.update:type_name -> longarm.v1.UpdateStatus
+	122, // 32: longarm.v1.NodeHello.tailnet:type_name -> longarm.v1.TailnetState
+	21,  // 33: longarm.v1.NodeState.update_available:type_name -> longarm.v1.UpdateAvailable
+	179, // 34: longarm.v1.JobsReport.jobs:type_name -> longarm.v1.Job
+	165, // 35: longarm.v1.ToolchainReport.versions:type_name -> longarm.v1.ToolchainReport.VersionsEntry
+	176, // 36: longarm.v1.ToolchainReport.updated_at:type_name -> google.protobuf.Timestamp
+	34,  // 37: longarm.v1.HubCommand.welcome:type_name -> longarm.v1.HubWelcome
+	35,  // 38: longarm.v1.HubCommand.revocations:type_name -> longarm.v1.Revocations
+	39,  // 39: longarm.v1.HubCommand.toolchain:type_name -> longarm.v1.ToolchainDesired
+	40,  // 40: longarm.v1.HubCommand.audit_ack:type_name -> longarm.v1.AuditAck
+	41,  // 41: longarm.v1.HubCommand.drain:type_name -> longarm.v1.DrainCommand
+	127, // 42: longarm.v1.HubCommand.update:type_name -> longarm.v1.UpdateHint
+	30,  // 43: longarm.v1.HubCommand.kill_job:type_name -> longarm.v1.HubJobKill
+	31,  // 44: longarm.v1.HubCommand.log_request:type_name -> longarm.v1.HubLogRequest
+	32,  // 45: longarm.v1.HubCommand.submit_job:type_name -> longarm.v1.HubJobSubmit
+	33,  // 46: longarm.v1.HubCommand.toolchain_apply:type_name -> longarm.v1.HubToolchainApply
+	121, // 47: longarm.v1.HubCommand.tailnet:type_name -> longarm.v1.TailnetInfo
+	88,  // 48: longarm.v1.HubCommand.tenancy:type_name -> longarm.v1.TenancyPolicy
+	28,  // 49: longarm.v1.HubCommand.worker_access:type_name -> longarm.v1.WorkerAccess
+	146, // 50: longarm.v1.HubCommand.port_links:type_name -> longarm.v1.PortLinks
+	27,  // 51: longarm.v1.HubCommand.restarting:type_name -> longarm.v1.HubRestarting
+	14,  // 52: longarm.v1.HubCommand.relays:type_name -> longarm.v1.RelaySet
+	75,  // 53: longarm.v1.HubCommand.trust_endorsement:type_name -> longarm.v1.TrustEndorsement
+	177, // 54: longarm.v1.HubRestarting.reconnect_after:type_name -> google.protobuf.Duration
+	29,  // 55: longarm.v1.WorkerAccess.shares:type_name -> longarm.v1.WorkerShares
+	181, // 56: longarm.v1.HubJobSubmit.spec:type_name -> longarm.v1.JobSpec
+	177, // 57: longarm.v1.HubWelcome.metrics_interval:type_name -> google.protobuf.Duration
+	177, // 58: longarm.v1.HubWelcome.renew_before:type_name -> google.protobuf.Duration
+	121, // 59: longarm.v1.HubWelcome.tailnet:type_name -> longarm.v1.TailnetInfo
+	13,  // 60: longarm.v1.HubWelcome.relays:type_name -> longarm.v1.RelayEndpoint
+	38,  // 61: longarm.v1.Revocations.certs:type_name -> longarm.v1.RevokedCert
+	37,  // 62: longarm.v1.Revocations.nodes:type_name -> longarm.v1.RevokedNode
+	36,  // 63: longarm.v1.Revocations.names:type_name -> longarm.v1.RevokedName
+	176, // 64: longarm.v1.RevokedName.not_after:type_name -> google.protobuf.Timestamp
+	176, // 65: longarm.v1.RevokedNode.not_after:type_name -> google.protobuf.Timestamp
+	176, // 66: longarm.v1.RevokedCert.not_after:type_name -> google.protobuf.Timestamp
+	24,  // 67: longarm.v1.ToolchainDesired.tools:type_name -> longarm.v1.ToolSpec
+	176, // 68: longarm.v1.LinkSample.time:type_name -> google.protobuf.Timestamp
+	176, // 69: longarm.v1.LegStatus.since:type_name -> google.protobuf.Timestamp
+	44,  // 70: longarm.v1.LegStatus.history:type_name -> longarm.v1.LinkSample
+	176, // 71: longarm.v1.LegStatus.relay_since:type_name -> google.protobuf.Timestamp
+	45,  // 72: longarm.v1.WorkerLink.legs:type_name -> longarm.v1.LegStatus
+	176, // 73: longarm.v1.WorkerLink.since:type_name -> google.protobuf.Timestamp
+	176, // 74: longarm.v1.LinkReport.time:type_name -> google.protobuf.Timestamp
+	46,  // 75: longarm.v1.LinkReport.links:type_name -> longarm.v1.WorkerLink
+	47,  // 76: longarm.v1.LinksResponse.reports:type_name -> longarm.v1.LinkReport
+	176, // 77: longarm.v1.MetricsPoint.time:type_name -> google.protobuf.Timestamp
+	52,  // 78: longarm.v1.NodeHistory.points:type_name -> longarm.v1.MetricsPoint
+	53,  // 79: longarm.v1.HistoryResponse.nodes:type_name -> longarm.v1.NodeHistory
+	166, // 80: longarm.v1.NodeInfo.labels:type_name -> longarm.v1.NodeInfo.LabelsEntry
+	178, // 81: longarm.v1.NodeInfo.metrics:type_name -> longarm.v1.MetricsSnapshot
+	176, // 82: longarm.v1.NodeInfo.last_seen:type_name -> google.protobuf.Timestamp
+	176, // 83: longarm.v1.NodeInfo.joined_at:type_name -> google.protobuf.Timestamp
+	176, // 84: longarm.v1.NodeInfo.cert_not_after:type_name -> google.protobuf.Timestamp
+	25,  // 85: longarm.v1.NodeInfo.toolchain:type_name -> longarm.v1.ToolchainReport
+	122, // 86: longarm.v1.NodeInfo.tailnet:type_name -> longarm.v1.TailnetState
+	29,  // 87: longarm.v1.NodeInfo.shares:type_name -> longarm.v1.WorkerShares
+	21,  // 88: longarm.v1.NodeInfo.update_available:type_name -> longarm.v1.UpdateAvailable
+	56,  // 89: longarm.v1.NodeInfo.update:type_name -> longarm.v1.NodeUpdate
+	176, // 90: longarm.v1.NodeUpdate.started_at:type_name -> google.protobuf.Timestamp
+	176, // 91: longarm.v1.NodeUpdate.deadline:type_name -> google.protobuf.Timestamp
+	176, // 92: longarm.v1.NodeUpdate.updated_at:type_name -> google.protobuf.Timestamp
+	176, // 93: longarm.v1.NodeUpdate.offline_since:type_name -> google.protobuf.Timestamp
+	176, // 94: longarm.v1.NodeUpdate.finished_at:type_name -> google.protobuf.Timestamp
+	55,  // 95: longarm.v1.ListNodesResponse.nodes:type_name -> longarm.v1.NodeInfo
+	179, // 96: longarm.v1.FleetJob.job:type_name -> longarm.v1.Job
+	176, // 97: longarm.v1.FleetJob.updated_at:type_name -> google.protobuf.Timestamp
+	182, // 98: longarm.v1.FleetJobsRequest.states:type_name -> longarm.v1.JobState
+	59,  // 99: longarm.v1.FleetJobsResponse.jobs:type_name -> longarm.v1.FleetJob
+	176, // 100: longarm.v1.FleetEvent.time:type_name -> google.protobuf.Timestamp
+	59,  // 101: longarm.v1.FleetEvent.job:type_name -> longarm.v1.FleetJob
+	55,  // 102: longarm.v1.FleetEvent.node_info:type_name -> longarm.v1.NodeInfo
+	167, // 103: longarm.v1.PlaceRequest.require:type_name -> longarm.v1.PlaceRequest.RequireEntry
+	55,  // 104: longarm.v1.PlaceUpdate.node:type_name -> longarm.v1.NodeInfo
+	176, // 105: longarm.v1.AuditRequest.since:type_name -> google.protobuf.Timestamp
+	176, // 106: longarm.v1.AuditRecord.time:type_name -> google.protobuf.Timestamp
+	68,  // 107: longarm.v1.AuditResponse.records:type_name -> longarm.v1.AuditRecord
+	70,  // 108: longarm.v1.AuditResponse.hidden:type_name -> longarm.v1.AuditCount
+	177, // 109: longarm.v1.CreateWorkerCodeRequest.ttl:type_name -> google.protobuf.Duration
+	168, // 110: longarm.v1.CreateWorkerCodeRequest.labels:type_name -> longarm.v1.CreateWorkerCodeRequest.LabelsEntry
+	74,  // 111: longarm.v1.CreateWorkerCodeRequest.pairing:type_name -> longarm.v1.TrustPairing
+	176, // 112: longarm.v1.TrustPairing.expires_at:type_name -> google.protobuf.Timestamp
+	74,  // 113: longarm.v1.ListTrustPairingsResponse.pairings:type_name -> longarm.v1.TrustPairing
+	176, // 114: longarm.v1.WhoamiResponse.cert_not_after:type_name -> google.protobuf.Timestamp
+	177, // 115: longarm.v1.WhoamiResponse.renew_before:type_name -> google.protobuf.Duration
+	121, // 116: longarm.v1.WhoamiResponse.tailnet:type_name -> longarm.v1.TailnetInfo
+	85,  // 117: longarm.v1.WhoamiResponse.quota:type_name -> longarm.v1.Quota
+	86,  // 118: longarm.v1.WhoamiResponse.usage:type_name -> longarm.v1.QuotaUsage
+	85,  // 119: longarm.v1.TenantUser.quota:type_name -> longarm.v1.Quota
+	176, // 120: longarm.v1.TenantUser.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 121: longarm.v1.TenantUser.usage:type_name -> longarm.v1.QuotaUsage
+	87,  // 122: longarm.v1.TenancyPolicy.users:type_name -> longarm.v1.TenantUser
+	85,  // 123: longarm.v1.TenancyPolicy.default_quota:type_name -> longarm.v1.Quota
+	85,  // 124: longarm.v1.PutUserRequest.quota:type_name -> longarm.v1.Quota
+	177, // 125: longarm.v1.PutUserRequest.ttl:type_name -> google.protobuf.Duration
+	87,  // 126: longarm.v1.PutUserResponse.user:type_name -> longarm.v1.TenantUser
+	108, // 127: longarm.v1.PutUserResponse.join_code:type_name -> longarm.v1.JoinCode
+	87,  // 128: longarm.v1.ListUsersResponse.users:type_name -> longarm.v1.TenantUser
+	85,  // 129: longarm.v1.ListUsersResponse.default_quota:type_name -> longarm.v1.Quota
+	96,  // 130: longarm.v1.ListTeamsResponse.teams:type_name -> longarm.v1.Team
+	176, // 131: longarm.v1.FleetMachine.last_seen:type_name -> google.protobuf.Timestamp
+	100, // 132: longarm.v1.UserFleetSummary.counts:type_name -> longarm.v1.FleetCounts
+	176, // 133: longarm.v1.UserFleetSummary.last_seen:type_name -> google.protobuf.Timestamp
+	101, // 134: longarm.v1.UserFleetSummary.machines:type_name -> longarm.v1.FleetMachine
+	103, // 135: longarm.v1.UserFleetSummary.versions:type_name -> longarm.v1.VersionCount
+	176, // 136: longarm.v1.FleetSummaryResponse.time:type_name -> google.protobuf.Timestamp
+	102, // 137: longarm.v1.FleetSummaryResponse.users:type_name -> longarm.v1.UserFleetSummary
+	100, // 138: longarm.v1.FleetSummaryResponse.totals:type_name -> longarm.v1.FleetCounts
+	103, // 139: longarm.v1.FleetSummaryResponse.worker_versions:type_name -> longarm.v1.VersionCount
+	169, // 140: longarm.v1.HubSubmitRequest.env:type_name -> longarm.v1.HubSubmitRequest.EnvEntry
+	170, // 141: longarm.v1.HubSubmitRequest.labels:type_name -> longarm.v1.HubSubmitRequest.LabelsEntry
+	171, // 142: longarm.v1.HubSubmitRequest.require:type_name -> longarm.v1.HubSubmitRequest.RequireEntry
+	177, // 143: longarm.v1.CreateJoinCodeRequest.ttl:type_name -> google.protobuf.Duration
+	172, // 144: longarm.v1.CreateJoinCodeRequest.labels:type_name -> longarm.v1.CreateJoinCodeRequest.LabelsEntry
+	176, // 145: longarm.v1.JoinCode.expires_at:type_name -> google.protobuf.Timestamp
+	173, // 146: longarm.v1.JoinCode.labels:type_name -> longarm.v1.JoinCode.LabelsEntry
+	108, // 147: longarm.v1.ListJoinCodesResponse.codes:type_name -> longarm.v1.JoinCode
+	174, // 148: longarm.v1.SetLabelsRequest.labels:type_name -> longarm.v1.SetLabelsRequest.LabelsEntry
+	24,  // 149: longarm.v1.Profile.tools:type_name -> longarm.v1.ToolSpec
+	176, // 150: longarm.v1.Profile.updated_at:type_name -> google.protobuf.Timestamp
+	115, // 151: longarm.v1.ListProfilesResponse.profiles:type_name -> longarm.v1.Profile
+	176, // 152: longarm.v1.TailnetState.since:type_name -> google.protobuf.Timestamp
+	122, // 153: longarm.v1.TailnetNodeStatus.state:type_name -> longarm.v1.TailnetState
+	176, // 154: longarm.v1.TailnetNodeStatus.key_minted_at:type_name -> google.protobuf.Timestamp
+	177, // 155: longarm.v1.TailnetStatusResponse.key_ttl:type_name -> google.protobuf.Duration
+	124, // 156: longarm.v1.TailnetStatusResponse.nodes:type_name -> longarm.v1.TailnetNodeStatus
+	176, // 157: longarm.v1.TailnetStatusResponse.last_mint_error_at:type_name -> google.protobuf.Timestamp
+	176, // 158: longarm.v1.UpdateStatus.at:type_name -> google.protobuf.Timestamp
+	176, // 159: longarm.v1.UpdateStatus.started:type_name -> google.protobuf.Timestamp
+	130, // 160: longarm.v1.UpdateCheckResponse.files:type_name -> longarm.v1.ReleaseFile
+	176, // 161: longarm.v1.ReleaseVersion.added_at:type_name -> google.protobuf.Timestamp
+	130, // 162: longarm.v1.ReleaseVersion.files:type_name -> longarm.v1.ReleaseFile
+	134, // 163: longarm.v1.ReleaseUpload.header:type_name -> longarm.v1.ReleaseUploadHeader
+	135, // 164: longarm.v1.ReleaseUpload.chunk:type_name -> longarm.v1.ReleaseUploadChunk
+	132, // 165: longarm.v1.ListReleasesResponse.releases:type_name -> longarm.v1.ReleaseVersion
+	140, // 166: longarm.v1.ListReleasesResponse.rollout:type_name -> longarm.v1.Rollout
+	177, // 167: longarm.v1.PushReleaseRequest.wait:type_name -> google.protobuf.Duration
+	177, // 168: longarm.v1.PushReleaseRequest.batch_wait:type_name -> google.protobuf.Duration
+	176, // 169: longarm.v1.Rollout.started_at:type_name -> google.protobuf.Timestamp
+	176, // 170: longarm.v1.Rollout.phase_since:type_name -> google.protobuf.Timestamp
+	177, // 171: longarm.v1.Rollout.wait:type_name -> google.protobuf.Duration
+	177, // 172: longarm.v1.Rollout.batch_wait:type_name -> google.protobuf.Duration
+	176, // 173: longarm.v1.PortLink.created_at:type_name -> google.protobuf.Timestamp
+	176, // 174: longarm.v1.PortLink.expires_at:type_name -> google.protobuf.Timestamp
+	144, // 175: longarm.v1.PortLink.status:type_name -> longarm.v1.PortLinkStatus
+	152, // 176: longarm.v1.PortLink.consent:type_name -> longarm.v1.PortLinkConsent
+	176, // 177: longarm.v1.PortLinkStatus.updated_at:type_name -> google.protobuf.Timestamp
+	144, // 178: longarm.v1.PortLinkReport.links:type_name -> longarm.v1.PortLinkStatus
+	147, // 179: longarm.v1.PortLinks.links:type_name -> longarm.v1.PortLinkAssignment
+	143, // 180: longarm.v1.PortLinkAssignment.link:type_name -> longarm.v1.PortLink
+	183, // 181: longarm.v1.PortLinkAssignment.grant:type_name -> longarm.v1.SignedPortLinkGrant
+	177, // 182: longarm.v1.CreatePortLinkRequest.ttl:type_name -> google.protobuf.Duration
+	152, // 183: longarm.v1.CreatePortLinkRequest.consent:type_name -> longarm.v1.PortLinkConsent
+	143, // 184: longarm.v1.ListPortLinksResponse.links:type_name -> longarm.v1.PortLink
+	13,  // 185: longarm.v1.RelayStatus.endpoint:type_name -> longarm.v1.RelayEndpoint
+	176, // 186: longarm.v1.RelayStatus.last_seen:type_name -> google.protobuf.Timestamp
+	155, // 187: longarm.v1.RelaysResponse.relays:type_name -> longarm.v1.RelayStatus
+	175, // 188: longarm.v1.RelaysResponse.legacy_versions:type_name -> longarm.v1.RelaysResponse.LegacyVersionsEntry
+	177, // 189: longarm.v1.HandoffPairRequest.ttl:type_name -> google.protobuf.Duration
+	176, // 190: longarm.v1.HandoffPairResponse.expires_at:type_name -> google.protobuf.Timestamp
+	24,  // 191: longarm.v1.WorkerToolchainRequest.tools:type_name -> longarm.v1.ToolSpec
+	24,  // 192: longarm.v1.WorkerToolchainResponse.owner_tools:type_name -> longarm.v1.ToolSpec
+	39,  // 193: longarm.v1.WorkerToolchainResponse.desired:type_name -> longarm.v1.ToolchainDesired
+	25,  // 194: longarm.v1.WorkerToolchainResponse.toolchain:type_name -> longarm.v1.ToolchainReport
+	7,   // 195: longarm.v1.Enroll.Join:input_type -> longarm.v1.JoinRequest
+	9,   // 196: longarm.v1.Enroll.JoinStatus:input_type -> longarm.v1.JoinStatusRequest
+	0,   // 197: longarm.v1.Enroll.AuthInfo:input_type -> longarm.v1.AuthInfoRequest
+	2,   // 198: longarm.v1.Enroll.EntraJoin:input_type -> longarm.v1.EntraJoinRequest
+	3,   // 199: longarm.v1.Enroll.StartLink:input_type -> longarm.v1.StartLinkRequest
+	6,   // 200: longarm.v1.Enroll.PollLink:input_type -> longarm.v1.PollLinkRequest
+	15,  // 201: longarm.v1.HubNode.Connect:input_type -> longarm.v1.NodeReport
+	42,  // 202: longarm.v1.HubNode.Renew:input_type -> longarm.v1.RenewRequest
+	141, // 203: longarm.v1.HubNode.Leave:input_type -> longarm.v1.LeaveRequest
+	10,  // 204: longarm.v1.HubNode.RelaySync:input_type -> longarm.v1.RelaySyncRequest
+	57,  // 205: longarm.v1.Fleet.ListNodes:input_type -> longarm.v1.ListNodesRequest
+	60,  // 206: longarm.v1.Fleet.ListJobs:input_type -> longarm.v1.FleetJobsRequest
+	62,  // 207: longarm.v1.Fleet.GetJob:input_type -> longarm.v1.FleetJobRequest
+	62,  // 208: longarm.v1.Fleet.WaitJob:input_type -> longarm.v1.FleetJobRequest
+	63,  // 209: longarm.v1.Fleet.Events:input_type -> longarm.v1.EventsRequest
+	65,  // 210: longarm.v1.Fleet.Place:input_type -> longarm.v1.PlaceRequest
+	67,  // 211: longarm.v1.Fleet.Audit:input_type -> longarm.v1.AuditRequest
+	71,  // 212: longarm.v1.Fleet.Whoami:input_type -> longarm.v1.WhoamiRequest
+	120, // 213: longarm.v1.Fleet.TailnetKey:input_type -> longarm.v1.TailnetKeyRequest
+	128, // 214: longarm.v1.Fleet.CheckUpdate:input_type -> longarm.v1.UpdateCheckRequest
+	131, // 215: longarm.v1.Fleet.DownloadRelease:input_type -> longarm.v1.ReleaseFileRequest
+	47,  // 216: longarm.v1.Fleet.ReportLinks:input_type -> longarm.v1.LinkReport
+	49,  // 217: longarm.v1.Fleet.Links:input_type -> longarm.v1.LinksRequest
+	51,  // 218: longarm.v1.Fleet.History:input_type -> longarm.v1.HistoryRequest
+	72,  // 219: longarm.v1.Fleet.CreateWorkerCode:input_type -> longarm.v1.CreateWorkerCodeRequest
+	81,  // 220: longarm.v1.Fleet.PanelLogin:input_type -> longarm.v1.PanelLoginRequest
+	73,  // 221: longarm.v1.Fleet.ClaimWorker:input_type -> longarm.v1.ClaimWorkerRequest
+	80,  // 222: longarm.v1.Fleet.SetSecurityMode:input_type -> longarm.v1.SetSecurityModeRequest
+	76,  // 223: longarm.v1.Fleet.ListTrustPairings:input_type -> longarm.v1.ListTrustPairingsRequest
+	78,  // 224: longarm.v1.Fleet.CompleteTrustPairing:input_type -> longarm.v1.CompleteTrustPairingRequest
+	74,  // 225: longarm.v1.Fleet.OfferDevicePairing:input_type -> longarm.v1.TrustPairing
+	79,  // 226: longarm.v1.Fleet.PublishUserKey:input_type -> longarm.v1.PublishUserKeyRequest
+	83,  // 227: longarm.v1.Fleet.ShareWorker:input_type -> longarm.v1.ShareWorkerRequest
+	111, // 228: longarm.v1.Fleet.RemoveWorker:input_type -> longarm.v1.NodeRequest
+	114, // 229: longarm.v1.Fleet.SetWorkerLabels:input_type -> longarm.v1.SetLabelsRequest
+	159, // 230: longarm.v1.Fleet.WorkerToolchain:input_type -> longarm.v1.WorkerToolchainRequest
+	112, // 231: longarm.v1.Fleet.RenameWorker:input_type -> longarm.v1.RenameNodeRequest
+	148, // 232: longarm.v1.Fleet.CreatePortLink:input_type -> longarm.v1.CreatePortLinkRequest
+	149, // 233: longarm.v1.Fleet.ListPortLinks:input_type -> longarm.v1.ListPortLinksRequest
+	151, // 234: longarm.v1.Fleet.RemovePortLink:input_type -> longarm.v1.RemovePortLinkRequest
+	157, // 235: longarm.v1.Fleet.HandoffPair:input_type -> longarm.v1.HandoffPairRequest
+	107, // 236: longarm.v1.HubAdmin.CreateJoinCode:input_type -> longarm.v1.CreateJoinCodeRequest
+	109, // 237: longarm.v1.HubAdmin.ListJoinCodes:input_type -> longarm.v1.ListJoinCodesRequest
+	111, // 238: longarm.v1.HubAdmin.Approve:input_type -> longarm.v1.NodeRequest
+	111, // 239: longarm.v1.HubAdmin.Revoke:input_type -> longarm.v1.NodeRequest
+	113, // 240: longarm.v1.HubAdmin.SetDrain:input_type -> longarm.v1.SetDrainRequest
+	114, // 241: longarm.v1.HubAdmin.SetLabels:input_type -> longarm.v1.SetLabelsRequest
+	115, // 242: longarm.v1.HubAdmin.PutProfile:input_type -> longarm.v1.Profile
+	116, // 243: longarm.v1.HubAdmin.ListProfiles:input_type -> longarm.v1.ListProfilesRequest
+	118, // 244: longarm.v1.HubAdmin.AssignProfile:input_type -> longarm.v1.AssignProfileRequest
+	136, // 245: longarm.v1.HubAdmin.ListReleases:input_type -> longarm.v1.ListReleasesRequest
+	138, // 246: longarm.v1.HubAdmin.PushRelease:input_type -> longarm.v1.PushReleaseRequest
+	133, // 247: longarm.v1.HubAdmin.PublishRelease:input_type -> longarm.v1.ReleaseUpload
+	139, // 248: longarm.v1.HubAdmin.GetRollout:input_type -> longarm.v1.GetRolloutRequest
+	139, // 249: longarm.v1.HubAdmin.AbortRollout:input_type -> longarm.v1.GetRolloutRequest
+	62,  // 250: longarm.v1.HubAdmin.KillJob:input_type -> longarm.v1.FleetJobRequest
+	105, // 251: longarm.v1.HubAdmin.JobLogs:input_type -> longarm.v1.HubLogsRequest
+	106, // 252: longarm.v1.HubAdmin.SubmitJob:input_type -> longarm.v1.HubSubmitRequest
+	111, // 253: longarm.v1.HubAdmin.ToolchainApply:input_type -> longarm.v1.NodeRequest
+	123, // 254: longarm.v1.HubAdmin.TailnetStatus:input_type -> longarm.v1.TailnetStatusRequest
+	111, // 255: longarm.v1.HubAdmin.TailnetRekey:input_type -> longarm.v1.NodeRequest
+	154, // 256: longarm.v1.HubAdmin.Relays:input_type -> longarm.v1.RelaysRequest
+	89,  // 257: longarm.v1.HubAdmin.PutUser:input_type -> longarm.v1.PutUserRequest
+	91,  // 258: longarm.v1.HubAdmin.ListUsers:input_type -> longarm.v1.ListUsersRequest
+	93,  // 259: longarm.v1.HubAdmin.RemoveUser:input_type -> longarm.v1.RemoveUserRequest
+	95,  // 260: longarm.v1.HubAdmin.SetTeam:input_type -> longarm.v1.SetTeamRequest
+	97,  // 261: longarm.v1.HubAdmin.ListTeams:input_type -> longarm.v1.ListTeamsRequest
+	99,  // 262: longarm.v1.HubAdmin.FleetSummary:input_type -> longarm.v1.FleetSummaryRequest
+	112, // 263: longarm.v1.HubAdmin.RenameNode:input_type -> longarm.v1.RenameNodeRequest
+	8,   // 264: longarm.v1.Enroll.Join:output_type -> longarm.v1.JoinResponse
+	8,   // 265: longarm.v1.Enroll.JoinStatus:output_type -> longarm.v1.JoinResponse
+	1,   // 266: longarm.v1.Enroll.AuthInfo:output_type -> longarm.v1.AuthInfoResponse
+	8,   // 267: longarm.v1.Enroll.EntraJoin:output_type -> longarm.v1.JoinResponse
+	5,   // 268: longarm.v1.Enroll.StartLink:output_type -> longarm.v1.StartLinkResponse
+	8,   // 269: longarm.v1.Enroll.PollLink:output_type -> longarm.v1.JoinResponse
+	26,  // 270: longarm.v1.HubNode.Connect:output_type -> longarm.v1.HubCommand
+	43,  // 271: longarm.v1.HubNode.Renew:output_type -> longarm.v1.RenewResponse
+	142, // 272: longarm.v1.HubNode.Leave:output_type -> longarm.v1.LeaveResponse
+	11,  // 273: longarm.v1.HubNode.RelaySync:output_type -> longarm.v1.RelayPolicy
+	58,  // 274: longarm.v1.Fleet.ListNodes:output_type -> longarm.v1.ListNodesResponse
+	61,  // 275: longarm.v1.Fleet.ListJobs:output_type -> longarm.v1.FleetJobsResponse
+	59,  // 276: longarm.v1.Fleet.GetJob:output_type -> longarm.v1.FleetJob
+	59,  // 277: longarm.v1.Fleet.WaitJob:output_type -> longarm.v1.FleetJob
+	64,  // 278: longarm.v1.Fleet.Events:output_type -> longarm.v1.FleetEvent
+	66,  // 279: longarm.v1.Fleet.Place:output_type -> longarm.v1.PlaceUpdate
+	69,  // 280: longarm.v1.Fleet.Audit:output_type -> longarm.v1.AuditResponse
+	84,  // 281: longarm.v1.Fleet.Whoami:output_type -> longarm.v1.WhoamiResponse
+	119, // 282: longarm.v1.Fleet.TailnetKey:output_type -> longarm.v1.TailnetAuth
+	129, // 283: longarm.v1.Fleet.CheckUpdate:output_type -> longarm.v1.UpdateCheckResponse
+	184, // 284: longarm.v1.Fleet.DownloadRelease:output_type -> longarm.v1.FileChunk
+	48,  // 285: longarm.v1.Fleet.ReportLinks:output_type -> longarm.v1.ReportLinksResponse
+	50,  // 286: longarm.v1.Fleet.Links:output_type -> longarm.v1.LinksResponse
+	54,  // 287: longarm.v1.Fleet.History:output_type -> longarm.v1.HistoryResponse
+	108, // 288: longarm.v1.Fleet.CreateWorkerCode:output_type -> longarm.v1.JoinCode
+	82,  // 289: longarm.v1.Fleet.PanelLogin:output_type -> longarm.v1.PanelLoginResponse
+	55,  // 290: longarm.v1.Fleet.ClaimWorker:output_type -> longarm.v1.NodeInfo
+	87,  // 291: longarm.v1.Fleet.SetSecurityMode:output_type -> longarm.v1.TenantUser
+	77,  // 292: longarm.v1.Fleet.ListTrustPairings:output_type -> longarm.v1.ListTrustPairingsResponse
+	74,  // 293: longarm.v1.Fleet.CompleteTrustPairing:output_type -> longarm.v1.TrustPairing
+	74,  // 294: longarm.v1.Fleet.OfferDevicePairing:output_type -> longarm.v1.TrustPairing
+	87,  // 295: longarm.v1.Fleet.PublishUserKey:output_type -> longarm.v1.TenantUser
+	55,  // 296: longarm.v1.Fleet.ShareWorker:output_type -> longarm.v1.NodeInfo
+	55,  // 297: longarm.v1.Fleet.RemoveWorker:output_type -> longarm.v1.NodeInfo
+	55,  // 298: longarm.v1.Fleet.SetWorkerLabels:output_type -> longarm.v1.NodeInfo
+	160, // 299: longarm.v1.Fleet.WorkerToolchain:output_type -> longarm.v1.WorkerToolchainResponse
+	55,  // 300: longarm.v1.Fleet.RenameWorker:output_type -> longarm.v1.NodeInfo
+	143, // 301: longarm.v1.Fleet.CreatePortLink:output_type -> longarm.v1.PortLink
+	150, // 302: longarm.v1.Fleet.ListPortLinks:output_type -> longarm.v1.ListPortLinksResponse
+	143, // 303: longarm.v1.Fleet.RemovePortLink:output_type -> longarm.v1.PortLink
+	158, // 304: longarm.v1.Fleet.HandoffPair:output_type -> longarm.v1.HandoffPairResponse
+	108, // 305: longarm.v1.HubAdmin.CreateJoinCode:output_type -> longarm.v1.JoinCode
+	110, // 306: longarm.v1.HubAdmin.ListJoinCodes:output_type -> longarm.v1.ListJoinCodesResponse
+	55,  // 307: longarm.v1.HubAdmin.Approve:output_type -> longarm.v1.NodeInfo
+	55,  // 308: longarm.v1.HubAdmin.Revoke:output_type -> longarm.v1.NodeInfo
+	55,  // 309: longarm.v1.HubAdmin.SetDrain:output_type -> longarm.v1.NodeInfo
+	55,  // 310: longarm.v1.HubAdmin.SetLabels:output_type -> longarm.v1.NodeInfo
+	115, // 311: longarm.v1.HubAdmin.PutProfile:output_type -> longarm.v1.Profile
+	117, // 312: longarm.v1.HubAdmin.ListProfiles:output_type -> longarm.v1.ListProfilesResponse
+	55,  // 313: longarm.v1.HubAdmin.AssignProfile:output_type -> longarm.v1.NodeInfo
+	137, // 314: longarm.v1.HubAdmin.ListReleases:output_type -> longarm.v1.ListReleasesResponse
+	140, // 315: longarm.v1.HubAdmin.PushRelease:output_type -> longarm.v1.Rollout
+	132, // 316: longarm.v1.HubAdmin.PublishRelease:output_type -> longarm.v1.ReleaseVersion
+	140, // 317: longarm.v1.HubAdmin.GetRollout:output_type -> longarm.v1.Rollout
+	140, // 318: longarm.v1.HubAdmin.AbortRollout:output_type -> longarm.v1.Rollout
+	59,  // 319: longarm.v1.HubAdmin.KillJob:output_type -> longarm.v1.FleetJob
+	180, // 320: longarm.v1.HubAdmin.JobLogs:output_type -> longarm.v1.LogChunk
+	59,  // 321: longarm.v1.HubAdmin.SubmitJob:output_type -> longarm.v1.FleetJob
+	55,  // 322: longarm.v1.HubAdmin.ToolchainApply:output_type -> longarm.v1.NodeInfo
+	125, // 323: longarm.v1.HubAdmin.TailnetStatus:output_type -> longarm.v1.TailnetStatusResponse
+	124, // 324: longarm.v1.HubAdmin.TailnetRekey:output_type -> longarm.v1.TailnetNodeStatus
+	156, // 325: longarm.v1.HubAdmin.Relays:output_type -> longarm.v1.RelaysResponse
+	90,  // 326: longarm.v1.HubAdmin.PutUser:output_type -> longarm.v1.PutUserResponse
+	92,  // 327: longarm.v1.HubAdmin.ListUsers:output_type -> longarm.v1.ListUsersResponse
+	94,  // 328: longarm.v1.HubAdmin.RemoveUser:output_type -> longarm.v1.RemoveUserResponse
+	98,  // 329: longarm.v1.HubAdmin.SetTeam:output_type -> longarm.v1.ListTeamsResponse
+	98,  // 330: longarm.v1.HubAdmin.ListTeams:output_type -> longarm.v1.ListTeamsResponse
+	104, // 331: longarm.v1.HubAdmin.FleetSummary:output_type -> longarm.v1.FleetSummaryResponse
+	55,  // 332: longarm.v1.HubAdmin.RenameNode:output_type -> longarm.v1.NodeInfo
+	264, // [264:333] is the sub-list for method output_type
+	195, // [195:264] is the sub-list for method input_type
+	195, // [195:195] is the sub-list for extension type_name
+	195, // [195:195] is the sub-list for extension extendee
+	0,   // [0:195] is the sub-list for field type_name
 }
 
 func init() { file_longarm_v1_hub_proto_init() }
@@ -14284,8 +14522,9 @@ func file_longarm_v1_hub_proto_init() {
 		(*NodeReport_Update)(nil),
 		(*NodeReport_Reply)(nil),
 		(*NodeReport_PortLinks)(nil),
+		(*NodeReport_PeerTraffic)(nil),
 	}
-	file_longarm_v1_hub_proto_msgTypes[24].OneofWrappers = []any{
+	file_longarm_v1_hub_proto_msgTypes[26].OneofWrappers = []any{
 		(*HubCommand_Welcome)(nil),
 		(*HubCommand_Revocations)(nil),
 		(*HubCommand_Toolchain)(nil),
@@ -14304,7 +14543,7 @@ func file_longarm_v1_hub_proto_init() {
 		(*HubCommand_Relays)(nil),
 		(*HubCommand_TrustEndorsement)(nil),
 	}
-	file_longarm_v1_hub_proto_msgTypes[131].OneofWrappers = []any{
+	file_longarm_v1_hub_proto_msgTypes[133].OneofWrappers = []any{
 		(*ReleaseUpload_Header)(nil),
 		(*ReleaseUpload_Chunk)(nil),
 	}
@@ -14314,7 +14553,7 @@ func file_longarm_v1_hub_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_longarm_v1_hub_proto_rawDesc), len(file_longarm_v1_hub_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   174,
+			NumMessages:   176,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

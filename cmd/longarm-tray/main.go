@@ -92,20 +92,8 @@ func main() {
 		return nil
 	}
 	// the daemon of the hub shown (docs/multi-hub.md)
+	// (every other hub signed in to: the controller's RunOthers)
 	startDaemon := func() error { return startIn(tray.CurrentHubDir(o.LongarmConfigDir)) }
-	if !smoke {
-		// every other hub signed in to stays connected too
-		go func() {
-			cur := tray.CurrentHubDir(o.LongarmConfigDir)
-			for _, dir := range tray.HubDirs(o.LongarmConfigDir) {
-				if dir != cur {
-					if err := startIn(dir); err != nil {
-						o.Log.Warn("longarm daemon start", "dir", dir, "err", err)
-					}
-				}
-			}
-		}()
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// the installer asks the tray to exit before an upgrade (its stop
@@ -234,8 +222,9 @@ func serveOnly(ctx context.Context, o tray.Options, addr string, open bool, star
 	}
 	ctrl := tray.NewController(o, logShell{o.Log}, startDaemon)
 	ctrl.Want = srv.WantDaemon
-	ctrl.Dir = srv.HubDir
+	ctrl.Dir, ctrl.Others = srv.HubDir, srv.OtherHubs
 	go ctrl.Run(ctx)
+	go ctrl.RunOthers(ctx)
 	go func() {
 		if err := srv.ServeControl(ctx); err != nil {
 			o.Log.Warn("longarm ui open: no control channel", "err", err)

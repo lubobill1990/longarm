@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { hubApi, type AuthProvider } from '../api/hub'
 import type { LatestRelease, Me } from '../api/types'
 import { docsURL, feedbackURL, filmURL, repoURL } from '../lib/feedback'
+import { LanguagePicker, Rich, useI18n, wordSpace, type MessageKey } from '../lib/i18n'
 import { msiFile } from '../lib/release'
 import { Link } from '../lib/router'
 import { installLines } from '../panel/GetPage'
@@ -17,7 +18,8 @@ import './landing.css'
 // The hub's front page: what Longarm is, how to install it on this hub,
 // and (top right) the visitor's sign-in state with the way into their hub.
 // Public: it only reads /api/me (401 = signed out), /auth/info and
-// /releases/latest.json.
+// /releases/latest.json. Its words are in i18n/en.ts and the translations
+// next to it (lib/i18n.tsx); commands and machine names stay as they are.
 
 const docs = (repo: string) => docsURL(repo)
 // the promo film (marketing/promo-video), a release asset of the hub's
@@ -72,6 +74,7 @@ function useTicker(ms: number, on = true) {
 }
 
 function CopyLine({ text, testId }: { text: string; testId?: string }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   return (
     <div className="lp-copy" data-testid={testId}>
@@ -88,7 +91,7 @@ function CopyLine({ text, testId }: { text: string; testId?: string }) {
           )
         }}
       >
-        {copied ? 'Copied ✓' : 'Copy'}
+        {copied ? t('common.copied') : t('common.copy')}
       </button>
     </div>
   )
@@ -97,34 +100,36 @@ function CopyLine({ text, testId }: { text: string; testId?: string }) {
 // ---- top bar -------------------------------------------------------------
 
 function AuthCorner({ me, hubHome }: { me: Me | null | undefined; hubHome: string }) {
+  const { t } = useI18n()
   if (me === undefined) return <span className="lp-auth-skel" aria-hidden="true" />
   if (me === null) {
     return (
       <div className="lp-auth" data-testid="landing-signed-out">
         <Link to="/login" className="lp-btn ghost sm">
-          Sign in
+          {t('auth.signIn')}
         </Link>
         <a href="#start" className="lp-btn primary sm lp-wide-only">
-          Get started
+          {t('auth.getStarted')}
         </a>
       </div>
     )
   }
   return (
     <div className="lp-auth" data-testid="landing-signed-in">
-      <span className="lp-who" title={`Signed in to ${me.hub}`}>
+      <span className="lp-who" title={t('auth.signedInTo', { hub: me.hub })}>
         <span className="lp-avatar">{(me.user || '?').slice(0, 1).toUpperCase()}</span>
         <span className="lp-who-name">{me.user}</span>
-        <span className="lp-dot" aria-label="signed in" />
+        <span className="lp-dot" aria-label={t('auth.signedIn')} />
       </span>
       <Link to={hubHome} className="lp-btn primary sm">
-        Open my hub →
+        {t('auth.openHub')}
       </Link>
     </div>
   )
 }
 
 function TopBar({ me, hubHome }: { me: Me | null | undefined; hubHome: string }) {
+  const { t } = useI18n()
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8)
@@ -139,12 +144,13 @@ function TopBar({ me, hubHome }: { me: Me | null | undefined; hubHome: string })
         <span>Longarm</span>
       </a>
       <nav className="lp-nav">
-        <a href="#film">Film</a>
-        <a href="#how">How it works</a>
-        <a href="#agents">For agents</a>
-        <a href="#features">Features</a>
-        <a href="#start">Install</a>
+        <a href="#film">{t('nav.film')}</a>
+        <a href="#how">{t('nav.how')}</a>
+        <a href="#agents">{t('nav.agents')}</a>
+        <a href="#features">{t('nav.features')}</a>
+        <a href="#start">{t('nav.install')}</a>
       </nav>
+      <LanguagePicker className="lp-lang" />
       <AuthCorner me={me} hubHome={hubHome} />
     </header>
   )
@@ -152,44 +158,51 @@ function TopBar({ me, hubHome }: { me: Me | null | undefined; hubHome: string })
 
 // ---- hero ----------------------------------------------------------------
 
-const DISPATCH = [
-  { cmd: 'pnpm test', worker: 'devbox-01', note: '31 GB free', tint: 'green' },
-  { cmd: 'cargo build --release', worker: 'tower-32c', note: '32 cores', tint: 'orange' },
-  { cmd: 'claude -p "fix the flaky test"', worker: 'cloud-vm', note: 'own worktree', tint: 'purple' },
-  { cmd: 'go test ./...', worker: 'old-thinkpad', note: 'idle', tint: 'sky' },
-  { cmd: 'npx playwright test', worker: 'devbox-02', note: '18 GB free', tint: 'green' },
+const DISPATCH: { cmd: string; worker: string; note: MessageKey; vars?: Record<string, number>; tint: string }[] = [
+  { cmd: 'pnpm test', worker: 'devbox-01', note: 'hero.noteFree', vars: { gb: 31 }, tint: 'green' },
+  { cmd: 'cargo build --release', worker: 'tower-32c', note: 'hero.noteCores', vars: { n: 32 }, tint: 'orange' },
+  { cmd: 'claude -p "fix the flaky test"', worker: 'cloud-vm', note: 'hero.noteWorktree', tint: 'purple' },
+  { cmd: 'go test ./...', worker: 'old-thinkpad', note: 'hero.noteIdle', tint: 'sky' },
+  { cmd: 'npx playwright test', worker: 'devbox-02', note: 'hero.noteFree', vars: { gb: 18 }, tint: 'green' },
 ]
 
 function Hero({ me, hubHome, film }: { me: Me | null | undefined; hubHome: string; film: boolean }) {
+  const { t, locale } = useI18n()
+  const sp = wordSpace(locale)
   const tick = useTicker(2200)
   const shown = [0, 1, 2].map((i) => DISPATCH[(tick + i) % DISPATCH.length])
   return (
     <section className="lp-hero" id="top">
       <div className="lp-hero-copy">
         <p className="lp-eyebrow load" style={{ animationDelay: '60ms' }}>
-          <span className="lp-pulse" /> for Claude Code · Copilot CLI · Codex · Gemini CLI
+          <span className="lp-pulse" /> {t('hero.eyebrow')}
         </p>
         <h1 className="load" style={{ animationDelay: '140ms' }}>
-          Give your coding agents a{' '}
-          <span className="lp-longarm">
-            <span className="lp-stretch">long</span> arm
-            <svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M4 26 C 60 6, 120 38, 180 20 S 270 8, 296 22" />
-            </svg>
+          {t('hero.titleBefore')}
+          {sp}
+          {/* the final punctuation never wraps away from the arm (a lone "。" on a line of its own) */}
+          <span className="lp-nowrap">
+            <span className="lp-longarm">
+              <span className="lp-stretch">{t('hero.titleLong')}</span>
+              {sp}
+              {t('hero.titleArm')}
+              <svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M4 26 C 60 6, 120 38, 180 20 S 270 8, 296 22" />
+              </svg>
+            </span>
+            {t('hero.titleAfter')}
           </span>
-          .
         </h1>
         <p className="lp-lede load" style={{ animationDelay: '240ms' }}>
-          Longarm turns the spare machines around you - a workstation under the desk, an old laptop, a cloud VM - into <b>one pool of workers</b>. Your agents run
-          builds, test suites and whole sessions there. Your laptop stays cool and quiet.
+          <Rich k="hero.lede" />
         </p>
         <div className="lp-cta load" style={{ animationDelay: '340ms' }}>
           <a href="#start" className="lp-btn primary lg">
-            Install in 3 minutes
+            {t('hero.install')}
           </a>
           {me ? (
             <Link to={hubHome} className="lp-btn ghost lg">
-              Open my hub
+              {t('hero.openHub')}
             </Link>
           ) : film && (
             <a
@@ -201,26 +214,26 @@ function Hero({ me, hubHome, film }: { me: Me | null | undefined; hubHome: strin
                 playFilm()
               }}
             >
-              ▶ Watch the film
+              {t('hero.watchFilm')}
             </a>
           )}
         </div>
         <ul className="lp-hero-facts load" style={{ animationDelay: '440ms' }}>
-          <li>Windows · macOS · Linux</li>
-          <li>Through any NAT</li>
-          <li>mTLS end to end</li>
+          <li>{t('hero.factOS')}</li>
+          <li>{t('hero.factNAT')}</li>
+          <li>{t('hero.factTLS')}</li>
         </ul>
       </div>
       <div className="lp-hero-art load" style={{ animationDelay: '200ms' }}>
-        <img src={hero} alt="The Longarm robot on a laptop, reaching out with long arms to a workstation, a server, an old laptop and the cloud" />
-        <ul className="lp-dispatch" aria-label="jobs being dispatched">
+        <img src={hero} alt={t('hero.artAlt')} />
+        <ul className="lp-dispatch" aria-label={t('hero.dispatchLabel')}>
           {shown.map((j, i) => (
             <li key={`${tick}-${i}`} className={`lp-job t-${j.tint}`} style={{ animationDelay: `${i * 90}ms` }}>
               <span className="lp-job-cmd">
                 <span className="faint">$</span> longarm run -- {j.cmd}
               </span>
               <span className="lp-job-to">
-                → <b>{j.worker}</b> <span className="faint">· {j.note}</span>
+                → <b>{j.worker}</b> <span className="faint">· {t(j.note, j.vars)}</span>
               </span>
               <span className="lp-job-bar">
                 <i style={{ animationDuration: `${1.6 + i * 0.5}s` }} />
@@ -260,6 +273,7 @@ function playFilm() {
 }
 
 function Film({ src }: { src: string }) {
+  const { t } = useI18n()
   const video = useRef<HTMLVideoElement>(null)
   const [started, setStarted] = useState(false)
   useEffect(() => {
@@ -274,8 +288,8 @@ function Film({ src }: { src: string }) {
   return (
     <section className="lp-sec lp-film" id="film">
       <Reveal className="lp-sec-head center">
-        <p className="lp-kicker">The film</p>
-        <h2>Longarm in under three minutes.</h2>
+        <p className="lp-kicker">{t('film.kicker')}</p>
+        <h2>{t('film.title')}</h2>
       </Reveal>
       <Reveal className={`lp-player ${started ? 'playing' : ''}`}>
         <video
@@ -292,11 +306,11 @@ function Film({ src }: { src: string }) {
           <button
             type="button"
             className="lp-play"
-            aria-label="Play the film"
+            aria-label={t('film.play')}
             onClick={playFilm}
           >
             <span className="lp-play-i">▶</span>
-            <span className="lp-play-t">Watch the film · 2:51</span>
+            <span className="lp-play-t">{t('film.watch')}</span>
           </button>
         )}
       </Reveal>
@@ -305,6 +319,7 @@ function Film({ src }: { src: string }) {
 }
 
 function BeforeAfter() {
+  const { t } = useI18n()
   const [ref, inView] = useInView<HTMLDivElement>(0.35)
   const [manual, setManual] = useState<boolean>()
   const auto = useTicker(3800, inView && manual === undefined)
@@ -312,40 +327,39 @@ function BeforeAfter() {
   return (
     <section className="lp-sec lp-ba" ref={ref}>
       <Reveal className="lp-sec-head">
-        <p className="lp-kicker">The problem</p>
-        <h2>Agents are great at starting work - and terrible at waiting for it.</h2>
+        <p className="lp-kicker">{t('ba.kicker')}</p>
+        <h2>{t('ba.title')}</h2>
         <p className="lp-sub">
-          One <code>pnpm test</code> pins your CPU. A second agent session doubles it. Three parallel sub-agents and the fans scream. Meanwhile there is a 32-core box at
-          home doing nothing.
+          <Rich k="ba.sub" />
         </p>
       </Reveal>
       <Reveal className={`lp-ba-card ${after ? 'after' : 'before'}`}>
-        <div className="lp-switch" role="radiogroup" aria-label="compare">
+        <div className="lp-switch" role="radiogroup" aria-label={t('ba.compare')}>
           <button role="radio" aria-checked={!after} className={!after ? 'on' : ''} onClick={() => setManual(false)}>
-            Without Longarm
+            {t('ba.without')}
           </button>
           <button role="radio" aria-checked={after} className={after ? 'on' : ''} onClick={() => setManual(true)}>
-            With Longarm
+            {t('ba.with')}
           </button>
           <span className="lp-switch-knob" />
         </div>
         <div className="lp-ba-body">
           <div className="lp-ba-art">
-            <img src={melting} alt="An overheating laptop" className={after ? 'gone' : ''} />
-            <img src={cool} alt="A relaxed, cool laptop" className={after ? '' : 'gone'} />
+            <img src={melting} alt={t('ba.altHot')} className={after ? 'gone' : ''} />
+            <img src={cool} alt={t('ba.altCool')} className={after ? '' : 'gone'} />
           </div>
           <div className="lp-ba-stats">
-            <h3>Your laptop</h3>
-            <Meter label="CPU" value={after ? 7 : 100} unit="%" hot={!after} />
-            <Meter label="Memory" value={after ? 38 : 97} unit="%" hot={!after} />
-            <Meter label="Fan" value={after ? 12 : 100} unit="%" hot={!after} />
-            <h3>Your other machines</h3>
+            <h3>{t('ba.laptop')}</h3>
+            <Meter label={t('ba.cpu')} value={after ? 7 : 100} unit="%" hot={!after} />
+            <Meter label={t('ba.memory')} value={after ? 38 : 97} unit="%" hot={!after} />
+            <Meter label={t('ba.fan')} value={after ? 12 : 100} unit="%" hot={!after} />
+            <h3>{t('ba.others')}</h3>
             <div className="lp-workers">
               {['tower-32c', 'devbox-01', 'cloud-vm', 'old-thinkpad'].map((w, i) => (
                 <span key={w} className={`lp-worker ${after ? 'busy' : ''}`} style={{ transitionDelay: `${i * 80}ms` }}>
                   <i />
                   {w}
-                  <em>{after ? ['cargo build', 'pnpm test', 'claude -p', 'go test'][i] : 'idle'}</em>
+                  <em>{after ? ['cargo build', 'pnpm test', 'claude -p', 'go test'][i] : t('ba.idle')}</em>
                 </span>
               ))}
             </div>
@@ -426,30 +440,31 @@ function Terminal({ lines = TERM, title = 'longarm' }: { lines?: typeof TERM; ti
 }
 
 function Installer() {
+  const { t } = useI18n()
   const step = useTicker(1100)
   const s = step % 7 // 0-1 choose, 2-4 installing, 5-6 done
   return (
     <div className={`lp-msi s${Math.min(s, 5)}`} aria-hidden="true">
       <div className="lp-msi-bar">
-        <img src={mascot} alt="" width={18} height={18} /> Longarm Setup
+        <img src={mascot} alt="" width={18} height={18} /> {t('msi.title')}
       </div>
       <div className="lp-msi-body">
         <label className="on">
-          <i /> Default (recommended)
+          <i /> {t('msi.default')}
         </label>
         <label>
-          <i /> Custom
+          <i /> {t('msi.custom')}
         </label>
         <div className="lp-msi-roles">
-          <span className="on">✓ Send jobs to workers</span>
-          <span className={s >= 1 ? 'on' : ''}>✓ Run jobs on this computer</span>
+          <span className="on">{t('msi.send')}</span>
+          <span className={s >= 1 ? 'on' : ''}>{t('msi.run')}</span>
         </div>
         <div className="lp-msi-prog">
           <i />
         </div>
         <div className="lp-msi-foot">
-          <span className="faint small">{s < 2 ? 'Ready to install' : s < 5 ? 'Installing…' : 'Done - the tray is signing you in'}</span>
-          <span className="lp-msi-btn">{s < 2 ? 'Install' : s < 5 ? '…' : 'Finish'}</span>
+          <span className="faint small">{s < 2 ? t('msi.ready') : s < 5 ? t('msi.installing') : t('msi.done')}</span>
+          <span className="lp-msi-btn">{s < 2 ? t('msi.install') : s < 5 ? '…' : t('msi.finish')}</span>
         </div>
       </div>
       <div className="lp-os">
@@ -463,50 +478,51 @@ function Installer() {
 }
 
 function SignInCode() {
+  const { t } = useI18n()
   const step = useTicker(1500)
   const s = step % 4 // 0 code, 1 typing, 2 approved, 3 approved
   return (
     <div className="lp-code-card">
       <div className="lp-code-row">
-        <span className="faint small">tray · sign-in code</span>
+        <span className="faint small">{t('code.tray')}</span>
         <span className="lp-code">BCDF-GHJK</span>
       </div>
       <div className={`lp-code-browser s${s}`}>
-        <span className="faint small">browser · {location.host}/link</span>
+        <span className="faint small">
+          {t('code.browser')} · {location.host}/link
+        </span>
         <span className="lp-code-input">{s === 0 ? '' : 'BCDF-GHJK'}</span>
-        <span className="lp-code-ok">{s >= 2 ? '✓ Approved - this laptop is your device and your worker' : 'Approve'}</span>
+        <span className="lp-code-ok">{s >= 2 ? t('code.approved') : t('code.approve')}</span>
       </div>
     </div>
   )
 }
 
 function HowItWorks() {
+  const { t } = useI18n()
   return (
     <section className="lp-sec lp-how" id="how">
       <Reveal className="lp-sec-head">
-        <p className="lp-kicker">How it works</p>
-        <h2>Three steps. Then every machine is a worker.</h2>
+        <p className="lp-kicker">{t('how.kicker')}</p>
+        <h2>{t('how.title')}</h2>
       </Reveal>
       <ol className="lp-steps">
         <Reveal as="li" className="lp-step" delay={0}>
           <span className="lp-step-n">1</span>
-          <h3>Install on every machine</h3>
-          <p>An MSI on Windows, one line on macOS and Linux. Workers run as a service - or as you, while you are signed in.</p>
+          <h3>{t('how.s1.title')}</h3>
+          <p>{t('how.s1.text')}</p>
           <Installer />
         </Reveal>
         <Reveal as="li" className="lp-step" delay={120}>
           <span className="lp-step-n">2</span>
-          <h3>Sign in once, with one code</h3>
-          <p>No hub address, no keys, no fingerprints. Approve the code in any browser - your phone will do.</p>
+          <h3>{t('how.s2.title')}</h3>
+          <p>{t('how.s2.text')}</p>
           <SignInCode />
         </Reveal>
         <Reveal as="li" className="lp-step wide" delay={240}>
           <span className="lp-step-n">3</span>
-          <h3>Send it anything</h3>
-          <p>
-            The scheduler picks the machine with free memory and CPU to spare, gives the job a fresh worktree of your checkout - uncommitted changes included - and
-            streams the output back.
-          </p>
+          <h3>{t('how.s3.title')}</h3>
+          <p>{t('how.s3.text')}</p>
           <Terminal />
         </Reveal>
       </ol>
@@ -516,12 +532,13 @@ function HowItWorks() {
 
 // ---- for agents ------------------------------------------------------------
 
+// tool lines are commands (as they are); the others are words (message keys)
 const CHAT: { who: 'you' | 'agent' | 'tool'; text: string }[] = [
-  { who: 'you', text: 'Run the full test suite on a worker, and fan out a sub-agent per failing package.' },
+  { who: 'you', text: 'agents.chatYou1' },
   { who: 'tool', text: 'longarm run --repo . --type test -- pnpm test   → tower-32c' },
-  { who: 'agent', text: '3 packages fail. Starting 3 sub-agents, each on its own worker and worktree.' },
+  { who: 'agent', text: 'agents.chatAgent1' },
   { who: 'tool', text: 'longarm run --steerable --repo . -- claude "fix packages/web"   ×3' },
-  { who: 'agent', text: 'All green. Branches pushed: fix/web, fix/cli, fix/core.' },
+  { who: 'agent', text: 'agents.chatAgent2' },
 ]
 
 const FANOUT = [
@@ -533,6 +550,7 @@ const FANOUT = [
 ]
 
 function AgentChat() {
+  const { t } = useI18n()
   const [ref, inView] = useInView<HTMLDivElement>(0.35)
   const n = useTicker(1300, inView)
   const shown = reducedMotion() ? CHAT.length : Math.min(CHAT.length, (n % (CHAT.length + 3)) + 1)
@@ -551,7 +569,7 @@ function AgentChat() {
               <span className="lp-tool-tag">Bash</span> <code>{m.text}</code>
             </>
           ) : (
-            m.text
+            t(m.text as MessageKey)
           )}
           {i === shown && <div className="lp-typing" aria-hidden="true"><i /><i /><i /></div>}
         </div>
@@ -561,15 +579,16 @@ function AgentChat() {
 }
 
 function Agents() {
+  const { t } = useI18n()
   return (
     <section className="lp-dark" id="agents">
       <div className="lp-dark-grid" aria-hidden="true" />
       <div className="lp-sec">
         <Reveal className="lp-sec-head">
-          <p className="lp-kicker">Built for agents</p>
-          <h2>Your agent already knows how to use it.</h2>
+          <p className="lp-kicker">{t('agents.kicker')}</p>
+          <h2>{t('agents.title')}</h2>
           <p className="lp-sub">
-            One command installs the Longarm skill into Claude Code, Copilot CLI, Codex and Gemini CLI. From then on you just say <em>"run the tests on a worker"</em>.
+            <Rich k="agents.sub" />
           </p>
         </Reveal>
         <div className="lp-agents">
@@ -577,8 +596,8 @@ function Agents() {
             <AgentChat />
           </Reveal>
           <Reveal delay={150} className="lp-fanout">
-            <h3>Fan out</h3>
-            <p className="faint">Parallel sub-agents, each on its own worker, in its own worktree - placed by a scheduler that knows who has memory to spare.</p>
+            <h3>{t('agents.fanTitle')}</h3>
+            <p className="faint">{t('agents.fanText')}</p>
             <ul>
               {FANOUT.map((f) => (
                 <li key={f.w}>
@@ -593,16 +612,18 @@ function Agents() {
           </Reveal>
         </div>
         <div className="lp-agent-cards">
-          {[
-            ['🧠', 'The Longarm skill', 'Teaches the agent to dispatch work, steer sessions and hand them off.', 'longarm skill install'],
-            ['🔌', 'MCP server', 'fleet_status, fleet_exec, fleet_job_submit, fleet_sync, fleet_forward … Secrets passed by name, never through the model.', 'claude mcp add longarm -- longarm mcp'],
-            ['🕹️', 'Steer it live', 'A remote agent runs on a real terminal: watch it, type into it, detach - it is still a job.', 'longarm run --steerable -- claude "fix it"'],
-            ['🚚', 'Hand off a session', 'Move a whole conversation - uncommitted code and all - to another machine and keep going.', 'longarm handoff --to devbox-01 --latest'],
-          ].map(([icon, title, text, cmd], i) => (
+          {(
+            [
+              ['🧠', 'agents.skillTitle', 'agents.skillText', 'longarm skill install'],
+              ['🔌', 'agents.mcpTitle', 'agents.mcpText', 'claude mcp add longarm -- longarm mcp'],
+              ['🕹️', 'agents.steerTitle', 'agents.steerText', 'longarm run --steerable -- claude "fix it"'],
+              ['🚚', 'agents.handoffTitle', 'agents.handoffText', 'longarm handoff --to devbox-01 --latest'],
+            ] as [string, MessageKey, MessageKey, string][]
+          ).map(([icon, title, text, cmd], i) => (
             <Reveal key={title} className="lp-acard" delay={i * 90}>
               <span className="lp-acard-i">{icon}</span>
-              <h3>{title}</h3>
-              <p>{text}</p>
+              <h3>{t(title)}</h3>
+              <p>{t(text)}</p>
               <code>{cmd}</code>
             </Reveal>
           ))}
@@ -615,22 +636,20 @@ function Agents() {
 // ---- survive + reach -------------------------------------------------------
 
 function Survive() {
+  const { t } = useI18n()
   const [ref, inView] = useInView<HTMLDivElement>(0.3)
   const n = useTicker(1400, inView)
   const step = reducedMotion() ? 4 : n % 6
-  const events = ['Laptop lid closed', 'Wi-Fi → hotel network', 'longarmd restarted for an update', 'longarm attach · replayed 1,204 lines, live again']
+  const events = [t('survive.e1'), t('survive.e2'), t('survive.e3'), t('survive.e4')]
   return (
     <section className="lp-sec lp-survive" ref={ref}>
       <Reveal className="lp-survive-art">
-        <img src={sleep} alt="A closed laptop sleeping while the Longarm robot keeps working on a server" />
+        <img src={sleep} alt={t('survive.alt')} />
       </Reveal>
       <Reveal className="lp-survive-copy" delay={100}>
-        <p className="lp-kicker">Survives everything</p>
-        <h2>Close the lid. The job keeps running.</h2>
-        <p className="lp-sub">
-          Every job and session lives in its own small process on the worker. Change networks, restart the daemon, let it update itself - then re-attach right where you left
-          off.
-        </p>
+        <p className="lp-kicker">{t('survive.kicker')}</p>
+        <h2>{t('survive.title')}</h2>
+        <p className="lp-sub">{t('survive.sub')}</p>
         <ul className="lp-timeline">
           {events.map((e, i) => (
             <li key={e} className={step > i ? 'on' : ''}>
@@ -644,7 +663,7 @@ function Survive() {
           <span className="lp-steady-bar">
             <i />
           </span>
-          <b>running</b>
+          <b>{t('survive.running')}</b>
         </div>
       </Reveal>
     </section>
@@ -652,18 +671,16 @@ function Survive() {
 }
 
 function Reach() {
+  const { t } = useI18n()
   return (
     <section className="lp-sec lp-reach">
       <Reveal className="lp-sec-head center">
-        <p className="lp-kicker">Reaches anything</p>
-        <h2>Home router? Carrier-grade NAT? It still connects.</h2>
-        <p className="lp-sub">
-          Every connection races three transports at once; the first mutual-TLS handshake wins. The hub only coordinates - when it is down, workers keep working, and
-          relayed traffic stays end-to-end encrypted.
-        </p>
+        <p className="lp-kicker">{t('reach.kicker')}</p>
+        <h2>{t('reach.title')}</h2>
+        <p className="lp-sub">{t('reach.sub')}</p>
       </Reveal>
       <Reveal className="lp-race" delay={100}>
-        <div className="lp-race-end you">your laptop</div>
+        <div className="lp-race-end you">{t('reach.you')}</div>
         <div className="lp-lanes">
           <div className="lp-lane tcp">
             <span className="lp-lane-n">TCP</span>
@@ -677,46 +694,48 @@ function Reach() {
             <i className="lp-runner" />
           </div>
           <div className="lp-lane ln">
-            <span className="lp-lane-n">longnet · QUIC + hole punching</span>
+            <span className="lp-lane-n">{t('reach.longnet')}</span>
             <i className="lp-runner" />
-            <span className="lp-win">mTLS ✓ first</span>
+            <span className="lp-win">{t('reach.first')}</span>
           </div>
         </div>
-        <div className="lp-race-end them">worker behind NAT</div>
+        <div className="lp-race-end them">{t('reach.them')}</div>
       </Reveal>
-      <p className="lp-race-note faint">… and a relay (UDP or TLS over TCP) when nothing else gets through.</p>
+      <p className="lp-race-note faint">{t('reach.note')}</p>
     </section>
   )
 }
 
 // ---- features --------------------------------------------------------------
 
-const FEATURES: { icon: string; title: string; text: string; cmd?: string; big?: boolean; tint: string }[] = [
-  { icon: '⌨', title: 'Remote terminals, tmux style', text: 'Named sessions, several clients at once, detach with Ctrl-] d, re-attach with replay.', cmd: 'longarm attach devbox -s dev', big: true, tint: 'blue' },
-  { icon: '⇄', title: 'Port forwarding', text: "Put a worker's dev server on your localhost.", cmd: 'longarm forward devbox 3000', tint: 'green' },
-  { icon: '⟲', title: 'Code sync', text: 'Mirror your checkout - commits, changes, untracked files - into a worktree on the worker.', cmd: 'longarm sync .', tint: 'orange' },
-  { icon: '🔗', title: 'Port links', text: "Let jobs on one worker reach another worker's port: frontend here, backend there.", cmd: 'longarm link create api:8080 --on web', tint: 'purple' },
-  { icon: '🔑', title: 'Built-in SSH', text: 'ssh, scp and VS Code Remote-SSH over the same mTLS channel - no keys to manage.', tint: 'sky' },
-  { icon: '🖥', title: 'Remote desktop', text: 'Open a Dev Box in Windows App, other Windows workers in Remote Desktop.', cmd: 'longarm desktop devbox', tint: 'blue' },
-  { icon: '📦', title: 'Packages for everything', text: 'MSI, deb and rpm, a macOS pkg and Homebrew cask, a Docker image for the hub.', tint: 'orange' },
-  { icon: '⚖', title: 'Memory-aware scheduler', text: 'Picks the least-loaded worker with enough free memory, prefers ones that already have your repo, queues when nobody fits.', big: true, tint: 'green' },
-  { icon: '📊', title: 'Tray and web panel', text: 'Live CPU and memory per worker, your link to each, your jobs and agent sessions.', tint: 'sky' },
-  { icon: '✍', title: 'Signed self-updates', text: 'Workers update canary-first, health-check the new version and roll back by themselves.', tint: 'purple' },
+// id: the message keys f.<id>.title / f.<id>.text
+const FEATURES: { icon: string; id: string; cmd?: string; big?: boolean; tint: string }[] = [
+  { icon: '⌨', id: 'terminal', cmd: 'longarm attach devbox -s dev', big: true, tint: 'blue' },
+  { icon: '⇄', id: 'forward', cmd: 'longarm forward devbox 3000', tint: 'green' },
+  { icon: '⟲', id: 'sync', cmd: 'longarm sync .', tint: 'orange' },
+  { icon: '🔗', id: 'links', cmd: 'longarm link create api:8080 --on web', tint: 'purple' },
+  { icon: '🔑', id: 'ssh', tint: 'sky' },
+  { icon: '🖥', id: 'desktop', cmd: 'longarm desktop devbox', tint: 'blue' },
+  { icon: '📦', id: 'packages', tint: 'orange' },
+  { icon: '⚖', id: 'scheduler', big: true, tint: 'green' },
+  { icon: '📊', id: 'tray', tint: 'sky' },
+  { icon: '✍', id: 'updates', tint: 'purple' },
 ]
 
 function Features() {
+  const { t } = useI18n()
   return (
     <section className="lp-sec lp-features" id="features">
       <Reveal className="lp-sec-head">
-        <p className="lp-kicker">The toolbox</p>
-        <h2>Everything you'd do on the machine - from wherever you are.</h2>
+        <p className="lp-kicker">{t('features.kicker')}</p>
+        <h2>{t('features.title')}</h2>
       </Reveal>
       <div className="lp-bento">
         {FEATURES.map((f, i) => (
-          <Reveal key={f.title} className={`lp-feat t-${f.tint} ${f.big ? 'big' : ''}`} delay={(i % 3) * 80}>
+          <Reveal key={f.id} className={`lp-feat t-${f.tint} ${f.big ? 'big' : ''}`} delay={(i % 3) * 80}>
             <span className="lp-feat-i">{f.icon}</span>
-            <h3>{f.title}</h3>
-            <p>{f.text}</p>
+            <h3>{t(`f.${f.id}.title` as MessageKey)}</h3>
+            <p>{t(`f.${f.id}.text` as MessageKey)}</p>
             {f.cmd && <code>{f.cmd}</code>}
           </Reveal>
         ))}
@@ -730,11 +749,11 @@ function Features() {
 type OS = 'windows' | 'unix' | 'installed'
 type Channel = 'stable' | 'preview' | 'dev'
 
-/** The release channels, most tested first (docs/ci-cd.md "Release channels"). */
-const CHANNELS: [Channel, string, string][] = [
-  ['stable', 'Stable', 'Tested releases - for everyone.'],
-  ['preview', 'Preview', 'Release candidates: the next release, a few days early.'],
-  ['dev', 'Dev', 'Every change merged to main: the newest, least tested.'],
+/** The release channels, most tested first (docs/ci-cd.md "Release channels"): name, help. */
+const CHANNELS: [Channel, MessageKey, MessageKey][] = [
+  ['stable', 'chan.stable', 'chan.stableHelp'],
+  ['preview', 'chan.preview', 'chan.previewHelp'],
+  ['dev', 'chan.dev', 'chan.devHelp'],
 ]
 
 function GetStarted({
@@ -750,6 +769,7 @@ function GetStarted({
   feedback: string
   repo: string
 }) {
+  const { t, list } = useI18n()
   const [rel, setRel] = useState<LatestRelease>()
   const [os, setOS] = useState<OS>(() => (/Windows/i.test(navigator.userAgent) ? 'windows' : 'unix'))
   const [channel, setChannel] = useState<Channel>('stable')
@@ -783,14 +803,15 @@ function GetStarted({
   const msi = msiFile(rel, 'amd64')
   const msiArm = msiFile(rel, 'arm64')
   const names = (providers ?? []).map((p) => p.label)
-  const signIn = names.length ? `your ${names.join(', ').replace(/, ([^,]*)$/, ' or $1')} account` : 'your account'
+  const signIn = names.length ? t('start.accountOf', { providers: list(names) }) : t('start.account')
+  const chanName = (c: Channel) => t(CHANNELS.find(([x]) => x === c)![1])
   return (
     <section className="lp-sec lp-start" id="start">
       <Reveal className="lp-sec-head center">
-        <p className="lp-kicker">Get started</p>
-        <h2>Up and running in about three minutes.</h2>
+        <p className="lp-kicker">{t('start.kicker')}</p>
+        <h2>{t('start.title')}</h2>
         <p className="lp-sub">
-          This hub - <b>{location.host}</b> - serves everything you need. Do this on each machine you want to use: your laptop and every machine that should run jobs.
+          <Rich k="start.sub" vars={{ host: location.host }} />
         </p>
       </Reveal>
       <div className="lp-start-grid">
@@ -798,13 +819,13 @@ function GetStarted({
         <Reveal className="lp-install lp-install-main">
           <div className="lp-install-n">1</div>
           <div className="lp-install-top">
-            <h3>Install</h3>
-            <div className="lp-tabs" role="tablist" aria-label="Your system">
+            <h3>{t('start.install')}</h3>
+            <div className="lp-tabs" role="tablist" aria-label={t('start.yourSystem')}>
               {(
                 [
                   ['windows', 'Windows'],
                   ['unix', 'macOS · Linux'],
-                  ['installed', 'Already installed'],
+                  ['installed', t('start.installed')],
                 ] as [OS, string][]
               ).map(([k, label]) => (
                 <button key={k} role="tab" aria-selected={os === k} className={os === k ? 'on' : ''} onClick={() => setOS(k)}>
@@ -813,10 +834,10 @@ function GetStarted({
               ))}
             </div>
             {os !== 'installed' && offered.length > 1 && (
-              <div className="lp-tabs lp-chan" role="radiogroup" aria-label="Release channel" data-testid="landing-channel">
+              <div className="lp-tabs lp-chan" role="radiogroup" aria-label={t('start.channel')} data-testid="landing-channel">
                 {CHANNELS.filter(([c]) => offered.includes(c)).map(([c, label]) => (
                   <button key={c} role="radio" aria-checked={channel === c} className={channel === c ? 'on' : ''} onClick={() => setChannel(c)}>
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>
@@ -824,8 +845,8 @@ function GetStarted({
           </div>
           {os !== 'installed' && (
             <p className="small faint lp-chan-help" data-testid="landing-channel-help">
-              {CHANNELS.find(([c]) => c === channel)?.[2]} {rel?.version ? <b>Version {rel.version}.</b> : null}
-              {channel !== 'stable' ? ' The one-liners keep this machine on that channel (the tray changes it later: Settings > Updates).' : null}
+              {t(CHANNELS.find(([c]) => c === channel)![2])} {rel?.version ? <b>{t('start.version', { version: rel.version })}</b> : null}
+              {channel !== 'stable' ? ` ${t('start.chanKeep')}` : null}
             </p>
           )}
           {os === 'windows' && (
@@ -833,12 +854,9 @@ function GetStarted({
               <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
               <span className="lp-switch" aria-hidden="true" />
               <span>
-                <b>Update automatically</b>{' '}
+                <b>{t('start.autoTitle')}</b>{' '}
                 <span className="faint">
-                  {auto
-                    ? `- Windows installs new ${CHANNELS.find(([c]) => c === channel)?.[1]} releases by itself.`
-                    : '- off: the tray shows when a new release is out, and you install it.'}{' '}
-                  The tray changes it later (Settings &gt; Updates).
+                  {auto ? t('start.autoOn', { channel: chanName(channel) }) : t('start.autoOff')} {t('start.autoLater')}
                 </span>
               </span>
             </label>
@@ -846,14 +864,14 @@ function GetStarted({
           {os === 'windows' && (
             <div className="lp-install-cols lp-tab-body">
               <div className="lp-install-col">
-                <p className="lp-col-title">The installer</p>
+                <p className="lp-col-title">{t('start.installer')}</p>
                 <div className="row wrap">
                   {msi ? (
                     <a className="lp-btn primary" href={msi} data-testid="landing-msi">
-                      ⬇ Download the MSI (x64)
+                      {t('start.downloadMsi')}
                     </a>
                   ) : (
-                    <span className="faint">No MSI of this channel on this hub yet - use the one-liner.</span>
+                    <span className="faint">{t('start.noMsi')}</span>
                   )}
                   {msiArm && (
                     <a className="lp-btn ghost" href={msiArm}>
@@ -862,17 +880,16 @@ function GetStarted({
                   )}
                 </div>
                 <p className="small">
-                  Run it, click Next, keep <b>Default</b> and pick what this computer does: send jobs to workers, run jobs, or both. The tray then starts the sign-in by
-                  itself.
+                  <Rich k="start.msiHow" />
                 </p>
-                <p className="small faint">Its Updates page asks whether to update automatically, and to which channel (Stable unless you pick another).</p>
+                <p className="small faint">{t('start.msiUpdates')}</p>
               </div>
               <div className="lp-install-col">
-                <p className="lp-col-title">Or one line in PowerShell</p>
+                <p className="lp-col-title">{t('start.psTitle')}</p>
                 <CopyLine text={lines.windows} testId="landing-ps1" />
-                <p className="small faint">It asks for administrator rights and installs the MSI. For your account only, without them:</p>
+                <p className="small faint">{t('start.psAdmin')}</p>
                 <CopyLine text={lines.windowsPerUser} testId="landing-ps1-user" />
-                <p className="small faint">Remove it again (either way):</p>
+                <p className="small faint">{t('start.psRemove')}</p>
                 <CopyLine text={lines.windowsUninstall} testId="landing-uninstall" />
               </div>
             </div>
@@ -880,74 +897,71 @@ function GetStarted({
           {os === 'unix' && (
             <div className="lp-install-cols lp-tab-body">
               <div className="lp-install-col">
-                <p className="lp-col-title">One line in a terminal</p>
+                <p className="lp-col-title">{t('start.shTitle')}</p>
                 <CopyLine text={lines.unix} testId="landing-sh" />
-                <p className="small faint">The hub serves the script with its address and CA pinned; it asks for your password, installs and shows the code.</p>
+                <p className="small faint">{t('start.shHow')}</p>
               </div>
               <div className="lp-install-col">
-                <p className="lp-col-title">Packages</p>
+                <p className="lp-col-title">{t('start.packages')}</p>
                 <p className="small">
-                  Linux packages (apt / dnf) and Homebrew: {repo ? <a href={`${repo}#quick-start`}>the README</a> : 'the README'}.
+                  <Rich k="start.packagesText" vars={{ readme: repo ? <a href={`${repo}#quick-start`}>{t('start.readme')}</a> : t('start.readme') }} />
                 </p>
               </div>
             </div>
           )}
           {os === 'installed' && (
             <div className="lp-tab-body">
-              <p className="small">Sign this machine in to this hub - its domain is enough:</p>
+              <p className="small">{t('start.loginText')}</p>
               <CopyLine text={`longarmd login ${location.host} --role both`} />
             </div>
           )}
         </Reveal>
         <Reveal className="lp-install" delay={120}>
           <div className="lp-install-n">2</div>
-          <h3>Approve one code</h3>
-          <p className="small">
-            The tray (or the script) shows a code. Open the link in any browser, sign in with {signIn}, enter the code and approve - once, for both the device and the
-            worker.
-          </p>
+          <h3>{t('start.s2.title')}</h3>
+          <p className="small">{t('start.s2.text', { account: signIn })}</p>
           {/* an example of what the tray shows - not a code to type */}
           <div className="lp-mini-code" data-testid="landing-code-example">
-            <span className="lp-example">Example · yours is in the tray</span>
+            <span className="lp-example">{t('start.example')}</span>
             <span>{location.host}/link</span>
             <b>BCDF-GHJK</b>
           </div>
         </Reveal>
         <Reveal className="lp-install" delay={240}>
           <div className="lp-install-n">3</div>
-          <h3>Run something - and teach your agent</h3>
+          <h3>{t('start.s3.title')}</h3>
           <CopyLine text="longarm ls" />
           <CopyLine text="longarm run -- pnpm test" />
           <CopyLine text="longarm skill install" />
-          <p className="small faint">Your machines and jobs show up in your hub and in the tray.</p>
+          <p className="small faint">{t('start.s3.note')}</p>
         </Reveal>
       </div>
       <Reveal className="lp-final">
         <img src={wave} alt="" className="lp-final-mascot" />
         <div>
-          <h2>Your machines are waiting.</h2>
-          <p className="lp-sub">{me ? `Signed in as ${me.user}. Jump into your hub to see your machines and jobs.` : 'Sign in to see your machines, your jobs and the installers for this hub.'}</p>
+          <h2>{t('final.title')}</h2>
+          <p className="lp-sub">{me ? t('final.signedIn', { user: me.user }) : t('final.signedOut')}</p>
           <div className="lp-cta">
             {me ? (
               <Link to={hubHome} className="lp-btn primary lg">
-                Open my hub →
+                {t('auth.openHub')}
               </Link>
             ) : (
               <Link to="/login" className="lp-btn primary lg">
-                Sign in to {location.host}
+                {t('final.signInTo', { host: location.host })}
               </Link>
             )}
             {repo && (
               <a className="lp-btn ghost lg" href={docs(repo)}>
-                Read the docs
+                {t('final.docs')}
               </a>
             )}
           </div>
           {feedback && (
             <p className="lp-feedback">
-              Questions, ideas, a bug?{' '}
+              {t('final.feedback')}{' '}
               <a href={feedback} target="_blank" rel="noreferrer" data-testid="landing-feedback">
-                Tell us →
+                {t('final.tellUs')}
               </a>
             </p>
           )}
@@ -958,17 +972,21 @@ function GetStarted({
 }
 
 function Footer({ version, feedback, repo }: { version?: string; feedback: string; repo: string }) {
+  const { t } = useI18n()
   return (
     <footer className="lp-foot">
       <span className="lp-logo">
         <img src={mascot} alt="" width={26} height={26} />
         <span>Longarm</span>
       </span>
-      <span className="faint">Give your coding agents a long arm.{version ? ` · hub ${version}` : ''}</span>
+      <span className="faint">
+        {t('foot.tagline')}
+        {version ? ` · ${t('foot.hub', { version })}` : ''}
+      </span>
       <span className="spacer" />
       {feedback && (
         <a href={feedback} target="_blank" rel="noreferrer">
-          Feedback
+          {t('foot.feedback')}
         </a>
       )}
       {repo && (
@@ -976,14 +994,15 @@ function Footer({ version, feedback, repo }: { version?: string; feedback: strin
           <a href={repo} data-testid="landing-repo">
             GitHub
           </a>
-          <a href={docs(repo)}>Usage</a>
-          <a href={docsURL(repo, 'design.md')}>Design</a>
-          <a href={docsURL(repo, 'security.md')}>Security</a>
-          <a href={`${repo}#run-your-own-hub`}>Run your own hub</a>
+          <a href={docs(repo)}>{t('foot.usage')}</a>
+          <a href={docsURL(repo, 'design.md')}>{t('foot.design')}</a>
+          <a href={docsURL(repo, 'security.md')}>{t('foot.security')}</a>
+          <a href={`${repo}#run-your-own-hub`}>{t('foot.ownHub')}</a>
         </>
       )}
-      <a href="/status">Status</a>
-      <a href="/licenses.txt">Licenses</a>
+      <a href="/status">{t('foot.status')}</a>
+      <a href="/licenses.txt">{t('foot.licenses')}</a>
+      <LanguagePicker className="lp-lang" />
     </footer>
   )
 }
@@ -1000,8 +1019,12 @@ export default function LandingPage({ me, hubHome }: { me: Me | null | undefined
   }, [])
   const repo = repoURL(auth?.repo_url ?? me?.repo_url)
   const feedback = feedbackURL(auth?.feedback_url ?? me?.feedback_url, repo)
+  const { t } = useI18n()
+  const title = t('doc.title')
   useEffect(() => {
-    document.title = 'Longarm - give your coding agents a long arm'
+    document.title = title
+  }, [title])
+  useEffect(() => {
     document.documentElement.classList.add('lp-root')
     return () => document.documentElement.classList.remove('lp-root')
   }, [])

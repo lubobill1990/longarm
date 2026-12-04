@@ -144,9 +144,15 @@ only: its sign-in, Account tab and sign-out leave the worker alone.
   starts this device's sign-in there (`/trayapi/hubs/add`); the new hub is
   shown at once.
 - Every signed-in hub's daemon is started with the tray and keeps running
-  whichever hub is shown. The controller (icon, tooltip, notifications)
-  follows the shown hub's daemon; on a switch it forgets what the other
-  hub's workers and jobs did, so nothing old is announced.
+  whichever hub is shown: the controller follows each of them (its own
+  notification rules) and starts a daemon that isn't running. The icon and
+  tooltip are the shown hub's; notifications come from every hub, those
+  of a hub not shown with its name ("work: w1 is offline"). On a switch
+  the shown hub's rules start afresh, so nothing old is announced.
+- The Account tab of a hub other than the machine's has "Remove this
+  hub…" (`/trayapi/hubs/remove`): this device leaves it (`longarm leave`
+  there revokes its sign-in), its daemon stops, its config dir goes and
+  the default hub is shown.
 - Quit stops every hub's daemon. "Send jobs" (a role change) acts on the
   default hub: it is this machine's.
 
