@@ -22,7 +22,8 @@ second one meant a second config dir and `LONGARM_CONFIG_DIR` by hand.
 Between two hubs' workers, `cp` and `handoff` go through this machine
 (section 4): the workers trust different CAs and never talk to each other.
 Port links and worker-to-worker speed tests need both ends under one hub's
-CA: they are refused with an error saying so. A machine that is a worker for\ntwo hubs runs a worker instance for each (section 6).
+CA: they are refused with an error saying so. A machine that is a worker for
+two hubs runs a worker instance for each (section 6).
 
 ## 2. Model: a hub is a config dir
 
