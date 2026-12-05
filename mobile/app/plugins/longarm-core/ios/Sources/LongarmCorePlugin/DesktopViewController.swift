@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import Longarm
 import UIKit
 import WebKit
@@ -25,7 +26,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     private let worker: String
     private var desktop: CoreDesktop?
-    private let display = AVSampleBufferDisplayLayer()
+    let display = AVSampleBufferDisplayLayer() // (the floating window shows it too)
     private var format: CMVideoFormatDescription?
     private var sps: Data?, pps: Data?
     private var size = CGSize.zero // the remote display
@@ -35,6 +36,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     private let cursor = UIImageView()
     private var hot = CGPoint.zero
     private let note = UILabel()
+    var pip: DeskPiP? // the floating window (DeskPiP)
     private let stats = UILabel() // top right: the stream's rate, total, time (tap: more)
     private var statsMore = false
     private var level = "" // auto's quality level now, for the stats' details
@@ -76,6 +78,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         view.addSubview(note)
         makeBar()
         makeStats()
+        makePiP()
         gestures()
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)),
                                                name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -237,6 +240,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
                 layout()
             }
         case "rotate": rotate()
+        case "pip": startPiP()
         case "text": if let s = m["s"] as? String { type(s) }
         case "key":
             if let k = m["key"] as? String { try? desktop?.press(k, mods: m["mods"] as? String ?? "") }
@@ -823,5 +827,63 @@ final class DeskBridge: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any] else { return }
         viewer?.received(m)
+    }
+}
+
+// ------------------------------------------------------------ the floating window
+
+/// The actions' "Floating window": the picture in the system's picture in
+/// picture (iOS 15: the sample buffer layer itself), over other apps - a
+/// live stream, never paused. The app runs on meanwhile (UIBackgroundModes
+/// audio, an AVAudioSession for playback); back to the viewer from the
+/// window's button.
+final class DeskPiP: NSObject, AVPictureInPictureControllerDelegate {
+    let controller: AVPictureInPictureController
+
+    init?(layer: AVSampleBufferDisplayLayer) {
+        guard AVPictureInPictureController.isPictureInPictureSupported() else { return nil }
+        controller = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: DeskPiPPlayback.shared))
+        super.init()
+        controller.delegate = self
+        controller.requiresLinearPlayback = true
+    }
+
+    func start() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        controller.startPictureInPicture()
+    }
+
+    func pictureInPictureController(_ c: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler done: @escaping (Bool) -> Void) {
+        done(true)
+    }
+
+}
+
+
+/// A live stream: no time range to seek in, never paused.
+final class DeskPiPPlayback: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate {
+    static let shared = DeskPiPPlayback()
+    func pictureInPictureController(_ c: AVPictureInPictureController, setPlaying playing: Bool) {}
+    func pictureInPictureControllerTimeRangeForPlayback(_ c: AVPictureInPictureController) -> CMTimeRange {
+        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+    }
+    func pictureInPictureControllerIsPlaybackPaused(_ c: AVPictureInPictureController) -> Bool { false }
+    func pictureInPictureController(_ c: AVPictureInPictureController, didTransitionToRenderSize size: CMVideoDimensions) {}
+    func pictureInPictureController(_ c: AVPictureInPictureController, skipByInterval interval: CMTime, completion: @escaping () -> Void) { completion() }
+}
+
+extension DesktopViewController {
+    /// the floating window, where the system has one (an iPad, an iPhone with iOS 15)
+    func makePiP() {
+        pip = DeskPiP(layer: display)
+    }
+
+    func startPiP() {
+        guard let pip else {
+            note("No floating window on this device")
+            return
+        }
+        pip.start()
     }
 }

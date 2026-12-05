@@ -309,3 +309,11 @@ export const IconUpload = (p: P) => (
     <path d="M2.75 10v2a1.25 1.25 0 0 0 1.25 1.25h8A1.25 1.25 0 0 0 13.25 12v-2" />
   </Svg>
 )
+
+/** The floating window: a small picture over a big one. */
+export const IconPiP = (p: P) => (
+  <Svg {...p}>
+    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" />
+    <rect x="8" y="8" width="4.75" height="3.75" rx="0.75" fill="currentColor" stroke="none" />
+  </Svg>
+)
