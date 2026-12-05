@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	"longarm/internal/rdesk/quality"
 	pb "longarm/proto/longarm/v1"
@@ -41,6 +42,10 @@ type DesktopEvents interface {
 	// Info: the desktop's settings as JSON (DesktopInfo), after Started and
 	// when an option changed - for the viewer's settings sheet.
 	Info(json string)
+	// Stats: every second while the stream runs - bytes per second, bytes in
+	// all since it opened, seconds since then, frames in the last second
+	// (the stream's own messages: what the network adds isn't counted).
+	Stats(bytesPerSec, totalBytes int64, seconds, fps int)
 	// Note: something to show for a while ("UAC prompt…", a session switch).
 	Note(text string)
 	// Ended: the stream is over ("" when closed by Close).
@@ -76,6 +81,7 @@ type DesktopInfo struct {
 	Quality  string               `json:"quality"` // the preset asked for
 	Level    string               `json:"level"`   // auto's level now
 	Presets  [][2]string          `json:"presets"` // name, label
+	OS       string               `json:"os"`      // the worker's (NodeInfo.os): the bar's system shortcuts
 }
 
 type DesktopDisplayInfo struct {
@@ -125,6 +131,24 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		return nil, err
 	}
 	d := &Desktop{ctx: ctx, cancel: cancel, preset: o.Quality}
+	d.info.OS = c.workerOS(hub, worker)
+	var total, frames atomic.Int64 // what the stream brought, for Stats
+	go func() {
+		start := time.Now()
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		var lastTotal, lastFrames int64
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				tt, ff := total.Load(), frames.Load()
+				ev.Stats(tt-lastTotal, tt, int(time.Since(start).Seconds()), int(ff-lastFrames))
+				lastTotal, lastFrames = tt, ff
+			}
+		}
+	}()
 	open := func() (pb.RemoteDesktop_StreamClient, error) {
 		d.mu.Lock()
 		start := &pb.DesktopStart{Display: int32(o.Display), Codecs: []string{"h264"}, MaxFps: int32(o.MaxFPS),
@@ -157,6 +181,12 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 			cur := d.st
 			d.mu.Unlock()
 			m, err := cur.Recv()
+			if err == nil {
+				total.Add(int64(proto.Size(m)))
+				if _, ok := m.Msg.(*pb.DesktopServerMessage_Frame); ok {
+					frames.Add(1)
+				}
+			}
 			if err != nil && ctx.Err() == nil && (switching || lost(err)) {
 				// A session switch (the agent comes up in the new session),
 				// or the connection went (the phone locked, another network,
@@ -337,4 +367,16 @@ func (d *Desktop) Close() {
 		return
 	}
 	d.cancel()
+}
+
+// workerOS: the worker's OS as its hub lists it ("" before the list came).
+func (c *Core) workerOS(hub, worker string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, n := range c.stateLocked(hub).nodes {
+		if n.GetName() == worker {
+			return n.GetOs()
+		}
+	}
+	return ""
 }

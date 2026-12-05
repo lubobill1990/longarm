@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconClose, IconKeyboard, IconPointer, IconSettings, IconTouch, IconWindows } from '../components/icons'
+import { IconBack, IconClose, IconDesktop, IconKeyboard, IconKeyboardSwitch, IconMore, IconPointer, IconRotate, IconSettings, IconTouch, IconWindows } from '../components/icons'
 import { mobileApi } from './api'
 import { KeyBar, type KeyBarApi, type KeyMode } from './KeyBar'
 import { desktopKeys, type DeskInput } from './keys'
@@ -26,10 +26,14 @@ export interface DeskInfo {
   quality?: string
   level?: string
   presets?: [string, string][]
+  /** the worker's OS (NodeInfo.os): windows, darwin, linux */
+  os?: string
 }
 
 export interface DeskState {
   mode?: 'trackpad' | 'touch'
+  /** the phone is held sideways: the tabs go to a column on the right */
+  landscape?: boolean
   info?: DeskInfo
   /** an event, not state: four fingers swiped sideways (1: to the left - the next; -1: back) */
   swipe?: number
@@ -47,6 +51,8 @@ type DeskMessage =
   | { t: 'display'; index: number }
   | { t: 'cad' }
   | { t: 'keyboard' }
+  | { t: 'side'; w: number }
+  | { t: 'rotate' }
   | { t: 'note'; text: string }
   | { t: 'close' }
 
@@ -67,7 +73,8 @@ export function post(m: DeskMessage) {
 
 export function DeskBar({ worker }: { worker: string }) {
   const [state, setState] = useState<DeskState>({})
-  const [sheet, setSheet] = useState(false)
+  // what is open over the tabs: the actions row, the system's shortcuts, the settings
+  const [panel, setPanel] = useState<'none' | 'actions' | 'shortcuts' | 'settings'>('none')
   const [kb, setKb] = useState<KeyMode>('none')
   const ime = useRef<HTMLInputElement>(null)
   const api = useRef<KeyBarApi>(undefined)
@@ -96,16 +103,24 @@ export function DeskBar({ worker }: { worker: string }) {
       window.longarmDesk = undefined
     }
   }, [])
-  // the viewer sizes this view to the bar's height
+  // sideways with nothing open, the tabs are a column on the right (the
+  // picture keeps the height); the viewer sizes this view to the bar: its
+  // width as a column, else its height along the bottom
+  const side = !!state.landscape && kb === 'none' && panel === 'none'
+  const sideRef = useRef(side)
+  sideRef.current = side
   useEffect(() => {
     const el = root.current
     if (!el) return
-    const tell = () => post({ t: 'height', h: Math.ceil(el.getBoundingClientRect().height) })
+    const tell = () => {
+      const r = el.getBoundingClientRect()
+      post(sideRef.current ? { t: 'side', w: Math.ceil(r.width) } : { t: 'height', h: Math.ceil(r.height) })
+    }
     const ro = new ResizeObserver(tell)
     ro.observe(el)
     tell()
     return () => ro.disconnect()
-  }, [])
+  }, [side])
   const onMode = useCallback((m: KeyMode) => {
     setKb(m)
     // Android's WebView doesn't raise the keyboard for a script's focus: the viewer does
@@ -149,6 +164,13 @@ export function DeskBar({ worker }: { worker: string }) {
   const can = (x: string) => !!info.can?.includes(x)
   const touch = state.mode === 'touch'
   const keyboardOn = kb !== 'none'
+  // a button of the actions row: an icon (or keys) over its name
+  const action = (label: string, icon: React.ReactNode, act: () => void, cls?: string, key?: string) => (
+    <button key={key ?? label} className={`m-action${cls ? ' ' + cls : ''}`} onPointerDown={(e) => e.preventDefault()} onClick={act}>
+      <span className="m-action-icon">{icon}</span>
+      <span>{label}</span>
+    </button>
+  )
   const tab = (label: string, icon: React.ReactNode, on: boolean, act: () => void) => (
     <button
       className={`m-tab${on ? ' on' : ''}`}
@@ -162,14 +184,14 @@ export function DeskBar({ worker }: { worker: string }) {
   )
 
   return (
-    <div className="m-desk" ref={root}>
-      {sheet && (
+    <div className={`m-desk${side ? ' side' : ''}`} ref={root}>
+      {panel === 'settings' && (
         <div className="m-sheet">
           <div className="m-sheet-head">
             <b>Settings</b>
             <span className="muted small">{worker}</span>
             <span className="m-spacer" />
-            <button className="m-icon small" aria-label="Close the settings" onClick={() => setSheet(false)}>
+            <button className="m-icon small" aria-label="Close the settings" onClick={() => setPanel('none')}>
               <IconClose size={14} />
             </button>
           </div>
@@ -221,31 +243,37 @@ export function DeskBar({ worker }: { worker: string }) {
           {can('lock_on_leave') && (
             <Toggle label="Lock when I leave" note="The worker locks when this viewer disconnects" on={!!info.options?.lock_on_leave} set={(on) => option('lock_on_leave', on)} />
           )}
-          <div className="m-sheet-actions">
-            <button className="m-btn small" onClick={() => post({ t: 'cad' })}>
-              Ctrl+Alt+Del
-            </button>
-            <span className="m-spacer" />
-            <button className="m-btn small danger" onClick={() => post({ t: 'close' })}>
-              Disconnect
-            </button>
-          </div>
+        </div>
+      )}
+      {panel === 'actions' && (
+        <div className="m-actions-row" role="toolbar" aria-label="Actions">
+          {action('Exit', <IconClose size={20} />, () => post({ t: 'close' }), 'danger')}
+          {action('Rotate', <IconRotate size={20} />, () => post({ t: 'rotate' }))}
+          {(info.displays?.length ?? 0) > 1 && action('Next screen', <IconDesktop size={20} />, () => swipeRef.current(1))}
+          {action('Shortcuts', <IconKeyboardSwitch size={20} />, () => setPanel('shortcuts'))}
+          {action('Settings', <IconSettings size={20} />, () => setPanel('settings'))}
+        </div>
+      )}
+      {panel === 'shortcuts' && (
+        <div className="m-actions-row" role="toolbar" aria-label="System shortcuts">
+          {action('Back', <IconBack size={20} />, () => setPanel('actions'))}
+          {shortcutsFor(info.os).map((s) => action(s.label, <span className="m-sc-keys">{s.keys}</span>, () => (s.cad ? post({ t: 'cad' }) : post({ t: 'key', key: s.key, mods: s.mods })), undefined, s.label))}
         </div>
       )}
       <KeyBar keys={keys} ime={ime} desktop api={api} onMode={onMode} />
       {/* the keyboard up: no tabs (its hide button brings them back) - room for the picture */}
       {!keyboardOn && (
-      <nav className="m-tabs">
+      <nav className={`m-tabs${side ? ' side' : ''}`}>
         {tab(touch ? 'Touch' : 'Trackpad', touch ? <IconTouch size={20} /> : <IconPointer size={20} />, false, () => post({ t: 'mode' }))}
         {tab('All windows', <IconWindows size={20} />, false, () => post({ t: 'key', key: 'tab', mods: 'win' }))}
         {tab('Keyboard', <IconKeyboard size={20} />, keyboardOn, () => {
-          setSheet(false)
+          setPanel('none')
           if (keyboardOn) api.current?.hide()
           else api.current?.show()
         })}
-        {tab('Settings', <IconSettings size={20} />, sheet, () => {
-          if (!sheet) api.current?.hide()
-          setSheet(!sheet)
+        {tab('Actions', <IconMore size={20} />, panel !== 'none', () => {
+          if (panel === 'none') api.current?.hide()
+          setPanel(panel === 'none' ? 'actions' : 'none')
         })}
       </nav>
       )}
@@ -263,4 +291,54 @@ function Toggle({ label, note, on, set }: { label: string; note: string; on: boo
       <input type="checkbox" className="switch" checked={on} onChange={(e) => set(e.target.checked)} />
     </label>
   )
+}
+
+interface SysShortcut {
+  label: string
+  /** how it reads: the keys */
+  keys: string
+  key: string
+  mods: string
+  /** Ctrl+Alt+Del: the secure attention sequence, not keys */
+  cad?: boolean
+}
+
+/**
+ * shortcutsFor: the system shortcuts of the worker's OS (NodeInfo.os) - on
+ * a Mac the Windows key is Command, Alt is Option (internal/screen
+ * mackeys.go).
+ */
+export function shortcutsFor(os?: string): SysShortcut[] {
+  const k = (label: string, keys: string, key: string, mods = ''): SysShortcut => ({ label, keys, key, mods })
+  if (os === 'darwin')
+    return [
+      k('Spotlight', '⌘ Space', 'space', 'win'),
+      k('Switch app', '⌘ Tab', 'tab', 'win'),
+      k('Mission Control', '⌃ ↑', 'up', 'ctrl'),
+      k('Close window', '⌘ W', 'w', 'win'),
+      k('Quit app', '⌘ Q', 'q', 'win'),
+      k('Force quit', '⌥⌘ Esc', 'esc', 'alt,win'),
+      k('Screenshot', '⇧⌘ 4', '4', 'shift,win'),
+      k('Lock screen', '⌃⌘ Q', 'q', 'ctrl,win'),
+    ]
+  if (os === 'linux')
+    return [
+      k('Activities', 'Super', 'win'),
+      k('Switch window', 'Alt Tab', 'tab', 'alt'),
+      k('Close window', 'Alt F4', 'f4', 'alt'),
+      k('Terminal', 'Ctrl Alt T', 't', 'ctrl,alt'),
+      k('Lock screen', 'Super L', 'l', 'win'),
+    ]
+  return [
+    { label: 'Ctrl+Alt+Del', keys: 'Ctrl Alt Del', key: '', mods: '', cad: true },
+    k('Task Manager', 'Ctrl ⇧ Esc', 'esc', 'ctrl,shift'),
+    k('Switch window', 'Alt Tab', 'tab', 'alt'),
+    k('Close window', 'Alt F4', 'f4', 'alt'),
+    k('Desktop', 'Win D', 'd', 'win'),
+    k('Explorer', 'Win E', 'e', 'win'),
+    k('Run', 'Win R', 'r', 'win'),
+    k('Screenshot', 'Win ⇧ S', 's', 'shift,win'),
+    k('Lock', 'Win L', 'l', 'win'),
+    k('Settings', 'Win I', 'i', 'win'),
+  ]
 }

@@ -132,14 +132,22 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   keyboard is the terminal's (KeyBar with a desktop target: named keys go
   as scan codes - `Desktop.Press`, internal/mobile/keys.go - text as
   Unicode; Win among the modifiers): tabs for the touch mode, all windows
-  (Win+Tab), the keyboard and settings - picture quality
+  (Win+Tab), the keyboard and actions - a row of Exit, Rotate (the other
+  orientation, held), Next screen (with several), the system's shortcuts
+  (by the worker's OS: Windows Ctrl+Alt+Del, Task Manager...; a Mac's
+  Spotlight, Mission Control... - Win is Command there) and Settings -
+  picture quality
   (internal/rdesk/quality; "auto" by default, which follows the
   connection; kept), the display, privacy mode and lock when leaving (what
   the worker can), Ctrl+Alt+Del, disconnect. Messages go both ways: the
   page posts (WKScriptMessageHandler `longarmDesk`, the Android
   `LongarmDesk` interface), the viewer calls `window.longarmDesk` with the
   touch mode and the core's `Info` (DesktopInfo JSON). The picture fits
-  above the bar and the keyboard.- `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
+  above the bar and the keyboard; held sideways the tabs are a column on
+  the right (the picture keeps the height). Top right, small: the stream's
+  rate, its total and the time (the core's `Stats` every second; a tap
+  adds frames per second and the quality); no close button over the
+  picture.- `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
   computer, for working on the UI.
 
 ## Phases
