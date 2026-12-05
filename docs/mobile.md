@@ -118,7 +118,8 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   drag drags (selects), hold right-clicks; both: three fingers scroll (up /
   down and sideways, at the pointer - in direct touch it goes under the
   fingers first), and so do two fingers put down side by side (within 30°
-  of level); two fingers otherwise: pinch zooms around them, and zoomed in
+  of level) and moved up or down together - spread apart or pinched, they
+  zoom; two fingers otherwise: pinch zooms around them, and zoomed in
   they move the view (not zoomed: they scroll). Four fingers, as on a
   Windows touchpad: sideways the next / previous screen (when there are
   several) or workspace (Win+Ctrl+arrow) - Screens or Workspaces in the
