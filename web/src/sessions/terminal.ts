@@ -18,6 +18,9 @@ export interface Term {
   bracketedPaste?(): boolean
   /** another font size (px); fit() after it for the new cols / rows */
   setFontSize?(px: number): void
+  /** the view is scrolled up from the latest output (the scrollback); fn: when that changes */
+  onScrolledUp?(fn: (up: boolean) => void): void
+  scrollToBottom?(): void
   dispose(): void
 }
 
@@ -108,11 +111,25 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
   let start: { x: number; y: number; t: number } | undefined // a tap, until the finger moves
   let at: { x: number; y: number } | undefined // where the finger went down: the wheel's cell
   let span0 = 0 // two fingers: their first distance (a pinch: the font size)
+  // a fling: the finger's speed (px/ms) over its last moves goes on, slowing
+  let moves: { y: number; t: number }[] = []
+  let fling = 0
+  const step = (dy: number) => {
+    acc += dy
+    const cell = (term.element?.clientHeight ?? 0) / Math.max(term.rows, 1) || 16
+    const lines = Math.trunc(acc / cell) // > 0: the finger went down - back in time
+    if (lines === 0) return
+    acc -= lines * cell
+    const screen = term.element?.querySelector('.xterm-screen')
+    scrollBy(term, lines, send, screen && at ? cellAt(term, screen.getBoundingClientRect(), at.x, at.y) : undefined)
+  }
   el.addEventListener(
     'touchstart',
     (e) => {
+      cancelAnimationFrame(fling)
       lastY = e.touches.length === 1 ? e.touches[0].clientY : undefined
       acc = 0
+      moves = lastY === undefined ? [] : [{ y: lastY, t: performance.now() }]
       start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : undefined
       at = start
       if (e.touches.length === 2 && pinch) {
@@ -134,20 +151,33 @@ export function touchScroll(el: HTMLElement, term: Terminal, send: (s: string) =
       e.preventDefault()
       const y = e.touches[0].clientY
       if (start && Math.hypot(e.touches[0].clientX - start.x, y - start.y) > TAP_SLOP) start = undefined
-      acc += y - lastY
+      const dy = y - lastY
       lastY = y
-      const cell = (term.element?.clientHeight ?? 0) / Math.max(term.rows, 1) || 16
-      const lines = Math.trunc(acc / cell) // > 0: the finger went down - back in time
-      if (lines === 0) return
-      acc -= lines * cell
-      const screen = term.element?.querySelector('.xterm-screen')
-      scrollBy(term, lines, send, screen && at ? cellAt(term, screen.getBoundingClientRect(), at.x, at.y) : undefined)
+      const now = performance.now()
+      moves.push({ y, t: now })
+      while (moves.length > 2 && now - moves[0].t > 100) moves.shift()
+      step(dy)
     },
     { passive: false },
   )
   el.addEventListener(
     'touchend',
     (e) => {
+      // a fling: what the finger did in its last ~100 ms goes on, slowing
+      if (lastY !== undefined && !start && e.touches.length === 0 && moves.length > 1) {
+        const a = moves[0]
+        const b = moves[moves.length - 1]
+        let v = b.t > a.t && performance.now() - b.t < 60 ? (b.y - a.y) / (b.t - a.t) : 0
+        let t0 = performance.now()
+        const go = (t: number) => {
+          const dt = Math.min(t - t0, 32)
+          t0 = t
+          step(v * dt)
+          v *= Math.pow(0.95, dt / 16)
+          if (Math.abs(v) > 0.05) fling = requestAnimationFrame(go)
+        }
+        if (Math.abs(v) > 0.3) fling = requestAnimationFrame(go)
+      }
       lastY = undefined
       if (span0 > 0 && e.touches.length < 2) {
         span0 = 0
@@ -238,6 +268,10 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.open(el)
+  // xterm draws the cursor once it had the focus or input; a phone's
+  // terminal never has either (the key bar types): shown from the start
+  const showCursor = () => (term as unknown as { _core?: { _showCursor?: () => void } })._core?._showCursor?.()
+  if (opts.touch) showCursor()
   term.attachCustomKeyEventHandler((e) => clipboardKey(term, e))
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
@@ -256,7 +290,10 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
   }
   return {
     write: (d) => term.write(d),
-    reset: () => term.reset(),
+    reset: () => {
+      term.reset()
+      if (opts.touch) showCursor()
+    },
     onInput: (fn) => {
       inputs.push(fn)
       term.onData((s) => fn(utf8.encode(s)))
@@ -273,6 +310,17 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
     setFontSize: (px) => {
       if (term.options.fontSize !== px) term.options.fontSize = px
     },
+    onScrolledUp: (fn) => {
+      let up = false
+      const check = () => {
+        const b = term.buffer.active
+        const now = b.type === 'normal' && b.viewportY < b.baseY
+        if (now !== up) fn((up = now))
+      }
+      term.onScroll(check)
+      term.onWriteParsed(check)
+    },
+    scrollToBottom: () => term.scrollToBottom(),
     dispose: () => {
       themed.disconnect()
       term.dispose()

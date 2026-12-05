@@ -66,6 +66,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
+    // a drag from the picture's edge is the computer's, not the system's (a second swipe is)
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+    private var pictureSeen = false // "Connecting…" stays until the first frame shows
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -205,8 +208,15 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
             let h = barHeight > 0 ? barHeight : 60 + view.safeAreaInsets.bottom
             bar.frame = CGRect(x: 0, y: b.height - keyboard - h, width: b.width, height: h)
         }
-        note.frame = CGRect(x: 20, y: area.midY - 40, width: area.width - 40, height: 80)
+        let v = visible
+        note.frame = CGRect(x: v.minX + 20, y: v.midY - 40, width: v.width - 40, height: 80)
         layoutStats()
+    }
+    /// what of the picture shows: the area less the panel over it (notes go there)
+    private var visible: CGRect {
+        var a = area
+        if sideWidth > 0 { a.size.width = max(0, a.width - over) } else { a.size.height = max(0, a.height - over) }
+        return a
     }
     /// where the picture goes: left of the bar's column, or above the bar (and the keyboard)
     private var area: CGRect {
@@ -280,6 +290,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     private func show(_ text: String) {
         note.text = text
         note.isHidden = false
+        view.bringSubviewToFront(note) // over the panel's view too: in the part of the picture that shows
     }
 
     // ------------------------------------------------------------ the stream (a core thread)
@@ -291,7 +302,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
             self.zoom = 1
             self.format = nil
             self.display.flush()
-            self.note.isHidden = true
+            if self.pictureSeen { self.note.isHidden = true } // the first: when its frame shows
             self.layout()
             if !self.shownHint {
                 self.shownHint = true
@@ -318,6 +329,10 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         DispatchQueue.main.async {
             self.enqueue(data)
             self.desktop?.ack(seq)
+            if !self.pictureSeen {
+                self.pictureSeen = true
+                if self.note.text?.hasPrefix("Connecting") == true { self.note.isHidden = true }
+            }
         }
     }
 
@@ -502,7 +517,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     private func placeCursor() {
         let s = fit * zoom
-        let k = max(1, zoom * 0.75)
+        // the trackpad's pointer is what one follows: never smaller than a finger can track
+        let base = max(cursor.image?.size.height ?? 20, 1)
+        let k = max(1, zoom * 0.75, direct ? 0 : 22 / base)
         cursor.transform = CGAffineTransform(scaleX: k, y: k)
         cursor.frame.origin = CGPoint(x: origin.x + pointer.x * s - hot.x * k, y: origin.y + pointer.y * s - hot.y * k)
     }
@@ -716,6 +733,11 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     }
 
     @objc private func onTap(_ g: UITapGestureRecognizer) {
+        // the panel open: a tap on the picture closes it (UU's way), it doesn't click
+        if over > 0 {
+            bar.evaluateJavaScript("window.longarmDesk && window.longarmDesk({closePanel: true})")
+            return
+        }
         if direct { moveTo(g.location(in: view)) }
         click(1)
     }

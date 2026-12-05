@@ -56,7 +56,10 @@ export const mobileApi = {
     const r = await fetch(`/mapi/upload?worker=${enc(worker)}&path=${enc(path)}`, { method: 'POST', body })
     if (!r.ok) throw new Error((await r.text()).trim() || r.statusText)
     return r.json()
-  },  machines: () => get<{ nodes?: NodeInfo[] }>('/mapi/machines').then((r) => r.nodes ?? []),
+  },
+  /** the open desktop of the worker: a virtual display of w×h (physical pixels) shown, or (on false) taken away */
+  virtualDisplay: (worker: string, on: boolean, width = 0, height = 0) => post(`/mapi/desktop/vdisplay?worker=${enc(worker)}`, { on, width, height }),
+  machines: () => get<{ nodes?: NodeInfo[] }>('/mapi/machines').then((r) => r.nodes ?? []),
   sessions: (w: string) => get<{ sessions?: LongarmSession[] }>(sessions(w)).then((r) => r.sessions ?? []),
   start: (w: string, req: StartSession) => post<LongarmSession>(sessions(w), req),
   stop: (w: string, name: string) => post<LongarmSession>(`${sessions(w)}/${enc(name)}/stop`, {}),

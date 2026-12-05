@@ -75,7 +75,18 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   key (Ctrl+R, F5, Ctrl+Shift+T) - for the terminal and the desktop alike,
   kept by the core (prefs "shortcuts"; web/src/mobile/Shortcuts.tsx).
   The font size (9-20, 12 by default; one for every terminal, kept by the
-  core as the theme): Aa in the terminal's bar, or pinch the terminal.
+  core as the theme): Aa in the terminal's bar, or pinch the terminal (the
+  size shows while the fingers move, set when they go: one resize).
+  The terminal: its cursor shows from the start (xterm draws it once it
+  had the focus, which a phone's never has); a flick goes on, slowing;
+  scrolled up, a round ↓ goes back to the latest output; the session hears
+  a new size once it settles (compose and your keys float over the
+  terminal: no resize - each redraws a full-screen program); keys typed
+  while it reconnects wait and go then, and it reconnects at once when the
+  network or the app comes back. Compose: Insert (the text) or Send ↵ (and
+  Enter). A modifier: a tap for the next key, a double tap locks it.
+  The machine page: the start tiles (Desktop, New terminal, Claude Code,
+  Copilot CLI), the agents running there, an offline machine said so.
   A theme switch (the phone's, light, dark) colours the terminal too; the
   core keeps it (`/mapi/prefs`: the page's own storage has a new origin, a
   new port, at every start). No zoom: iOS zooms in on a field under 16 px
@@ -147,11 +158,21 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   the quality, the picture's lines and the stream's kbit/s at most, kept
   by the core (prefs `deskHeight`, `deskKbps`) and sent with every
   `DesktopQuality` (`max_height`, `max_kbps`; when the worker can
-  `limits`; an open desktop gets a change at once); Screen - the displays,
+  `limits`; an open desktop gets a change at once - "stream size": the
+  computer's own resolution is Screen's); Screen - the resolution (a
+  virtual display while connected, when the worker can
+  `virtual_display`: this phone's shape - its points ×2 - turning with it,
+  or 1280×720 … 2560×1440; the page posts it to the core, POST
+  `/mapi/desktop/vdisplay`, which sends the open desktop
+  DesktopVirtualDisplay; the worker's driver also offers the size turned
+  sideways, so a rotation is a mode change, not a restart), the displays,
   what four fingers sideways switch; Security - privacy mode, lock when
   leaving (what the worker can); System shortcuts by the worker's OS
   (Windows Ctrl+Alt+Del, Task Manager...; a Mac's Spotlight, Mission
-  Control... - Win is Command there). Messages go both ways: the page
+  Control... - Win is Command there; what closes or locks something asks
+  first). A tap on the picture closes the panel; notes show over it, in
+  the part of the picture that shows; Android's Back takes a page back,
+  closes the panel or the keyboard, then asks before leaving. Messages go both ways: the page
   posts (WKScriptMessageHandler `longarmDesk`, the Android `LongarmDesk`
   interface), the viewer calls `window.longarmDesk` with the touch mode
   and the core's `Info` (DesktopInfo JSON). Top right, small: the

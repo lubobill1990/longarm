@@ -79,6 +79,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private int sideWidth; // px: the bar as a column on the right (sideways), else 0 - along the bottom
     private int over; // px of the bar's height or column's width over the picture (the actions panel): the picture stays put
     private boolean inPiP; // the floating window: the picture alone
+    private volatile boolean pictureSeen; // "Connecting…" stays until the first frame
+    private int navBottom; // px: the gesture bar / navigation buttons (sideways the picture keeps above them)
     private TextView stats; // top right: the stream's rate, total, time (tap: more)
     private boolean statsMore;
     private volatile String level = ""; // auto's quality level now, for the stats' details
@@ -106,6 +108,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         note.setTextColor(Color.WHITE);
         note.setBackgroundColor(0xAA000000);
         note.setPadding(24, 12, 24, 12);
+        note.setElevation(dp(16)); // over the bar's web view (its panel), whatever the order
         note.setText("Connecting to " + worker + "…");
         root.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         stats = statsView();
@@ -126,6 +129,11 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             } else {
                 int b = insets.getSystemWindowInsetBottom();
                 under = b > dp(80) ? 0 : b; // the keyboard: adjustResize has it
+            }
+            int nav = android.os.Build.VERSION.SDK_INT >= 30 ? insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom : 0;
+            if (nav != navBottom) {
+                navBottom = nav;
+                ui.post(this::layout);
             }
             FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) bar.getLayoutParams();
             if (sideWidth > 0) under = 0; // a column on the right: the whole height
@@ -148,6 +156,10 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
         });
         gestures(root);
+        // Android 13+: Back comes this way (predictive back: onBackPressed isn't called from targetSdk 36)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
     }
 
     // ---------------------------------------------------------------- the bar (a WebView)
@@ -262,6 +274,27 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         }
     }
 
+    /** the panel open: a tap on the picture closes it (UU's way), it doesn't click */
+    private boolean closePanel() {
+        if (over <= 0) return false;
+        bar.evaluateJavascript("window.longarmDesk && window.longarmDesk({closePanel: true})", null);
+        return true;
+    }
+
+    /** Back: the bar's panel or keyboard first, then - asked - out of the desktop (a swipe from the edge mid-drag doesn't end it) */
+    @Override public void onBackPressed() { back(); }
+
+    private void back() {
+        bar.evaluateJavascript("window.longarmDeskBack ? window.longarmDeskBack() : false", (r) -> {
+            if ("true".equals(r)) return;
+            new android.app.AlertDialog.Builder(this)
+                    .setMessage("Leave the desktop of " + worker + "?")
+                    .setPositiveButton("Leave", (d, w) -> finish())
+                    .setNegativeButton("Stay", null)
+                    .show();
+        });
+    }
+
     /** the bar's state: the touch mode, the desktop's settings */
     private void tell() {
         bar.evaluateJavascript("window.longarmDesk && window.longarmDesk({mode: '" + (direct ? "touch" : "trackpad") + "', landscape: " + landscape() + ", info: " + info + "})", null);
@@ -363,7 +396,12 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         }
         boolean first = !shownHint;
         shownHint = true;
-        ui.post(() -> { zoom = 1f; note.setVisibility(View.GONE); layout(); if (first) hint(); });
+        ui.post(() -> {
+            zoom = 1f;
+            if (pictureSeen) note.setVisibility(View.GONE); // the first picture: when its frame shows
+            layout();
+            if (first) hint();
+        });
     }
 
     private boolean shownHint;
@@ -382,6 +420,10 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             in.clear();
             in.put(data);
             c.queueInputBuffer(i, 0, data.length, System.nanoTime() / 1000, 0);
+            if (!pictureSeen) {
+                pictureSeen = true;
+                ui.post(() -> { if (note.getText().toString().startsWith("Connecting")) note.setVisibility(View.GONE); });
+            }
         } catch (Exception e) {
             desktop.keyframe();
         }
@@ -444,7 +486,24 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     }
 
     @Override public void note(String text) {
-        ui.post(() -> { note.setText(text); note.setVisibility(View.VISIBLE); ui.postDelayed(() -> note.setVisibility(View.GONE), 4000); });
+        ui.post(() -> { note.setText(text); placeNote(); note.setVisibility(View.VISIBLE); ui.postDelayed(() -> note.setVisibility(View.GONE), 4000); });
+    }
+
+    /** a note: over everything (the panel's view too), in the middle of the picture that shows */
+    private void placeNote() {
+        View root = (View) note.getParent();
+        int rw = root.getWidth(), rh = root.getHeight();
+        if (rw == 0) return;
+        // the part of the picture that shows: left of the column, above the bar and its panel
+        int vw = sideWidth > 0 ? rw - sideWidth : rw;
+        int vh = sideWidth > 0 ? rh - navBottom : rh - barHeight - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin;
+        note.setMaxWidth(Math.max(dp(120), vw - dp(32)));
+        note.measure(View.MeasureSpec.makeMeasureSpec(vw - dp(32), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        lp.leftMargin = Math.max(0, (vw - note.getMeasuredWidth()) / 2);
+        lp.topMargin = Math.max(dp(8), (vh - note.getMeasuredHeight()) / 2);
+        note.setLayoutParams(lp);
+        note.bringToFront();
     }
 
     @Override public void ended(String err) {
@@ -463,7 +522,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
 
     private float areaH() {
         if (inPiP) return Math.max(1, view.getHeight());
-        if (sideWidth > 0) return Math.max(1, view.getHeight());
+        if (sideWidth > 0) return Math.max(1, view.getHeight() - navBottom);
         return Math.max(1, view.getHeight() - barHeight + over - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin);
     }
 
@@ -496,8 +555,11 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
 
     private void placeCursor() {
         float s = fit() * zoom;
-        cursor.setScaleX(Math.max(1f, zoom * 0.75f));
-        cursor.setScaleY(Math.max(1f, zoom * 0.75f));
+        // the trackpad's pointer is what one follows: never smaller than a finger can track
+        float k = Math.max(1f, zoom * 0.75f);
+        if (!direct && cursor.getHeight() > 0) k = Math.max(k, dp(22) / (float) cursor.getHeight());
+        cursor.setScaleX(k);
+        cursor.setScaleY(k);
         cursor.setPivotX(0);
         cursor.setPivotY(0);
         cursor.setTranslationX(panX + cx * s - hotX);
@@ -566,11 +628,13 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         final float slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         GestureDetector g = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (closePanel()) return true;
                 if (direct) moveTo(e.getX(), e.getY());
                 click(1);
                 return true;
             }
             @Override public boolean onDoubleTap(MotionEvent e) {
+                if (closePanel()) return true;
                 if (direct) moveTo(e.getX(), e.getY());
                 click(1);
                 click(1);

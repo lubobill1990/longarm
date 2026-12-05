@@ -10,8 +10,12 @@ type Status = { kind: 'connecting' } | { kind: 'live' } | { kind: 'retry'; why: 
 /**
  * A Longarm session's terminal: xterm.js over the attach WebSocket (binary
  * frames both ways, resize on fit). The session's replay restores the
- * screen on every (re)connect; a lost connection re-attaches with backoff;
- * the program's end shows "session ended (code N)". Unmounting detaches.
+ * screen on every (re)connect; a lost connection re-attaches with backoff
+ * (at once when the network or the page comes back; keys typed meanwhile
+ * wait and go then); the program's end shows "session ended (code N)".
+ * The session hears a new size once it settles (a panel opened and closed
+ * at once sends nothing: each resize redraws a full-screen program).
+ * Unmounting detaches.
  */
 export function TerminalView({
   worker,
@@ -54,6 +58,13 @@ export function TerminalView({
   const pinchRef = useRef(pinch)
   pinchRef.current = pinch
   const fitRef = useRef<() => void>(undefined)
+  const [up, setUp] = useState(false) // scrolled up from the latest output
+  const [slow, setSlow] = useState(false) // connecting for a while: said so
+  useEffect(() => {
+    if (status.kind !== 'connecting') return setSlow(false)
+    const t = setTimeout(() => setSlow(true), 400)
+    return () => clearTimeout(t)
+  }, [status.kind])
 
   useEffect(() => {
     const t = createTerminal(el.current!, { touch, fontSize, pinch: (phase, scale) => pinchRef.current?.(phase, scale) })
@@ -61,12 +72,21 @@ export function TerminalView({
     let stopped = false
     let tries = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    t.onInput((b) => conn.current?.input(b))
-    if (send) send.current = (b) => conn.current?.input(b)
+    t.onScrolledUp?.(setUp)
+    // keys while it reconnects: kept (a little), sent once it's back
+    let live = false
+    let queued: Uint8Array<ArrayBuffer>[] = []
+    const input = (b: Uint8Array<ArrayBuffer>) => {
+      if (live && conn.current) return conn.current.input(b)
+      if (queued.reduce((n, q) => n + q.length, 0) < 4096) queued.push(b)
+    }
+    t.onInput(input)
+    if (send) send.current = input
     if (bracketed) bracketed.current = () => !!t.bracketedPaste?.()
     const connect = () => {
       const { cols, rows } = t.size()
-      setStatus({ kind: 'connecting' })
+      live = false
+      setStatus((s) => (s.kind === 'retry' ? s : { kind: 'connecting' }))
       const handlers: AttachHandlers = {
         onData: (b) => {
           t.write(b)
@@ -80,6 +100,9 @@ export function TerminalView({
             // the size it was fitted to while connecting
             const sz = t.size()
             conn.current?.resize(sz.cols, sz.rows)
+            live = true
+            for (const q of queued) conn.current?.input(q)
+            queued = []
             setStatus({ kind: 'live' })
           } else if (c.type === 'exit') {
             stopped = true
@@ -91,6 +114,7 @@ export function TerminalView({
         },
         onClose: (code) => {
           conn.current = undefined
+          live = false
           if (stopped) return
           const delay = BACKOFF[Math.min(tries++, BACKOFF.length - 1)]
           setStatus((s) => (s.kind === 'retry' ? s : { kind: 'retry', why: code === 1008 ? 'too slow, re-attaching' : 'connection lost' }))
@@ -100,8 +124,19 @@ export function TerminalView({
       conn.current = attachSession(worker, session, cols, rows, handlers, job)
     }
     connect()
+    // the network or the page back (another app, the phone unlocked): try now, not after the backoff
+    const now = () => {
+      if (stopped || conn.current || document.hidden) return
+      clearTimeout(timer)
+      tries = 0
+      connect()
+    }
+    window.addEventListener('online', now)
+    document.addEventListener('visibilitychange', now)
     return () => {
       stopped = true
+      window.removeEventListener('online', now)
+      document.removeEventListener('visibilitychange', now)
       clearTimeout(timer)
       conn.current?.close()
       conn.current = undefined
@@ -113,12 +148,19 @@ export function TerminalView({
   // fit to the element when shown and when it resizes; tell the session the new size
   useEffect(() => {
     if (!visible) return
+    // the terminal fits at once; the session hears the size once it settles
+    let sent = term.current?.size()
+    let later: ReturnType<typeof setTimeout> | undefined
     const fit = () => {
       const t = term.current
       if (!t || !el.current?.clientWidth) return
-      const before = t.size()
-      const { cols, rows } = t.fit()
-      if (cols !== before.cols || rows !== before.rows) conn.current?.resize(cols, rows)
+      t.fit()
+      clearTimeout(later)
+      later = setTimeout(() => {
+        const { cols, rows } = t.size()
+        if (cols !== sent?.cols || rows !== sent?.rows) conn.current?.resize(cols, rows)
+        sent = { cols, rows }
+      }, 200)
     }
     fitRef.current = fit
     fit()
@@ -126,7 +168,10 @@ export function TerminalView({
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(fit)
     ro.observe(el.current!)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      clearTimeout(later)
+    }
   }, [visible])
 
   // another font size: other cols / rows
@@ -146,8 +191,18 @@ export function TerminalView({
       )}
       {status.kind === 'retry' && (
         <div className="term-overlay subtle" data-testid="term-retry">
-          {status.why} - reconnecting…
+          <span className="term-spin" aria-hidden="true" /> Reconnecting… <span className="term-why">{status.why}</span>
         </div>
+      )}
+      {status.kind === 'connecting' && slow && (
+        <div className="term-overlay subtle" data-testid="term-connecting">
+          <span className="term-spin" aria-hidden="true" /> Connecting…
+        </div>
+      )}
+      {up && touch && (
+        <button className="term-bottom" aria-label="To the latest output" onClick={() => term.current?.scrollToBottom?.()}>
+          ↓
+        </button>
       )}
     </div>
   )

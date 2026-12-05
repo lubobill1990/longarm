@@ -19,6 +19,10 @@ func TestSettingsXML(t *testing.T) {
 	if got := clamp(Mode{100, 100000}); got != (Mode{640, 4320}) {
 		t.Errorf("clamp: %v", got)
 	}
+	// turned sideways next (a phone rotating: Resize, no restart)
+	if second := strings.Index(x, "<width>1600</width><height>2560</height>"); second < first || second > strings.Index(x, "<width>1920</width>") {
+		t.Errorf("1600x2560 not second:\n%s", x)
+	}
 	if x := settingsXML(Mode{1280, 720}); strings.Contains(x, "<width>1920</width>") {
 		t.Errorf("a larger fallback offered:\n%s", x)
 	}

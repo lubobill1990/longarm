@@ -58,8 +58,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -87,7 +87,8 @@
     white-space: nowrap;
   }
   .m-body {
-    padding: 12px 14px 24px;
+    /* sideways the notch is at a side: the cards keep off it, as the header */
+    padding: 12px calc(14px + env(safe-area-inset-right)) 24px calc(14px + env(safe-area-inset-left));
   }
   .m-body .cards {
     display: grid;
@@ -139,8 +140,9 @@
     --btn: var(--accent-hover, var(--accent));
   }
   .m-btn.small {
-    padding: 7px 10px;
-    font-size: 13px;
+    min-height: 38px; /* a finger's: the pill is what shows */
+    padding: 7px 12px;
+    font-size: 14px;
   }
   .m-btn:disabled {
     opacity: 0.55;
@@ -324,6 +326,13 @@
     padding: 0;
     border-radius: 50%;
   }
+  /* the toolbar's arrows and Enter: narrow, so Esc and Tab show beside them on a phone */
+  .m-keys-scroll .m-key.ar,
+  .m-keys-scroll .m-key[aria-label="Enter"] {
+    min-width: 38px;
+    width: 38px;
+    padding: 0;
+  }
   .m-key:active {
     --btn: var(--m-fill-down);
   }
@@ -361,9 +370,10 @@
     height: 40px;
     padding: 0;
     border-radius: 8px;
-    font-family: var(--mono, monospace);
   }
+  /* characters in the terminal's font; named keys (Esc, Ctrl...) in the UI's */
   .m-krow .m-key.ch {
+    font-family: var(--mono, monospace);
     font-size: 16px;
     font-weight: 400;
   }
@@ -400,8 +410,8 @@
   }
   .m-compose-actions {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: 8px;
   }
   .m-icon.small {
     width: 30px;
@@ -424,7 +434,66 @@
   /* the machines: cards with the latest numbers and their buttons */
   .m-cards {
     display: grid;
+    /* one card a row on a phone; sideways or on a tablet, as many as fit */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
     gap: 10px;
+  }
+  .m-machine[data-open] {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m-machine[data-open]:active {
+    background: color-mix(in srgb, var(--m-raised) 92%, var(--text));
+  }
+  /* loading: a card's shape and height, no border */
+  .m-skel {
+    display: grid;
+    gap: 12px;
+    min-height: 150px;
+    align-content: start;
+  }
+  .m-skel .skeleton-line {
+    display: block;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--m-fill);
+  }
+  .m-skel .w40 { width: 40%; }
+  .m-skel .w60 { width: 60%; }
+  .m-skel .w70 { width: 70%; }
+  .m-skel .w80 { width: 80%; }
+  /* a machine's page: what it can start, as tiles */
+  .m-starts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .m-tile-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    --btn: var(--m-raised);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m-tile-btn:active {
+    --btn: var(--m-fill-down);
+  }
+  .m-tile-btn:disabled {
+    opacity: 0.5;
+  }
+  .m-note {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--m-fill);
   }
   .m-machine {
     margin: 0;
@@ -454,7 +523,8 @@
   }
   .m-nums {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* equal columns whatever the numbers: they line up card under card */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px 14px;
   }
   .m-numv {
@@ -479,8 +549,7 @@
   .m-agents {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 14px;
-    margin-top: 10px;
+    gap: 4px 12px;
   }
   .m-mfoot {
     display: flex;
@@ -552,7 +621,7 @@
   .m-reconnect {
     position: fixed;
     z-index: 6;
-    top: calc(64px + env(safe-area-inset-top));
+    bottom: calc(18px + env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
     width: max-content;
@@ -562,10 +631,23 @@
     gap: 10px;
     padding: 10px 16px;
     border-radius: 16px;
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
-    background: var(--m-raised);
-    color: var(--text-2);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+    /* the other way round from the page: it stands out in either theme */
+    background: var(--text);
+    color: var(--m-page);
     font-size: 14px;
+  }
+  .m-reconnect-err {
+    opacity: 0.7;
+    max-width: 70vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* the terminal's page has its key bar at the bottom: the note goes under the header */
+  .m-app[data-route="terminal"] .m-reconnect {
+    bottom: auto;
+    top: calc(60px + env(safe-area-inset-top));
   }
   .m-spin {
     flex: none;
@@ -829,8 +911,7 @@
     background: var(--m-raised);
   }
   & .m-key.mine {
-    font-family: var(--mono, monospace);
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 
@@ -911,13 +992,11 @@
     gap: 4px;
     font-size: 12px;
   }
+  /* the big buttons: as many a row as fit, all of them seen (no scrolling sideways) */
   & .m-tiles {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
     gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 -14px;
-    padding: 0 14px;
   }
   & .m-tiles::-webkit-scrollbar {
     display: none;
@@ -928,16 +1007,16 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    width: 82px;
-    height: 82px;
-    padding: 0 4px;
+    gap: 6px;
+    min-height: 78px;
+    padding: 8px 4px;
     border: 0;
     border-radius: 16px;
     background: var(--m-fill);
     color: var(--text);
     font-size: 12px;
     line-height: 1.2;
+    text-align: center;
   }
   & .m-desk .m-tile:hover:not(:disabled) {
     border: 0;
@@ -1046,5 +1125,91 @@
   }
   & .m-sc-keys {
     font: 600 12px var(--mono, monospace);
+  }
+}
+
+/* the terminal's page: what opens for a moment (compose, your keys) floats
+   over the terminal's bottom - it doesn't resize the session (each resize
+   redraws a full-screen program); the app's keyboard does take room */
+:root[data-app="tray"] {
+  & .m-termpage .m-keybar {
+    position: relative;
+  }
+  & .m-termpage .m-keybar > :is(.m-compose, .m-shortcuts) {
+    position: absolute;
+    z-index: 4;
+    left: 8px;
+    right: 8px;
+    bottom: calc(100% + 6px);
+    margin: 0;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  }
+  & .m-termpage .m-keybar > .m-shortcuts {
+    background: var(--m-raised);
+  }
+  & .m-termpage .m-keybar > .m-compose {
+    background: var(--m-raised);
+  }
+  /* a pinch: the size it will be */
+  & .m-term {
+    position: relative;
+  }
+  & .m-pinchsize {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: 14px;
+    background: var(--text);
+    color: var(--m-page);
+    font: 600 15px var(--font, system-ui);
+    pointer-events: none;
+  }
+  /* the session ended: where the key bar was */
+  & .m-ended {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: var(--m-raised);
+    color: var(--text-2);
+  }
+  & .m-app .m-aa-step {
+    width: 40px;
+    padding: 0;
+  }
+  /* light: keys a step lighter than their bar, as a phone's keyboard */
+  &[data-theme="light"] .m-app .m-keybar {
+    background: color-mix(in srgb, var(--m-page) 70%, #c9c4bb);
+  }
+  &[data-theme="light"] .m-app .m-keybar .m-key:not(.on) {
+    --btn: #fff;
+  }
+  &[data-theme="light"] .m-app .m-keybar .m-key:not(.on):active {
+    --btn: var(--m-fill-down);
+  }
+}
+
+/* sideways the height is short: the app's keyboard is lower, the header
+   goes while a keyboard is up, the panels scroll within half the height */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root[data-app="tray"] {
+    & .m-termpage:has(.m-keybar:is([data-mode="keys"], [data-mode="system"])) .m-head {
+      display: none;
+    }
+    & .m-krow .m-key {
+      height: 30px;
+    }
+    & .m-kpage {
+      gap: 4px;
+    }
+    & .m-kdots {
+      display: none;
+    }
+    & .m-termpage .m-keybar > :is(.m-compose, .m-shortcuts) {
+      max-height: 55vh;
+      overflow-y: auto;
+    }
   }
 }

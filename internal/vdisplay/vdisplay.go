@@ -28,6 +28,11 @@ type Mode struct{ W, H int }
 // screen.Displays lists.
 func Enable(m Mode) (string, error) { return enable(m) }
 
+// Resize gives the virtual display, on, another size: at once when the
+// driver offers it (Enable's size turned sideways - a phone rotated), else
+// as Enable (the device restarts with it: seconds).
+func Resize(m Mode) (string, error) { return resize(m) }
+
 // Disable turns the virtual display off (the driver stays installed).
 func Disable() error { return disable() }
 
@@ -38,10 +43,14 @@ func Remove() error { return remove() }
 func Supported() bool { return supported() }
 
 // settingsXML is the driver's vdd_settings.xml for one monitor of mode m:
-// m first (Windows picks it), then smaller common sizes to fall back on;
+// m first (Windows picks it), then m turned sideways (a viewer rotated:
+// Resize switches to it at once), then smaller common sizes to fall back on;
 // 60 Hz; the pointer as a hardware cursor (the capture sends its shape).
 func settingsXML(m Mode) string {
 	modes := []Mode{m}
+	if m.W != m.H {
+		modes = append(modes, Mode{m.H, m.W})
+	}
 	for _, f := range []Mode{{1920, 1080}, {1280, 720}} {
 		if f.W < m.W || f.H < m.H {
 			modes = append(modes, f)

@@ -121,6 +121,16 @@ internal/vdisplay adds one virtual display (Virtual-Display-Driver
   programs need a screen while nobody watches.
 - **Linux** (a dummy X screen: Xvfb or xf86-video-dummy) and **macOS**
   (CGVirtualDisplay, private API).
+- **Only this display while connected**: the virtual display is an
+  extended second one - windows and the taskbar stay on display 1. An
+  option making it primary and detaching the others (restored on leave,
+  as privacy mode) would make the phone's "Fit this phone" fill with the
+  desktop itself, and is what a Cloud PC without a monitor needs.
+- **The real display's resolution**: nothing changes a real display's
+  mode. A DesktopClientMessage display_mode{index, w, h} with
+  DesktopDisplay.modes (EnumDisplaySettings), set with CDS_DYNAMIC and
+  restored on leave, offered as can "display_mode"; Cloud PCs and VMs
+  have few modes.
 
 ## Turning Remote Desktop on for a worker
 

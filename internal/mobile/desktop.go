@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -72,6 +73,7 @@ type Desktop struct {
 	preset string // the quality asked for last (a new stream starts with it); under mu
 	maxH   int    // the limits over it (prefs deskHeight, deskKbps; 0: none); under mu
 	kbps   int
+	worker string
 	info   DesktopInfo // the settings as last told (Info); under mu
 }
 
@@ -122,6 +124,12 @@ func options(o *pb.DesktopOptions, into map[string]bool) {
 	if o.LockOnLeave != nil {
 		into["lock_on_leave"] = o.GetLockOnLeave()
 	}
+	if o.VirtualDisplay != nil {
+		into["virtual_display"] = o.GetVirtualDisplay()
+	}
+	if o.Sound != nil {
+		into["sound"] = o.GetSound()
+	}
 }
 
 // OpenDesktop opens a worker's desktop (one of the user's own, on the
@@ -137,7 +145,7 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		cancel()
 		return nil, err
 	}
-	d := &Desktop{ctx: ctx, cancel: cancel, preset: o.Quality}
+	d := &Desktop{ctx: ctx, cancel: cancel, preset: o.Quality, worker: worker}
 	d.maxH, d.kbps = c.limits()
 	d.info.OS, d.info.MaxHeight, d.info.MaxKbps = c.workerOS(hub, worker), d.maxH, d.kbps
 	var total, frames atomic.Int64 // what the stream brought, for Stats
@@ -414,6 +422,44 @@ func (d *Desktop) SetOption(name string, on bool) error {
 	}
 	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Options{Options: o}})
 	return nil
+}
+
+// SetVirtualDisplay adds a virtual display of w×h physical pixels to the
+// worker and shows it (the worker can "virtual_display": the Longarm
+// Desktop service on Windows 10 2004+), another size when it has one (at
+// once when that's its size turned sideways), or takes it away (on
+// false). It goes when the viewer leaves.
+func (d *Desktop) SetVirtualDisplay(on bool, w, h int) {
+	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_VirtualDisplay{VirtualDisplay: &pb.DesktopVirtualDisplay{On: on, Width: int32(w), Height: int32(h)}}})
+}
+
+// virtualDisplay: POST /mapi/desktop/vdisplay?worker=W {on, width, height}
+// - the bar's Screen page: to the worker's open desktop (the native viewer
+// has it; the page asks the core, as for the limits).
+func (c *Core) virtualDisplay(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On     bool `json:"on"`
+		Width  int  `json:"width"`
+		Height int  `json:"height"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil {
+		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	worker := r.URL.Query().Get("worker")
+	n := 0
+	c.desks.Range(func(k, _ any) bool {
+		if d := k.(*Desktop); d.worker == worker {
+			d.SetVirtualDisplay(req.On, req.Width, req.Height)
+			n++
+		}
+		return true
+	})
+	if n == 0 {
+		http.Error(w, "no open desktop of "+worker, http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // SwitchDisplay shows another of the worker's displays (DesktopInfo's

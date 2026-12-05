@@ -3,7 +3,7 @@ import type { LongarmSession } from '../api/sessions'
 import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
 import { IconBack, IconDesktop, IconPlus, IconTerminal, IconTheme } from '../components/icons'
-import { poolMachines } from '../lib/machines'
+import { fmtLastSeen, poolMachines } from '../lib/machines'
 import { TerminalView } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
@@ -100,7 +100,7 @@ export function MobileApp() {
       <div className="m-app">
         {/* the header as the list will have it: the skeleton below it, not under the status bar */}
         <Header title="Machines" />
-        <div className="m-body">{st.error ? <Reconnecting since={stFailing} error={st.error} to="the app's core" /> : <Skeleton card lines={4} label="starting…" />}</div>
+        <div className="m-body">{st.error ? <Reconnecting since={stFailing} error={st.error} to="the app's core" /> : <CardSkeletons label="starting…" />}</div>
       </div>
     )
   if (route.kind === 'addhub')
@@ -118,8 +118,8 @@ export function MobileApp() {
   return (
     <div className="m-app" data-route={route.kind}>
       {route.kind === 'machines' && <Machines key={st.data.hubName} status={st.data} onSignedOut={st.reload} onSwitched={st.reload} theme={theme} />}
-      {route.kind === 'machine' && <Machine worker={route.worker} />}
-      {route.kind === 'terminal' && <Terminal worker={route.worker} session={route.session} />}
+      {route.kind === 'machine' && <Machine key={route.worker} worker={route.worker} />}
+      {route.kind === 'terminal' && <Terminal key={route.worker + '/' + route.session} worker={route.worker} session={route.session} />}
     </div>
   )
 }
@@ -152,8 +152,9 @@ function useRetry(p: { error?: string; reload: () => void }): number | undefined
 
 /**
  * Reconnecting: a quiet note while it tries again - after a moment (a quick
- * reconnect shows nothing), floating over the page (the list doesn't move);
- * the error only when it keeps failing.
+ * reconnect shows nothing), floating at the bottom of the page (the list
+ * doesn't move, no button is covered); the error, one line, only when it
+ * keeps failing.
  */
 function Reconnecting({ since, error, to }: { since?: number; error?: string; to: string }) {
   const [, tick] = useState(0)
@@ -168,8 +169,8 @@ function Reconnecting({ since, error, to }: { since?: number; error?: string; to
     <div className="m-reconnect" role="status">
       <span className="m-spin" aria-hidden="true" />
       <div>
-        <div>{long ? `Still trying to reach ${to}…` : `Reconnecting to ${to}…`}</div>
-        {long && error && <div className="muted small">{error}</div>}
+        <div>{long ? `No connection to ${to}: showing what was last seen` : `Reconnecting to ${to}…`}</div>
+        {long && error && <div className="m-reconnect-err small">{error}</div>}
       </div>
     </div>
   )
@@ -330,6 +331,37 @@ function asWorker(n: NodeInfo): PoolWorker {
 // reflows it - it comes back as it was.
 let machinesSeen: { hub: string; nodes: NodeInfo[] } | undefined
 let listTop = 0
+let offlineOpen = false // the Offline section, as it was left
+
+/** The hub's address as a person reads it: no default port. */
+const hubHost = (h?: string) => (h ?? '').replace(/:7443$/, '')
+
+/** useTick: renders again every ms (0: not). */
+function useTick(ms: number) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!ms) return
+    const t = setInterval(() => tick((n) => n + 1), ms)
+    return () => clearInterval(t)
+  }, [ms])
+}
+
+/** Loading: cards' shapes at a card's height, so the list doesn't change size when they come. */
+function CardSkeletons({ label }: { label: string }) {
+  return (
+    <div className="m-cards" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="m-card m-machine m-skel" aria-hidden="true">
+          <span className="skeleton-line w40" />
+          <span className="skeleton-line w80" />
+          <span className="skeleton-line w60" />
+          <span className="skeleton-line w70" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** useKeptScroll: the list's place (.m-app scrolls), kept from the user's scrolling, put back when it shows again or the page is resized. */
 function useKeptScroll(ready: boolean) {
@@ -364,38 +396,18 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
   if (ms.data) machinesSeen = { hub: status.hubName ?? '', nodes: ms.data }
   const seen = ms.data ?? (machinesSeen?.hub === (status.hubName ?? '') ? machinesSeen.nodes : undefined)
   useKeptScroll(!!seen)
+  useTick(failing !== undefined ? 5000 : 0)
   const now = Date.now()
   const desktop = hasNativeDesktop() ? (w: string) => (location.href = nativeURL('desktop', w)) : undefined
   const workers = (seen ?? []).map((n) => asWorker(n))
   const { active, offline } = poolMachines(workers, now)
   return (
     <>
-      <Header
-        title="Machines"
-        sub={`${status.user} · ${status.hub}`}
-        right={
-          <>
-          <ThemeButton theme={theme} />
-          <button
-            className="m-link small"
-            onClick={async () => {
-              const q = other
-                ? `Sign this phone out of ${status.hubName}? It forgets this hub and its certificate.`
-                : 'Sign this phone out? It forgets its certificate; sign in again to come back.'
-              if (!confirm(q)) return
-              await mobileApi.signOut()
-              onSignedOut()
-            }}
-          >
-            Sign out
-          </button>
-          </>
-        }
-      />
+      <Header title="Machines" sub={`${status.user} · ${hubHost(status.hub)}`} right={<ThemeButton theme={theme} />} />
       <div className="m-body">
         <HubSwitch count={status.hubs} onSwitched={onSwitched} />
         <Reconnecting since={failing} error={ms.error} to="the hub" />
-        {!seen && !ms.error && <Skeleton card lines={4} label="asking the hub…" />}
+        {!seen && !ms.error && <CardSkeletons label="asking the hub…" />}
         {seen && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
         <div className="m-cards">
           {active.map((m) => (
@@ -403,7 +415,7 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
           ))}
         </div>
         {offline.length > 0 && (
-          <details className="offline-section">
+          <details className="offline-section" open={offlineOpen} onToggle={(e) => (offlineOpen = e.currentTarget.open)}>
             <summary>
               <span className="summary-title">Offline ({offline.length})</span>
             </summary>
@@ -414,17 +426,34 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
             </div>
           </details>
         )}
-        <p className="muted small m-foot">
-          Longarm {status.version}
-          {(status.hubs ?? 1) < 2 && (
-            <>
-              {' · '}
-              <button className="m-link small" onClick={() => go('addhub')}>
-                Add a hub
-              </button>
-            </>
-          )}
-        </p>
+        {/* the foot once the list is there (it would jump down with it) */}
+        {seen && (
+          <p className="muted small m-foot">
+            Longarm {status.version}
+            {(status.hubs ?? 1) < 2 && (
+              <>
+                {' · '}
+                <button className="m-link small" onClick={() => go('addhub')}>
+                  Add a hub
+                </button>
+              </>
+            )}
+            {' · '}
+            <button
+              className="m-link small"
+              onClick={async () => {
+                const q = other
+                  ? `Sign this phone out of ${status.hubName}? It forgets this hub and its certificate.`
+                  : 'Sign this phone out? It forgets its certificate; sign in again to come back.'
+                if (!confirm(q)) return
+                await mobileApi.signOut()
+                onSignedOut()
+              }}
+            >
+              Sign out
+            </button>
+          </p>
+        )}
       </div>
     </>
   )
@@ -432,8 +461,21 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
 
 // ---------------------------------------------------------------- one machine
 
+/** The agents running on the machine (its card's counts), said on its page: not all are sessions listed there. */
+function agentsOutside(node?: NodeInfo): string {
+  const name: Record<string, string> = { claude: 'Claude Code', copilot: 'Copilot CLI' }
+  const running = Object.entries(node?.metrics?.agents ?? {})
+    .filter(([, a]) => (a?.sessions ?? 0) > 0)
+    .map(([k, a]) => `${name[k] ?? k} ${a?.sessions}`)
+  if (!running.length) return ''
+  return `Running there now: ${running.join(', ')}. Those started from Longarm are below; the rest were started on the computer itself.`
+}
+
 function Machine({ worker }: { worker: string }) {
-  const ss = usePoll(() => mobileApi.sessions(worker), 5000, [worker])
+  // the machine as the list last saw it: an offline one says so (its sessions can't be asked)
+  const node = machinesSeen?.nodes.find((n) => n.name === worker)
+  const offline = node ? !node.online : false
+  const ss = usePoll(() => (offline ? Promise.resolve([]) : mobileApi.sessions(worker)), offline ? 0 : 5000, [worker])
   const failing = useRetry(ss)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -479,30 +521,34 @@ function Machine({ worker }: { worker: string }) {
     .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return (
     <>
-      <Header title={worker} sub="Sessions" back />
+      <Header title={worker} sub={node ? (offline ? 'offline' : `online${node.version ? ' · ' + node.version : ''}`) : 'Sessions'} back />
       <div className="m-body">
         <ErrorBox error={error} />
-        <Reconnecting since={failing} error={ss.error} to={worker} />
-        <div className="m-actions">
-          <button className="m-btn primary" disabled={busy} onClick={() => start()}>
-            <IconPlus size={16} /> New terminal
-          </button>
+        {offline ? (
+          <p className="m-note">
+            {worker} is offline{node?.last_seen ? ` · last seen ${fmtLastSeen((Date.now() - Date.parse(node.last_seen)) / 1000)} ago` : ''}. Its sessions and desktop come back with it.
+          </p>
+        ) : (
+          <Reconnecting since={failing} error={ss.error} to={worker} />
+        )}
+        <div className="m-starts">
           {desktop && (
-            <button className="m-btn" onClick={() => (location.href = nativeURL('desktop', worker))}>
-              Desktop
+            <button className="m-tile-btn" disabled={offline} onClick={() => (location.href = nativeURL('desktop', worker))}>
+              <IconDesktop size={20} /> Desktop
             </button>
           )}
-        </div>
-        <div className="m-actions">
-          <button className="m-btn small" disabled={busy} onClick={() => start('claude')}>
-            New Claude Code
+          <button className="m-tile-btn" disabled={busy || offline} onClick={() => start()}>
+            <IconTerminal size={20} /> New terminal
           </button>
-          <button className="m-btn small" disabled={busy} onClick={() => start('copilot')}>
-            New Copilot CLI
+          <button className="m-tile-btn" disabled={busy || offline} onClick={() => start('claude')}>
+            <IconPlus size={20} /> <span style={{ color: 'var(--claude)' }}>Claude Code</span>
+          </button>
+          <button className="m-tile-btn" disabled={busy || offline} onClick={() => start('copilot')}>
+            <IconPlus size={20} /> <span style={{ color: 'var(--copilot)' }}>Copilot CLI</span>
           </button>
         </div>
-        {!ss.data && !ss.error && <Skeleton lines={3} label={`connecting to ${worker}…`} />}
-        {ss.data && sessions.length === 0 && <p className="muted">No sessions on {worker}. A new terminal keeps running when you leave it: come back to it here (or with longarm attach on a computer).</p>}
+        {!offline && agentsOutside(node) && <p className="muted small">{agentsOutside(node)}</p>}        {!offline && !ss.data && !ss.error && <Skeleton lines={3} label={`connecting to ${worker}…`} />}
+        {!offline && ss.data && sessions.length === 0 && <p className="muted">No sessions on {worker}. A new terminal keeps running when you leave it: come back to it here (or with longarm attach on a computer).</p>}
         {sessions.map((s) => (
           <SessionRow key={s.name} worker={worker} s={s} stopping={stopping.has(s.name)} onStop={() => stop(s.name)} />
         ))}
@@ -514,19 +560,24 @@ function Machine({ worker }: { worker: string }) {
 function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: LongarmSession; stopping: boolean; onStop: () => void }) {
   const ended = !!s.ended_at || s.state === 'JOB_STATE_SUCCEEDED' || s.state === 'JOB_STATE_FAILED'
   const cmd = (s.argv ?? []).join(' ') || 'shell'
+  // the program by its short name (pwsh, claude, copilot), how long it runs
+  const prog = ((s.argv ?? [])[0] ?? 'shell').split(/[\\/]/).pop()!.replace(/\.exe$/i, '')
+  const since = s.started_at ?? s.created_at
+  const age = since ? fmtLastSeen((Date.now() - Date.parse(since)) / 1000) : ''
   return (
     <div className="m-card m-session" data-stopping={stopping || undefined} onClick={() => !stopping && go('w', worker, 's', s.name)}>
       <IconTerminal size={16} />
       <div className="m-sinfo">
         <div className="m-name">{s.name}</div>
-        <div className="muted small mono">
-          {cmd}
+        <div className="muted small" title={cmd}>
+          {prog}
+          {age && ` · ${age}`}
           {ended ? ` · ended${s.has_exit_code ? ` (${s.exit_code})` : ''}` : s.attached ? ` · ${s.attached} attached` : ''}
         </div>
       </div>
       {!ended && (
         <button
-          className="m-link small m-stop"
+          className="m-btn small m-stop"
           disabled={stopping}
           onClick={(e) => {
             e.stopPropagation()
@@ -576,19 +627,29 @@ const keepFocus = (e: React.PointerEvent | React.MouseEvent) => {
 function Terminal({ worker, session }: { worker: string; session: string }) {
   const [font, setFont] = useTermFont()
   const [fontPanel, setFontPanel] = useState(false)
-  // two fingers: the size follows the pinch, kept when the fingers go
+  // two fingers: the size shows while they move (damped: a pinch is a
+  // step or two, not the whole range), set when they go - one new size for
+  // the session, not one per move (each re-wraps its lines)
   const pinchBase = useRef(font)
-  const pinchLast = useRef(font)
   const fontNow = useRef(font)
   fontNow.current = font
+  const [pinching, setPinching] = useState<number>()
+  const pinchLast = useRef<number>(undefined)
   const pinch = useCallback(
     (phase: 'start' | 'move' | 'end', scale: number) => {
-      if (phase === 'start') pinchBase.current = pinchLast.current = fontNow.current
-      else if (phase === 'move') setFont((pinchLast.current = clampFont(pinchBase.current * scale)), false)
-      else setFont(pinchLast.current)
+      if (phase === 'start') {
+        pinchBase.current = fontNow.current
+        pinchLast.current = undefined
+      } else if (phase === 'move') setPinching((pinchLast.current = clampFont(pinchBase.current * Math.pow(scale, 0.6))))
+      else {
+        if (pinchLast.current !== undefined) setFont(pinchLast.current)
+        pinchLast.current = undefined
+        setPinching(undefined)
+      }
     },
     [setFont],
   )
+  const [ended, setEnded] = useState<number>()
   const send = useRef<(b: Uint8Array<ArrayBuffer>) => void>(undefined)
   const bracketed = useRef<() => boolean>(undefined)
   const ime = useRef<HTMLInputElement>(null)
@@ -635,12 +696,12 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
       />
       {fontPanel && (
         <div className="m-fontpanel" role="dialog" aria-label="Font size">
-          <button className="m-key" aria-label="Smaller" disabled={font <= FONT.min} onClick={() => setFont(font - 1)}>
-            A−
+          <button className="m-key m-aa-step" aria-label="Smaller" disabled={font <= FONT.min} onClick={() => setFont(font - 1)}>
+            <span style={{ fontSize: 12 }}>A</span>
           </button>
           <span className="m-fontsize mono">{font}</span>
-          <button className="m-key" aria-label="Bigger" disabled={font >= FONT.max} onClick={() => setFont(font + 1)}>
-            A+
+          <button className="m-key m-aa-step" aria-label="Bigger" disabled={font >= FONT.max} onClick={() => setFont(font + 1)}>
+            <span style={{ fontSize: 18 }}>A</span>
           </button>
           <button className="m-link small" disabled={font === FONT.def} onClick={() => setFont(FONT.def)}>
             Reset
@@ -649,10 +710,22 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
         </div>
       )}
       {/* a tap doesn't bring up the keyboard (the key bar's button does): it clicks for a program that asked for the mouse; a drag scrolls */}
-      <div className="m-term">
-        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} />
+      {/* a tap on the terminal puts the size panel away */}
+      <div className="m-term" onPointerDown={() => fontPanel && setFontPanel(false)}>
+        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} onExit={setEnded} />
+        {pinching !== undefined && <div className="m-pinchsize">{pinching} px</div>}
       </div>
+      {ended !== undefined ? (
+        <div className="m-ended">
+          <span>The session ended{ended ? ` (code ${ended})` : ''}.</span>
+          <span className="m-spacer" />
+          <button className="m-btn small" onClick={() => history.back()}>
+            Back
+          </button>
+        </div>
+      ) : (
       <KeyBar keys={keys} ime={ime} upload={(f) => mobileApi.upload(worker, `.longarm/phone/${sentName(f.name)}`, f).then((r) => r.path)} />
+      )}
     </div>
   )
 }
