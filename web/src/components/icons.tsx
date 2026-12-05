@@ -283,3 +283,12 @@ export const IconWindows = (p: P) => (
     <rect x="8.75" y="8.75" width="5.5" height="4.25" rx="0.75" />
   </Svg>
 )
+
+/** Rotate: a phone turned, with an arrow. */
+export const IconRotate = (p: P) => (
+  <Svg {...p}>
+    <rect x="5.25" y="1.75" width="5.5" height="9" rx="1" />
+    <path d="M2.75 9.5a5.5 5.5 0 0 0 9.4 3.4M13.25 6.5a5.5 5.5 0 0 0-1-2.9" />
+    <path d="m12.15 10.75.1 2.25-2.25.1" />
+  </Svg>
+)

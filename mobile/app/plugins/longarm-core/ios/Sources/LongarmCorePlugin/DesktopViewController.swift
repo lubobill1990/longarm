@@ -35,7 +35,11 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     private let cursor = UIImageView()
     private var hot = CGPoint.zero
     private let note = UILabel()
-    private let closeButton = UIButton(type: .system)
+    private let stats = UILabel() // top right: the stream's rate, total, time (tap: more)
+    private var statsMore = false
+    private var level = "" // auto's quality level now, for the stats' details
+    private var sideWidth: CGFloat = 0 // the bar as a column on the right (sideways), else 0: along the bottom
+    private var lock: UIInterfaceOrientationMask? // Rotate: the orientation held
     // the bar (DeskBar): its height as the page says, the keyboard's under it
     private var bar: WKWebView!
     private var barHeight: CGFloat = 0
@@ -71,7 +75,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         note.text = "Connecting to \(worker)…"
         view.addSubview(note)
         makeBar()
-        makeClose()
+        makeStats()
         gestures()
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)),
                                                name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -118,32 +122,89 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         }
     }
 
-    /// a small round close button, top left (the settings have Disconnect too)
-    private func makeClose() {
-        var c = UIButton.Configuration.filled()
-        c.baseBackgroundColor = UIColor.black.withAlphaComponent(0.45)
-        c.baseForegroundColor = .white
-        c.cornerStyle = .capsule
-        c.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
-        c.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 9, bottom: 9, trailing: 9)
-        closeButton.configuration = c
-        closeButton.accessibilityLabel = "Disconnect"
-        closeButton.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        view.addSubview(closeButton)
+    /// top right, small: the stream's rate, its total and the time, a tap
+    /// adds the frame rate and the quality (Stats); no close button over
+    /// the picture - Exit is in the bar's actions
+    private func makeStats() {
+        stats.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        stats.textColor = UIColor.white.withAlphaComponent(0.9)
+        stats.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+        stats.layer.cornerRadius = 8
+        stats.layer.masksToBounds = true
+        stats.textAlignment = .center
+        stats.numberOfLines = 0
+        stats.isUserInteractionEnabled = true
+        stats.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggleStats)))
+        stats.isHidden = true
+        view.addSubview(stats)
+    }
+
+    @objc private func toggleStats() {
+        statsMore.toggle()
+        layoutStats()
+    }
+
+    private var lastStats = (bps: Int64(0), total: Int64(0), secs: 0, fps: 0)
+
+    private func layoutStats() {
+        let s = lastStats
+        var text = "↓ \(Self.bytes(s.bps))/s · \(Self.bytes(s.total)) · \(Self.duration(s.secs))"
+        if statsMore { text += "\n\(s.fps) fps" + (level.isEmpty ? "" : " · \(level)") }
+        stats.text = text
+        let size = stats.sizeThatFits(CGSize(width: 300, height: 60))
+        let a = area, inset = view.safeAreaInsets
+        stats.frame = CGRect(x: a.maxX - size.width - 18 - (sideWidth > 0 ? 0 : inset.right), y: inset.top + 8, width: size.width + 12, height: size.height + 6)
+    }
+
+    static func bytes(_ n: Int64) -> String {
+        let d = Double(n)
+        if d >= 1 << 30 { return String(format: "%.1f GB", d / Double(1 << 30)) }
+        if d >= 1 << 20 { return String(format: "%.1f MB", d / Double(1 << 20)) }
+        if d >= 1 << 10 { return String(format: "%.0f KB", d / Double(1 << 10)) }
+        return "\(n) B"
+    }
+
+    static func duration(_ s: Int) -> String {
+        s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    private var landscape: Bool { view.bounds.width > view.bounds.height }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { lock ?? .all }
+
+    /// the actions' Rotate: the other orientation, held until Rotate again
+    /// goes back the other way
+    private func rotate() {
+        let mask: UIInterfaceOrientationMask = landscape ? .portrait : .landscapeRight
+        lock = mask
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+        } else {
+            UIDevice.current.setValue((mask == .portrait ? UIInterfaceOrientation.portrait : .landscapeRight).rawValue, forKey: "orientation")
+        }
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { _ in self.tell() } // the bar: a column sideways
     }
 
     private func layoutBar() {
         let b = view.bounds
-        let h = barHeight > 0 ? barHeight : 60 + view.safeAreaInsets.bottom
-        bar.frame = CGRect(x: 0, y: b.height - keyboard - h, width: b.width, height: h)
-        let s = view.safeAreaInsets
-        closeButton.frame = CGRect(x: s.left + 10, y: s.top + 10, width: 34, height: 34)
-        note.frame = CGRect(x: 20, y: area.midY - 40, width: b.width - 40, height: 80)
+        if sideWidth > 0 {
+            bar.frame = CGRect(x: b.width - sideWidth, y: 0, width: sideWidth, height: b.height)
+        } else {
+            let h = barHeight > 0 ? barHeight : 60 + view.safeAreaInsets.bottom
+            bar.frame = CGRect(x: 0, y: b.height - keyboard - h, width: b.width, height: h)
+        }
+        note.frame = CGRect(x: 20, y: area.midY - 40, width: area.width - 40, height: 80)
+        layoutStats()
     }
-
-    /// where the picture goes: above the bar (and the keyboard)
+    /// where the picture goes: left of the bar's column, or above the bar (and the keyboard)
     private var area: CGRect {
         let b = view.bounds
+        if sideWidth > 0 { return CGRect(x: 0, y: 0, width: max(0, b.width - sideWidth), height: b.height) }
         return CGRect(x: 0, y: 0, width: b.width, height: max(0, b.height - keyboard - (barHeight > 0 ? barHeight : 60)))
     }
 
@@ -163,11 +224,19 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         switch m["t"] as? String {
         case "ready": tell()
         case "height":
-            if let h = m["h"] as? Double, CGFloat(h) != barHeight {
+            if let h = m["h"] as? Double, CGFloat(h) != barHeight || sideWidth > 0 {
                 barHeight = CGFloat(h)
+                sideWidth = 0
                 layoutBar()
                 layout()
             }
+        case "side":
+            if let w = m["w"] as? Double, CGFloat(w) != sideWidth {
+                sideWidth = CGFloat(w)
+                layoutBar()
+                layout()
+            }
+        case "rotate": rotate()
         case "text": if let s = m["s"] as? String { type(s) }
         case "key":
             if let k = m["key"] as? String { try? desktop?.press(k, mods: m["mods"] as? String ?? "") }
@@ -192,7 +261,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     /// the bar's state: the touch mode, the desktop's settings
     private func tell() {
-        let js = "window.longarmDesk && window.longarmDesk({mode: '\(direct ? "touch" : "trackpad")', info: \(info)})"
+        let js = "window.longarmDesk && window.longarmDesk({mode: '\(direct ? "touch" : "trackpad")', landscape: \(landscape), info: \(info)})"
         bar.evaluateJavaScript(js)
     }
 
@@ -229,7 +298,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     // a touch on the bar or a button is theirs
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let v = touch.view else { return true }
-        return !(v is UIControl) && !v.isDescendant(of: bar)
+        return !(v is UIControl) && !v.isDescendant(of: bar) && v !== stats // the stats: their own tap
     }
 
     func frame(_ data: Data?, key: Bool, seq: Int64) {
@@ -257,7 +326,18 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     }
 
     // the quality in force reaches the bar with the settings (info)
-    func quality(_ preset: String?, level: String?, fps: Int, kbps: Int) {}
+    func quality(_ preset: String?, level: String?, fps: Int, kbps: Int) {
+        let l = level ?? ""
+        DispatchQueue.main.async { self.level = l }
+    }
+
+    func stats(_ bytesPerSec: Int64, totalBytes: Int64, seconds: Int, fps: Int) {
+        DispatchQueue.main.async {
+            self.lastStats = (bytesPerSec, totalBytes, seconds, fps)
+            self.stats.isHidden = false
+            self.layoutStats()
+        }
+    }
 
     func info(_ json: String?) {
         guard let json, !json.isEmpty else { return }

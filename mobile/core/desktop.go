@@ -25,6 +25,8 @@ type DesktopListener interface {
 	// Info: the desktop's settings as JSON (displays, the one shown,
 	// options, quality, presets) for the settings sheet.
 	Info(json string)
+	// Stats: every second - bytes per second, bytes in all, seconds, frames per second.
+	Stats(bytesPerSec, totalBytes int64, seconds, fps int)
 	Note(text string)
 	// Ended: the stream is over; err "" when Close ended it.
 	Ended(err string)
@@ -43,9 +45,10 @@ func (e events) Cursor(x, y int, visible bool, shape uint64, w, h, hx, hy int, b
 func (e events) Quality(preset, level string, fps, kbps int) {
 	e.l.Quality(preset, level, fps, kbps)
 }
-func (e events) Info(json string) { e.l.Info(json) }
-func (e events) Note(text string) { e.l.Note(text) }
-func (e events) Ended(err string) { e.l.Ended(err) }
+func (e events) Info(json string)                      { e.l.Info(json) }
+func (e events) Stats(bps, total int64, secs, fps int) { e.l.Stats(bps, total, secs, fps) }
+func (e events) Note(text string)                      { e.l.Note(text) }
+func (e events) Ended(err string)                      { e.l.Ended(err) }
 
 // OpenDesktop opens the desktop of one of the user's machines: maxFPS 0 =
 // 30, bitrateKbps 0 = the worker's choice; quality a preset (QualityPresets;

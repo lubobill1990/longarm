@@ -74,6 +74,11 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private TextView note;
     private WebView bar;
     private int barHeight; // px, as the page says (its CSS px are dp)
+    private int sideWidth; // px: the bar as a column on the right (sideways), else 0 - along the bottom
+    private TextView stats; // top right: the stream's rate, total, time (tap: more)
+    private boolean statsMore;
+    private volatile String level = ""; // auto's quality level now, for the stats' details
+    private long[] lastStats = new long[4]; // bytes/s, total, seconds, fps
     private String worker;
     private String preset; // the quality asked for (internal/rdesk/quality): saved for next time
     private boolean direct; // direct touch (tap where you touch) rather than the trackpad: saved too
@@ -99,7 +104,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         note.setPadding(24, 12, 24, 12);
         note.setText("Connecting to " + worker + "…");
         root.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        root.addView(closeButton(), closeParams());
+        stats = statsView();
+        root.addView(stats, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
         barHeight = dp(64);
         bar = makeBar();
         root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, barHeight, Gravity.BOTTOM));
@@ -118,6 +124,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 under = b > dp(80) ? 0 : b; // the keyboard: adjustResize has it
             }
             FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) bar.getLayoutParams();
+            if (sideWidth > 0) under = 0; // a column on the right: the whole height
             if (p.bottomMargin != under) {
                 p.bottomMargin = under;
                 bar.setLayoutParams(p);
@@ -165,15 +172,37 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             core.Desktop d = desktop;
             switch (m.optString("t")) {
                 case "ready": tell(); break;
-                case "height":
+                case "height": {
                     int h = dp((int) Math.ceil(m.optDouble("h", 64)));
-                    if (h != barHeight) {
+                    if (h != barHeight || sideWidth != 0) {
                         barHeight = h;
-                        ViewGroup.LayoutParams p = bar.getLayoutParams();
-                        p.height = h;
-                        bar.setLayoutParams(p);
+                        sideWidth = 0;
+                        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
+                        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                        lp.height = h;
+                        lp.gravity = Gravity.BOTTOM;
+                        bar.setLayoutParams(lp);
                         layout();
                     }
+                    break;
+                }
+                case "side": { // sideways: the bar a column on the right, the picture the height
+                    int w = dp((int) Math.ceil(m.optDouble("w", 72)));
+                    if (w != sideWidth) {
+                        sideWidth = w;
+                        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
+                        lp.width = w;
+                        lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                        lp.gravity = Gravity.END | Gravity.TOP;
+                        lp.bottomMargin = 0;
+                        bar.setLayoutParams(lp);
+                        layout();
+                    }
+                    break;
+                }
+                case "rotate": // the other orientation, held
+                    setRequestedOrientation(landscape() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                            : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                     break;
                 case "text": type(m.optString("s")); break;
                 case "key": if (d != null) d.press(m.optString("key"), m.optString("mods")); break;
@@ -201,27 +230,55 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
 
     /** the bar's state: the touch mode, the desktop's settings */
     private void tell() {
-        bar.evaluateJavascript("window.longarmDesk && window.longarmDesk({mode: '" + (direct ? "touch" : "trackpad") + "', info: " + info + "})", null);
+        bar.evaluateJavascript("window.longarmDesk && window.longarmDesk({mode: '" + (direct ? "touch" : "trackpad") + "', landscape: " + landscape() + ", info: " + info + "})", null);
     }
 
-    /** a small round close button, top left (the settings have Disconnect too) */
-    private ImageButton closeButton() {
-        ImageButton b = new ImageButton(this);
-        b.setImageResource(R.drawable.ic_close);
-        b.setContentDescription("Disconnect");
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0x73000000);
-        shape.setCornerRadius(dp(18));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null));
-        b.setPadding(dp(8), dp(8), dp(8), dp(8));
-        b.setOnClickListener(v -> finish());
-        return b;
+    private boolean landscape() {
+        return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     }
 
-    private FrameLayout.LayoutParams closeParams() {
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.START);
-        p.setMargins(dp(10), dp(10), 0, 0);
-        return p;
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        tell(); // the bar: a column sideways
+    }
+
+    /** top right, small: the stream's rate, its total and the time; a tap adds the frame rate and quality (stats) */
+    private TextView statsView() {
+        TextView t = new TextView(this);
+        t.setTextColor(0xE6FFFFFF);
+        t.setTextSize(11);
+        t.setTypeface(android.graphics.Typeface.MONOSPACE);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0x66000000);
+        bg.setCornerRadius(dp(8));
+        t.setBackground(bg);
+        t.setPadding(dp(6), dp(3), dp(6), dp(3));
+        t.setVisibility(View.GONE);
+        t.setOnClickListener(v -> { statsMore = !statsMore; showStats(); });
+        return t;
+    }
+
+    private void showStats() {
+        long[] s = lastStats;
+        String text = "↓ " + bytes(s[0]) + "/s · " + bytes(s[1]) + " · " + duration((int) s[2]);
+        if (statsMore) text += "\n" + s[3] + " fps" + (level.isEmpty() ? "" : " · " + level);
+        stats.setText(text);
+        stats.setVisibility(View.VISIBLE);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) stats.getLayoutParams();
+        lp.setMargins(0, dp(8), sideWidth + dp(8), 0);
+        stats.setLayoutParams(lp);
+    }
+
+    static String bytes(long n) {
+        if (n >= 1L << 30) return String.format(java.util.Locale.ROOT, "%.1f GB", n / (double) (1L << 30));
+        if (n >= 1L << 20) return String.format(java.util.Locale.ROOT, "%.1f MB", n / (double) (1L << 20));
+        if (n >= 1L << 10) return String.format(java.util.Locale.ROOT, "%.0f KB", n / (double) (1L << 10));
+        return n + " B";
+    }
+
+    static String duration(int s) {
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
 
     private int dp(int v) {
@@ -328,7 +385,12 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     }
 
     // the quality in force reaches the bar with the settings (info)
-    @Override public void quality(String asked, String level, long fps, long kbps) { }
+    @Override public void quality(String asked, String lvl, long fps, long kbps) { level = lvl == null ? "" : lvl; }
+
+    @Override public void stats(long bps, long total, long secs, long fps) {
+        lastStats = new long[] {bps, total, secs, fps};
+        ui.post(this::showStats);
+    }
 
     @Override public void info(String json) {
         if (json == null || json.isEmpty()) return;
@@ -348,14 +410,20 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     // ---------------------------------------------------------------- picture and pointer
 
     /** the room for the picture: above the bar (the keyboard: adjustResize took its part) */
+    /** the room for the picture's width: left of the bar's column (sideways) */
+    private float areaW() {
+        return Math.max(1, view.getWidth() - sideWidth);
+    }
+
     private float areaH() {
+        if (sideWidth > 0) return Math.max(1, view.getHeight());
         return Math.max(1, view.getHeight() - barHeight - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin);
     }
 
     /** fit: the remote display letterboxed in the area, then zoom and pan */
     private float fit() {
         if (width == 0 || view.getWidth() == 0) return 1f;
-        return Math.min(view.getWidth() / (float) width, areaH() / height);
+        return Math.min(areaW() / width, areaH() / height);
     }
 
     /** Places the picture: centred at zoom 1; zoomed, where two fingers moved it (panX, panY), kept on the area. */
@@ -363,7 +431,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         if (width == 0 || view.getWidth() == 0) return;
         float s = fit() * zoom;
         float w = width * s, h = height * s;
-        float aw = view.getWidth(), ah = areaH();
+        float aw = areaW(), ah = areaH();
         if (zoom <= 1) {
             panX = (aw - w) / 2;
             panY = (ah - h) / 2;
@@ -405,7 +473,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         movedLocally();
         if (zoom > 1) {
             float m = dp(40), px = panX + cx * s, py = panY + cy * s;
-            if (px < m) panX += m - px; else if (px > view.getWidth() - m) panX -= px - (view.getWidth() - m);
+            if (px < m) panX += m - px; else if (px > areaW() - m) panX -= px - (areaW() - m);
             if (py < m) panY += m - py; else if (py > areaH() - m) panY -= py - (areaH() - m);
             layout();
         } else {
