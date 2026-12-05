@@ -50,5 +50,10 @@ func (c *Core) putPrefs(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if _, ok := req[prefDeskHeight]; ok {
+		c.limitsChanged(p)
+	} else if _, ok := req[prefDeskKbps]; ok {
+		c.limitsChanged(p)
+	}
 	writeJSON(w, http.StatusOK, p)
 }

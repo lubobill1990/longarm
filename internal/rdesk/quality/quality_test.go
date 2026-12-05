@@ -60,3 +60,11 @@ func TestValid(t *testing.T) {
 		t.Error("ultra is not a preset")
 	}
 }
+
+func TestLower(t *testing.T) {
+	for _, c := range [][3]int{{0, 0, 0}, {1080, 0, 1080}, {0, 720, 720}, {1080, 720, 720}, {540, 720, 540}, {-1, 720, 720}} {
+		if got := Lower(c[0], c[1]); got != c[2] {
+			t.Errorf("Lower(%d, %d) = %d, want %d", c[0], c[1], got, c[2])
+		}
+	}
+}

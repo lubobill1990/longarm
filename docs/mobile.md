@@ -138,7 +138,11 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   Spotlight, Mission Control... - Win is Command there) and Settings -
   picture quality
   (internal/rdesk/quality; "auto" by default, which follows the
-  connection; kept), the display, privacy mode and lock when leaving (what
+  connection; kept), resolution and bandwidth - limits over the quality,
+  the picture's lines and the stream's kbit/s at most, kept by the core
+  (prefs `deskHeight`, `deskKbps`) and sent with every
+  `DesktopQuality` (`max_height`, `max_kbps`; shown when the worker can
+  `limits`; an open desktop gets a change at once) - the display, privacy mode and lock when leaving (what
   the worker can), Ctrl+Alt+Del, disconnect. Messages go both ways: the
   page posts (WKScriptMessageHandler `longarmDesk`, the Android
   `LongarmDesk` interface), the viewer calls `window.longarmDesk` with the
