@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { LongarmSession } from '../api/sessions'
 import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
@@ -98,7 +98,9 @@ export function MobileApp() {
   if (!st.data)
     return (
       <div className="m-app">
-        <div className="m-body">{st.error ? <Reconnecting since={stFailing} error={st.error} to="the app's core" /> : <Skeleton lines={3} label="starting…" />}</div>
+        {/* the header as the list will have it: the skeleton below it, not under the status bar */}
+        <Header title="Machines" />
+        <div className="m-body">{st.error ? <Reconnecting since={stFailing} error={st.error} to="the app's core" /> : <Skeleton card lines={4} label="starting…" />}</div>
       </div>
     )
   if (route.kind === 'addhub')
@@ -323,13 +325,48 @@ function SignIn({ status, onDone, newHub }: { status: MobileStatus; onDone: () =
 function asWorker(n: NodeInfo): PoolWorker {
   return { name: n.name ?? '', state: n.online ? 'online' : 'offline', since: n.last_seen, source: 'hub', metrics: n.metrics, node: n }
 }
+// The machines' list as last seen (its hub's), and where it was scrolled to:
+// a terminal's visit unmounts it, the desktop viewer turned sideways
+// reflows it - it comes back as it was.
+let machinesSeen: { hub: string; nodes: NodeInfo[] } | undefined
+let listTop = 0
+
+/** useKeptScroll: the list's place (.m-app scrolls), kept from the user's scrolling, put back when it shows again or the page is resized. */
+function useKeptScroll(ready: boolean) {
+  useLayoutEffect(() => {
+    const el = document.querySelector<HTMLElement>('.m-app')
+    if (!el || !ready) return
+    el.scrollTop = listTop
+    let resized = 0
+    // a resize's reflow scrolls too (clamped): not the user's
+    const onScroll = () => {
+      if (Date.now() - resized > 700) listTop = el.scrollTop
+    }
+    const onResize = () => {
+      resized = Date.now()
+      requestAnimationFrame(() => (el.scrollTop = listTop))
+      setTimeout(() => (el.scrollTop = listTop), 400)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [ready])
+}
+
 function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileStatus; onSignedOut: () => void; onSwitched: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
   const other = !!status.hubName && status.hubName !== 'default'
   const ms = usePoll(mobileApi.machines, 5000)
   const failing = useRetry(ms)
+  // the list as last seen, at once when coming back (a terminal, another hub's): no skeleton, no jump
+  if (ms.data) machinesSeen = { hub: status.hubName ?? '', nodes: ms.data }
+  const seen = ms.data ?? (machinesSeen?.hub === (status.hubName ?? '') ? machinesSeen.nodes : undefined)
+  useKeptScroll(!!seen)
   const now = Date.now()
   const desktop = hasNativeDesktop() ? (w: string) => (location.href = nativeURL('desktop', w)) : undefined
-  const workers = (ms.data ?? []).map((n) => asWorker(n))
+  const workers = (seen ?? []).map((n) => asWorker(n))
   const { active, offline } = poolMachines(workers, now)
   return (
     <>
@@ -358,8 +395,8 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
       <div className="m-body">
         <HubSwitch count={status.hubs} onSwitched={onSwitched} />
         <Reconnecting since={failing} error={ms.error} to="the hub" />
-        {!ms.data && !ms.error && <Skeleton card lines={4} label="asking the hub…" />}
-        {ms.data && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
+        {!seen && !ms.error && <Skeleton card lines={4} label="asking the hub…" />}
+        {seen && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
         <div className="m-cards">
           {active.map((m) => (
             <MachineCard key={m.key} m={m} now={now} terminal={(w) => go('w', w)} desktop={desktop} />

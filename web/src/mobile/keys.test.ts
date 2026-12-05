@@ -67,12 +67,16 @@ describe('key targets', () => {
     k.text('C', { ctrl: true })
     k.char('1', '!', { shift: true })
     k.char('a', 'A', { alt: true })
+    k.key('del', { ctrl: true, alt: true })
+    k.key('del', { ctrl: true })
     expect(out).toEqual([
       { t: 'key', key: 'tab', mods: 'win' },
       { t: 'text', s: 'hé' },
       { t: 'key', key: 'c', mods: 'ctrl,shift' },
       { t: 'text', s: '!' },
       { t: 'key', key: 'a', mods: 'alt' },
+      { t: 'cad' }, // Windows takes Ctrl+Alt+Del only as the secure attention sequence
+      { t: 'key', key: 'del', mods: 'ctrl' },
     ])
   })
 })
