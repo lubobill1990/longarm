@@ -157,10 +157,10 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     }
 
     static func bytes(_ n: Int64) -> String {
-        let d = Double(n)
-        if d >= 1 << 30 { return String(format: "%.1f GB", d / Double(1 << 30)) }
-        if d >= 1 << 20 { return String(format: "%.1f MB", d / Double(1 << 20)) }
-        if d >= 1 << 10 { return String(format: "%.0f KB", d / Double(1 << 10)) }
+        let d = Double(n), kb = 1024.0, mb = kb * 1024, gb = mb * 1024
+        if d >= gb { return String(format: "%.1f GB", d / gb) }
+        if d >= mb { return String(format: "%.1f MB", d / mb) }
+        if d >= kb { return String(format: "%.0f KB", d / kb) }
         return "\(n) B"
     }
 
