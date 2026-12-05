@@ -473,8 +473,8 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     /// what the fingers do, for a few seconds
     private func hint() {
         note(direct
-            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
-            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop")
+            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
+            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop")
     }
 
     private var move: UIPanGestureRecognizer!, press: UILongPressGestureRecognizer!
@@ -552,16 +552,21 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         if direct { moveTo(g.location(in: view)) }
     }
 
-    /// two fingers: what they do is set when they start - side by side
-    /// (within 30° of level) they scroll; otherwise pinch zooms and, zoomed
+    /// two fingers: put down side by side (within 30° of level) they are
+    /// undecided until they move - up or down together they scroll, apart or
+    /// together they zoom (then as below); otherwise pinch zooms and, zoomed
     /// in, they move the view (not zoomed: they scroll)
-    private enum Two { case unknown, scroll, view }
+    private enum Two { case unknown, side, scroll, view }
     private var two = Two.unknown
+    private var sideScale: CGFloat = 1 // side by side, undecided: how far they pinched
+    private var sideMove = CGPoint.zero // ... and moved together
 
     private func twoMode(_ g: UIGestureRecognizer) -> Two {
         if two == .unknown && g.numberOfTouches >= 2 {
             let a = g.location(ofTouch: 0, in: view), b = g.location(ofTouch: 1, in: view)
-            two = abs(a.y - b.y) <= abs(a.x - b.x) * 0.58 ? .scroll : .view // tan 30°
+            two = abs(a.y - b.y) <= abs(a.x - b.x) * 0.58 ? .side : .view // tan 30°
+            sideScale = 1
+            sideMove = .zero
         }
         return two
     }
@@ -575,7 +580,16 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         let t = g.translation(in: view)
         g.setTranslation(.zero, in: view)
         defer { if g.state == .ended || g.state == .cancelled || g.state == .failed { twoEnded() } }
-        if twoMode(g) == .view && zoom > 1 {
+        if twoMode(g) == .side {
+            // up or down together before they pinch: a scroll (what they moved so far too)
+            sideMove.x += t.x
+            sideMove.y += t.y
+            guard abs(sideMove.y) > 10, abs(log(sideScale)) < 0.08 else { return }
+            two = .scroll
+            scrollBy(sideMove)
+            return
+        }
+        if two == .view && zoom > 1 {
             origin.x += t.x
             origin.y += t.y
             layout()
@@ -619,13 +633,22 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     /// pinch: zoom 1-5×, keeping the point between the fingers where it is
     @objc private func onPinch(_ g: UIPinchGestureRecognizer) {
         defer { if g.state == .ended || g.state == .cancelled || g.state == .failed { twoEnded() } }
-        // side by side the fingers scroll (onScroll); three fingers scroll too
+        // scrolling side by side (onScroll), or three fingers: no zoom
         if g.numberOfTouches > 2 || scroll3.state == .began || scroll3.state == .changed || twoMode(g) == .scroll {
             g.scale = 1
             return
         }
+        var scale = g.scale
+        if two == .side {
+            // side by side, apart or together before they scroll: a zoom (all of it so far)
+            sideScale *= g.scale
+            g.scale = 1
+            guard abs(log(sideScale)) >= 0.08 else { return }
+            two = .view
+            scale = sideScale
+        }
         let before = zoom
-        zoom = clamp(zoom * g.scale, 1, 5)
+        zoom = clamp(zoom * scale, 1, 5)
         g.scale = 1
         if zoom != before {
             let c = g.location(in: view), k = zoom / before

@@ -443,8 +443,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     /** what the fingers do, for a few seconds */
     private void hint() {
         note(direct
-                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
-                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop");
+                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
+                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop");
     }
 
     private void gestures(View root) {
@@ -481,9 +481,10 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
             long twoDown;
             float span0, ty, tx;        // two or three fingers: the first span, the last centre
             boolean twoMoved;
-            // what two fingers do, set as they start: 3 side by side (within
-            // 30° of level) scroll; else 0 not yet known, 1 scroll / move the
-            // view (zoomed in), 2 zoom (and move)
+            // what two fingers do: 3 put down side by side (within 30° of
+            // level), undecided until they move - up or down together 4
+            // (scroll), apart or together 2; else 0 not yet known, 1 scroll /
+            // move the view (zoomed in), 2 zoom (and move)
             int two;
             float wheelX, wheelY;       // 1/120ths of a notch not sent yet
             float x4, y4, x4s, y4s;     // four fingers: the centre now and where it started
@@ -509,7 +510,6 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                             twoMoved = false;
                             span0 = span(e);
                             two = Math.abs(e.getY(0) - e.getY(1)) <= Math.abs(e.getX(0) - e.getX(1)) * 0.58f ? 3 : 0; // tan 30°
-                            if (two == 3) scrollStart(tx, ty);
                             g.onTouchEvent(MotionEvent.obtain(e.getDownTime(), e.getEventTime(), MotionEvent.ACTION_CANCEL, 0, 0, 0));
                         } else if (fingers == 3) {
                             scrollStart(tx, ty);
@@ -603,7 +603,14 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                     else return;
                     if (two == 1 && zoom <= 1) scrollStart(x, y);
                 }
-                if (two == 3 && Math.hypot(x - tx, y - ty) < 1) return;
+                if (two == 3) { // side by side: whichever comes first - a pinch zooms, up or down scrolls
+                    if (Math.abs(sp - span0) > 3 * slop) two = 2;
+                    else if (Math.abs(y - ty) > slop) {
+                        two = 4;
+                        scrollStart(tx, ty);
+                    } else return;
+                }
+                if (two == 4 && Math.hypot(x - tx, y - ty) < 1) return;
                 twoMoved = true;
                 if (two == 2) {
                     float f = sp / Math.max(span0, 1);
@@ -614,7 +621,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                     panX = x - (x - panX) * k + (x - tx);
                     panY = y - (y - panY) * k + (y - ty);
                     layout();
-                } else if (two == 1 && zoom > 1) {
+                } else if (two == 1 && zoom > 1) { // two == 4: side by side, a scroll
                     panX += x - tx;
                     panY += y - ty;
                     layout();
