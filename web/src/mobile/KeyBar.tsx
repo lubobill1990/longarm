@@ -53,7 +53,7 @@ export function KeyBar({
 }) {
   const [mode, setModeState] = useState<Mode>('none')
   const [mods, setMods] = useState<Mods>({})
-  const [lock, setLock] = useState(false)
+  const [locked, setLocked] = useState<Mods>({}) // a double tap: held until tapped again
   const [caps, setCaps] = useState(false)
   const [text, setText] = useState('')
   const [shortcuts, setShortcuts] = useShortcuts()
@@ -74,8 +74,9 @@ export function KeyBar({
   }
   const modsRef = useRef(mods)
   modsRef.current = mods
-  const lockRef = useRef(lock)
-  lockRef.current = lock
+  const lockedRef = useRef(locked)
+  lockedRef.current = locked
+  const lastTap = useRef({ k: '', t: 0 })
   const modeRef = useRef(mode)
   modeRef.current = mode
   // the mode now (the ref at once: a button's refocus reads it before the render)
@@ -85,13 +86,28 @@ export function KeyBar({
   }
   useEffect(() => onMode?.(mode), [mode, onMode])
 
-  /** the modifiers for this key; without Lock they last one key */
+  /** the modifiers for this key: a tapped one lasts this key, a locked one stays */
   const take = (): Mods => {
     const m = modsRef.current
-    if (!lockRef.current && (m.ctrl || m.alt || m.shift || m.win)) setMods({})
+    const l = lockedRef.current
+    lastTap.current = { k: '', t: 0 } // a key between: two taps aren't a double
+    if ((['ctrl', 'alt', 'shift', 'win'] as const).some((k) => m[k] && !l[k])) setMods({ ...l })
     return m
   }
-  const toggle = (k: keyof Mods) => setMods((m) => ({ ...m, [k]: !m[k] }))
+  // a modifier as on a phone's keyboard: a tap for the next key, a double
+  // tap locks it, a tap when it's on turns it off
+  const toggle = (k: keyof Mods) => {
+    const now = Date.now()
+    const double = lastTap.current.k === k && now - lastTap.current.t < 400
+    lastTap.current = { k, t: double ? 0 : now }
+    const on = double || !(modsRef.current[k] || lockedRef.current[k])
+    const lock = double
+    modsRef.current = { ...modsRef.current, [k]: on }
+    lockedRef.current = { ...lockedRef.current, [k]: lock }
+    setMods(modsRef.current)
+    setLocked(lockedRef.current)
+  }
+  const mod = (label: string, k: keyof Mods) => btn(label, () => toggle(k), { on: mods[k], cls: locked[k] ? 'locked' : undefined, title: 'A tap: for the next key. A double tap: locked.' })
 
   // the invisible input: what the phone's keyboard types
   useEffect(() => {
@@ -246,13 +262,10 @@ export function KeyBar({
   const back = (wide?: number) => btn('Backspace', key('backspace'), { icon: <IconBackspace size={20} />, wide, cls: 'bs' })
   const modsRow = (
     <div className="m-krow">
-      <label className="m-lock" onPointerDown={(e) => e.preventDefault()}>
-        <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} /> Lock
-      </label>
-      {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
-      {btn('Shift', () => toggle('shift'), { on: mods.shift })}
-      {btn('Alt', () => toggle('alt'), { on: mods.alt })}
-      {desktop && btn('Win', () => toggle('win'), { on: mods.win })}
+      {mod('Ctrl', 'ctrl')}
+      {mod('Shift', 'shift')}
+      {mod('Alt', 'alt')}
+      {desktop && mod('Win', 'win')}
     </div>
   )
   const up = mods.shift
@@ -340,8 +353,8 @@ export function KeyBar({
             {btn('Enter', key('enter'), { icon: <IconEnter size={18} /> })}
             {btn('Esc', key('esc'))}
             {btn('Tab', key('tab'))}
-            {btn('Ctrl', () => toggle('ctrl'), { on: mods.ctrl })}
-            {desktop && btn('Win', () => toggle('win'), { on: mods.win })}
+            {mod('Ctrl', 'ctrl')}
+            {desktop && mod('Win', 'win')}
             {btn('Ctrl+C', () => keys.key('c', { ctrl: true }))}
             {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
             {upload && btn('Image', () => imageInput.current?.click(), { icon: <IconImage size={18} />, round: true, title: 'An image from the phone: sent to the computer, its path pasted (Claude Code, Copilot CLI take it)' })}

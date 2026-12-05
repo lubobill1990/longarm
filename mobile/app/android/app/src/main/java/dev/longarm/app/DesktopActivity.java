@@ -77,6 +77,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private android.webkit.ValueCallback<Uri[]> fileCallback; // the bar's file picker, waiting
     private int barHeight; // px, as the page says (its CSS px are dp)
     private int sideWidth; // px: the bar as a column on the right (sideways), else 0 - along the bottom
+    private int over; // px of the bar's height or column's width over the picture (the actions panel): the picture stays put
     private boolean inPiP; // the floating window: the picture alone
     private TextView stats; // top right: the stream's rate, total, time (tap: more)
     private boolean statsMore;
@@ -192,9 +193,12 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 case "ready": tell(); break;
                 case "height": {
                     int h = dp((int) Math.ceil(m.optDouble("h", 64)));
-                    if (h != barHeight || sideWidth != 0) {
+                    int o = dp((int) Math.ceil(m.optDouble("over", 0)));
+                    if (h != barHeight || sideWidth != 0 || o != over) {
                         barHeight = h;
                         sideWidth = 0;
+                        over = o;
+                        stats.setAlpha(1);
                         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
                         lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
                         lp.height = h;
@@ -206,8 +210,11 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 }
                 case "side": { // sideways: the bar a column on the right, the picture the height
                     int w = dp((int) Math.ceil(m.optDouble("w", 72)));
-                    if (w != sideWidth) {
+                    int o = dp((int) Math.ceil(m.optDouble("over", 0)));
+                    if (w != sideWidth || o != over) {
                         sideWidth = w;
+                        over = o;
+                        stats.setAlpha(o > 0 ? 0 : 1); // the drawer open: it would sit on it
                         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
                         lp.width = w;
                         lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -451,13 +458,13 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     /** the room for the picture's width: left of the bar's column (sideways) */
     private float areaW() {
         if (inPiP) return Math.max(1, view.getWidth());
-        return Math.max(1, view.getWidth() - sideWidth);
+        return Math.max(1, view.getWidth() - sideWidth + (sideWidth > 0 ? over : 0));
     }
 
     private float areaH() {
         if (inPiP) return Math.max(1, view.getHeight());
         if (sideWidth > 0) return Math.max(1, view.getHeight());
-        return Math.max(1, view.getHeight() - barHeight - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin);
+        return Math.max(1, view.getHeight() - barHeight + over - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin);
     }
 
     /** fit: the remote display letterboxed in the area, then zoom and pan */
