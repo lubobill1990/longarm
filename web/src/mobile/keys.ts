@@ -113,18 +113,20 @@ export function terminalKeys(send: (s: string) => void, bracketed: () => boolean
 }
 
 /** A message to the native desktop viewer (DeskBar): a key by name with modifiers, or text. */
-export type DeskInput = { t: 'key'; key: string; mods: string } | { t: 'text'; s: string }
+export type DeskInput = { t: 'key'; key: string; mods: string } | { t: 'text'; s: string } | { t: 'cad' }
 
 const modNames = (m: Mods) => (['ctrl', 'alt', 'shift', 'win'] as const).filter((k) => m[k]).join(',')
 
 /**
  * The remote desktop's keys: named keys go as key presses (the core's scan
  * codes); text as Unicode - but a character typed with Ctrl / Alt / Win is
- * its key with them (Ctrl+C copies).
+ * its key with them (Ctrl+C copies). Ctrl+Alt+Del is the secure attention
+ * sequence: Windows ignores it as pressed keys.
  */
 export function desktopKeys(post: (m: DeskInput) => void): KeyTarget {
   const held = (m: Mods) => !!(m.ctrl || m.alt || m.win)
-  const key = (name: string, m: Mods) => post({ t: 'key', key: name, mods: modNames(m) })
+  const key = (name: string, m: Mods) =>
+    (name === 'del' || name === 'delete') && m.ctrl && m.alt ? post({ t: 'cad' }) : post({ t: 'key', key: name, mods: modNames(m) })
   const text = (s: string, m: Mods) => {
     if (!held(m)) return s && post({ t: 'text', s })
     for (const c of s) key(c.toLowerCase(), c !== c.toLowerCase() ? { ...m, shift: true } : m)

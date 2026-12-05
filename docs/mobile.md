@@ -131,31 +131,41 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   web/src/mobile/DeskBar.tsx) in a web view of the viewer's own, so its
   keyboard is the terminal's (KeyBar with a desktop target: named keys go
   as scan codes - `Desktop.Press`, internal/mobile/keys.go - text as
-  Unicode; Win among the modifiers): tabs for the touch mode, all windows
-  (Win+Tab), the keyboard and actions - a row of Exit, Rotate (the other
-  orientation, held), Floating window, Next screen (with several), the system's shortcuts
-  (by the worker's OS: Windows Ctrl+Alt+Del, Task Manager...; a Mac's
-  Spotlight, Mission Control... - Win is Command there) and Settings -
-  picture quality
-  (internal/rdesk/quality; "auto" by default, which follows the
-  connection; kept), resolution and bandwidth - limits over the quality,
-  the picture's lines and the stream's kbit/s at most, kept by the core
-  (prefs `deskHeight`, `deskKbps`) and sent with every
-  `DesktopQuality` (`max_height`, `max_kbps`; shown when the worker can
-  `limits`; an open desktop gets a change at once) - the display, privacy mode and lock when leaving (what
-  the worker can), Ctrl+Alt+Del, disconnect. Messages go both ways: the
-  page posts (WKScriptMessageHandler `longarmDesk`, the Android
-  `LongarmDesk` interface), the viewer calls `window.longarmDesk` with the
-  touch mode and the core's `Info` (DesktopInfo JSON). The picture fits
-  above the bar and the keyboard; held sideways the tabs are a column on
-  the right (the picture keeps the height). Top right, small: the stream's
-  rate, its total and the time (the core's `Stats` every second; a tap
-  adds frames per second and the quality); no close button over the
+  Unicode; Win among the modifiers - a tap on one is for the next key, a
+  double tap locks it; Ctrl+Alt+Del goes as the secure attention sequence,
+  which Windows takes, not as keys). Dark whatever the app's theme. Four
+  tabs: all windows and the desktop (by the worker's OS: Win+Tab / Win+D,
+  Mission Control / F11, the overview / Super+D), the keyboard and
+  actions; held sideways (the keyboard down) they are a column on the
+  right and the picture keeps the height. Actions is a panel over the
+  picture - a sheet from the bottom, sideways a drawer beside the column;
+  the picture stays where it is (the page posts how much of the view lies
+  over it, `over`) - with big buttons (Exit, Rotate, Switch screen with
+  several, Floating window, Send file), touch or mouse pointer, and pages:
+  Picture - quality (internal/rdesk/quality; "auto" by default, which
+  follows the connection; kept), resolution and bandwidth, limits over
+  the quality, the picture's lines and the stream's kbit/s at most, kept
+  by the core (prefs `deskHeight`, `deskKbps`) and sent with every
+  `DesktopQuality` (`max_height`, `max_kbps`; when the worker can
+  `limits`; an open desktop gets a change at once); Screen - the displays,
+  what four fingers sideways switch; Security - privacy mode, lock when
+  leaving (what the worker can); System shortcuts by the worker's OS
+  (Windows Ctrl+Alt+Del, Task Manager...; a Mac's Spotlight, Mission
+  Control... - Win is Command there). Messages go both ways: the page
+  posts (WKScriptMessageHandler `longarmDesk`, the Android `LongarmDesk`
+  interface), the viewer calls `window.longarmDesk` with the touch mode
+  and the core's `Info` (DesktopInfo JSON). Top right, small: the
+  stream's rate, its total and the time (the core's `Stats` every second;
+  a tap adds frames per second and the quality); no close button over the
   picture. Floating window (an action): the picture alone in the system's
   picture-in-picture over other apps, the stream kept - Android's
   `enterPictureInPictureMode`, iOS's `AVPictureInPictureController` on the
   sample-buffer layer the frames already go to (the app's audio background
   mode keeps it running); its own controls bring the viewer back.
+- The machines' list keeps its place: back from a machine or a terminal,
+  and after the desktop viewer turned the phone sideways (the list as last
+  seen shows at once, scrolled where it was). Android's Back goes to the
+  page before; from the list it leaves the app.
 - `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
   computer, for working on the UI.
 

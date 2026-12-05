@@ -45,6 +45,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     // the bar (DeskBar): its height as the page says, the keyboard's under it
     private var bar: WKWebView!
     private var barHeight: CGFloat = 0
+    // of the bar's height (or column's width), what lies over the picture -
+    // the actions panel - rather than taking its room: the picture stays put
+    private var over: CGFloat = 0
     private var keyboard: CGFloat = 0
     // the quality asked for (internal/rdesk/quality): saved for next time
     private var preset = UserDefaults.standard.string(forKey: "desktopQuality") ?? "auto"
@@ -157,6 +160,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         let size = stats.sizeThatFits(CGSize(width: 300, height: 60))
         let a = area, inset = view.safeAreaInsets
         stats.frame = CGRect(x: a.maxX - size.width - 18 - (sideWidth > 0 ? 0 : inset.right), y: inset.top + 8, width: size.width + 12, height: size.height + 6)
+        stats.alpha = sideWidth > 0 && over > 0 ? 0 : 1 // the drawer open sideways: it would sit on it
     }
 
     static func bytes(_ n: Int64) -> String {
@@ -207,8 +211,8 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     /// where the picture goes: left of the bar's column, or above the bar (and the keyboard)
     private var area: CGRect {
         let b = view.bounds
-        if sideWidth > 0 { return CGRect(x: 0, y: 0, width: max(0, b.width - sideWidth), height: b.height) }
-        return CGRect(x: 0, y: 0, width: b.width, height: max(0, b.height - keyboard - (barHeight > 0 ? barHeight : 60)))
+        if sideWidth > 0 { return CGRect(x: 0, y: 0, width: max(0, b.width - sideWidth + over), height: b.height) }
+        return CGRect(x: 0, y: 0, width: b.width, height: max(0, b.height - keyboard - (barHeight > 0 ? barHeight - over : 60)))
     }
 
     @objc private func keyboardChanged(_ n: Notification) {
@@ -227,15 +231,19 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         switch m["t"] as? String {
         case "ready": tell()
         case "height":
-            if let h = m["h"] as? Double, CGFloat(h) != barHeight || sideWidth > 0 {
+            let o = CGFloat(m["over"] as? Double ?? 0)
+            if let h = m["h"] as? Double, CGFloat(h) != barHeight || sideWidth > 0 || o != over {
                 barHeight = CGFloat(h)
                 sideWidth = 0
+                over = o
                 layoutBar()
                 layout()
             }
         case "side":
-            if let w = m["w"] as? Double, CGFloat(w) != sideWidth {
+            let o = CGFloat(m["over"] as? Double ?? 0)
+            if let w = m["w"] as? Double, CGFloat(w) != sideWidth || o != over {
                 sideWidth = CGFloat(w)
+                over = o
                 layoutBar()
                 layout()
             }

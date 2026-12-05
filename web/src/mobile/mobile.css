@@ -367,12 +367,19 @@
     font-size: 16px;
     font-weight: 400;
   }
-  .m-lock {
-    flex: 1.3;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 13px;
+  /* a modifier locked (a double tap): a bar under its name */
+  .m-key.locked {
+    position: relative;
+  }
+  .m-key.locked::after {
+    content: "";
+    position: absolute;
+    left: 30%;
+    right: 30%;
+    bottom: 5px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
   }
   .m-kdots {
     text-align: center;
@@ -611,23 +618,21 @@
   background: transparent;
 }
 :root[data-app="tray"] {
+  /* dark whatever the app's theme: it sits by the picture's black */
   & .m-desk {
-    --m-page: var(--surface-2);
-    --m-raised: var(--surface);
-    --m-well: var(--surface-2);
-    --m-fill: rgba(30, 24, 14, 0.06);
-    --m-fill-down: rgba(30, 24, 14, 0.14);
+    --m-page: #0f0f11;
+    --m-raised: #1d1d20;
+    --m-well: #0f0f11;
+    --m-fill: rgba(255, 255, 255, 0.08);
+    --m-fill-down: rgba(255, 255, 255, 0.16);
+    --text: #f2f0eb;
+    --text-2: rgba(242, 240, 235, 0.6);
+    color-scheme: dark;
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     color: var(--text);
-  }
-  &[data-theme="dark"] .m-desk {
-    --m-page: var(--bg);
-    --m-well: var(--bg);
-    --m-fill: rgba(255, 250, 240, 0.08);
-    --m-fill-down: rgba(255, 250, 240, 0.17);
   }
   & .m-desk .m-keybar {
     padding-bottom: 8px;
@@ -666,23 +671,10 @@
   & .m-desk .m-tab.on {
     color: var(--accent);
   }
-  & .m-sheet {
-    background: var(--m-raised);
-    border-radius: 16px 16px 0 0;
-    padding: 12px 14px 6px;
-    display: grid;
-    gap: 14px;
-    max-height: 440px; /* not vh: the view is the bar's own height */
-    overflow-y: auto;
-  }
   & .m-sheet-head {
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  & .m-sheet-label {
-    font-size: 13px;
-    margin-bottom: 6px;
   }
   & .m-chips {
     display: flex;
@@ -852,78 +844,207 @@
   }
 }
 
-/* the desktop's bar sideways: the tabs a column on the right */
-:root[data-app="tray"] {
-  & .m-desk.side {
-    left: auto;
-    top: 0;
-    width: max-content;
-  }
-  & .m-tabs.side {
-    flex-direction: column;
-    justify-content: center;
-    height: 100vh;
-    gap: 6px;
-    padding: calc(6px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 4px;
-  }
-  & .m-desk .m-tabs.side .m-tab {
-    flex: none;
-    width: 64px;
-    padding: 8px 0 6px;
-  }
-  /* the actions row (and the system's shortcuts): big buttons, sideways */
-  & .m-actions-row {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 10px 10px 8px;
-    background: var(--m-raised);
-    border-radius: 16px 16px 0 0;
-  }
-  & .m-actions-row::-webkit-scrollbar {
-    display: none;
-  }
-  & .m-desk .m-action {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    min-width: 72px;
-    height: auto;
-    padding: 8px 6px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--m-fill);
-    color: var(--text);
-    font-size: 11px;
-  }
-  & .m-desk .m-action:hover:not(:disabled) {
-    border: 0;
-    background: var(--m-fill);
-  }
-  & .m-desk .m-action:active {
-    background: var(--m-fill-down);
-  }
-  & .m-desk .m-action.danger {
-    color: var(--red-ink, var(--red));
-  }
-  & .m-action-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 22px;
-  }
-  & .m-sc-keys {
-    font: 600 11px var(--mono, monospace);
-    white-space: nowrap;
-  }
-}
-
 /* the key bar: an image on its way to the computer */
 :root[data-app="tray"] {
   & .m-sending {
     padding: 0 4px 6px;
+  }
+}
+
+/* the desktop's actions panel (DeskBar): a sheet over the picture from
+   the bottom, sideways a drawer beside the tabs' column */
+:root[data-app="tray"] {
+  & .m-tabs {
+    background: var(--m-page);
+  }
+  & .m-panel {
+    display: grid;
+    grid-auto-rows: max-content; /* a list's rows clip (overflow): not squeezed */
+    align-content: start;
+    gap: 12px;
+    padding: 14px 14px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--m-raised);
+    border-radius: 18px 18px 0 0;
+    scrollbar-width: none;
+  }
+  & .m-panel::-webkit-scrollbar {
+    display: none;
+  }
+  & .m-desk.side {
+    left: auto;
+    top: 0;
+    display: flex;
+    width: max-content;
+    height: 100vh;
+  }
+  & .m-desk.side .m-panel {
+    width: 340px;
+    height: 100vh;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    border-radius: 18px 0 0 18px;
+  }
+  /* sideways the keyboard is down: its bar out of the way, kept */
+  & .m-desk.side > .m-keybar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+  }
+  & .m-tabs.side {
+    flex-direction: column;
+    justify-content: space-around;
+    height: 100vh;
+    padding: calc(6px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 4px;
+  }
+  & .m-desk .m-tabs.side .m-tab {
+    flex: none;
+    width: 72px;
+    padding: 10px 0 8px;
+  }
+  & .m-desk .m-tab {
+    gap: 4px;
+    font-size: 12px;
+  }
+  & .m-tiles {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -14px;
+    padding: 0 14px;
+  }
+  & .m-tiles::-webkit-scrollbar {
+    display: none;
+  }
+  & .m-desk .m-tile {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 82px;
+    height: 82px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-fill);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  & .m-desk .m-tile:hover:not(:disabled) {
+    border: 0;
+    background: var(--m-fill);
+  }
+  & .m-desk .m-tile:active {
+    background: var(--m-fill-down);
+  }
+  & .m-desk .m-tile.danger {
+    color: var(--red-ink, var(--red));
+  }
+  & .m-group {
+    margin: 2px 2px -4px;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  & .m-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 14px;
+    background: var(--m-page);
+  }
+  & .m-desk .m-seg button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 14px;
+  }
+  & .m-desk .m-seg button.on,
+  & .m-desk .m-seg button.on:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & .m-hint {
+    margin: -4px 2px 0;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  /* a list: rows on their own fill, the panel's showing between them */
+  & .m-list {
+    display: grid;
+    gap: 2px;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  & .m-desk .m-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 50px;
+    height: auto;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 0;
+    background: var(--m-fill);
+    color: var(--text);
+    font-size: 15px;
+    text-align: left;
+  }
+  & .m-desk .m-row:hover:not(:disabled) {
+    border: 0;
+    background: var(--m-fill);
+  }
+  & .m-desk .m-row:active {
+    background: var(--m-fill-down);
+  }
+  & .m-row-icon {
+    display: flex;
+    width: 20px;
+    justify-content: center;
+    color: var(--text-2);
+  }
+  & .m-row-icon:empty {
+    display: none;
+  }
+  & .m-row-label {
+    flex: 1;
+  }
+  & .m-row-value {
+    font-size: 13px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  & .m-panel-head {
+    display: grid;
+    grid-template-columns: 32px 1fr 32px;
+    align-items: center;
+    text-align: center;
+    font-size: 15px;
+  }
+  & .m-field {
+    display: grid;
+    gap: 8px;
+  }
+  & .m-field-label {
+    font-size: 13px;
+  }
+  & .m-sc-keys {
+    font: 600 12px var(--mono, monospace);
   }
 }
