@@ -7,7 +7,7 @@ import { poolMachines } from '../lib/machines'
 import { TerminalView } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
-import { hasNativeDesktop, mobileApi, nativeURL, type MobileHub, type MobileStatus, type SignInState } from './api'
+import { hasNativeDesktop, mobileApi, nativeURL, sentName, type MobileHub, type MobileStatus, type SignInState } from './api'
 import { KeyBar } from './KeyBar'
 import { MachineCard } from './MachineCard'
 import { DeskBar } from './DeskBar'
@@ -615,7 +615,7 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
       <div className="m-term">
         <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} />
       </div>
-      <KeyBar keys={keys} ime={ime} />
+      <KeyBar keys={keys} ime={ime} upload={(f) => mobileApi.upload(worker, `.longarm/phone/${sentName(f.name)}`, f).then((r) => r.path)} />
     </div>
   )
 }

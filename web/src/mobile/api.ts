@@ -49,7 +49,14 @@ export const mobileApi = {
   /** the app's preferences, kept by the core (the page's storage isn't: a new port at every start) */
   prefs: () => get<Record<string, string>>('/mapi/prefs'),
   setPrefs: (p: Record<string, string>) => put<Record<string, string>>('/mapi/prefs', p),
-  machines: () => get<{ nodes?: NodeInfo[] }>('/mapi/machines').then((r) => r.nodes ?? []),
+  /** a file to the worker, below the home folder of the account its sessions run as: its path there */
+  upload: async (worker: string, path: string, f: Blob): Promise<{ path: string; size: number }> => {
+    // the bytes, read first: Android's WebView can't send a picked file (a content: URI) as a body itself
+    const body = await f.arrayBuffer()
+    const r = await fetch(`/mapi/upload?worker=${enc(worker)}&path=${enc(path)}`, { method: 'POST', body })
+    if (!r.ok) throw new Error((await r.text()).trim() || r.statusText)
+    return r.json()
+  },  machines: () => get<{ nodes?: NodeInfo[] }>('/mapi/machines').then((r) => r.nodes ?? []),
   sessions: (w: string) => get<{ sessions?: LongarmSession[] }>(sessions(w)).then((r) => r.sessions ?? []),
   start: (w: string, req: StartSession) => post<LongarmSession>(sessions(w), req),
   stop: (w: string, name: string) => post<LongarmSession>(`${sessions(w)}/${enc(name)}/stop`, {}),
@@ -65,4 +72,13 @@ export function hasNativeDesktop(): boolean {
   const q = new URLSearchParams(location.search)
   if (q.get('desktop') === '1') sessionStorage.setItem('longarm.desktop', '1')
   return sessionStorage.getItem('longarm.desktop') === '1'
+}
+
+/** A file's name as the phone sends it: what it had, a time added (nothing there is overwritten), safe for every OS. */
+export function sentName(name: string, now = new Date()): string {
+  const safe = (name || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(-80)
+  const dot = safe.lastIndexOf('.')
+  const p = (n: number) => String(n).padStart(2, '0')
+  const t = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
+  return dot > 0 ? `${safe.slice(0, dot)}-${t}${safe.slice(dot)}` : `${safe}-${t}`
 }

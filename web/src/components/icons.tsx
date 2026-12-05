@@ -292,3 +292,20 @@ export const IconRotate = (p: P) => (
     <path d="m12.15 10.75.1 2.25-2.25.1" />
   </Svg>
 )
+
+/** An image: a picture with a sun and hills. */
+export const IconImage = (p: P) => (
+  <Svg {...p}>
+    <rect x="2" y="2.75" width="12" height="10.5" rx="1.5" />
+    <circle cx="5.75" cy="6.25" r="1.1" />
+    <path d="m2.5 12 3.75-3.5 2.5 2.25 2-1.75 2.75 2.5" />
+  </Svg>
+)
+
+/** Send a file: an arrow up out of a tray. */
+export const IconUpload = (p: P) => (
+  <Svg {...p}>
+    <path d="M8 10.5V2.75M4.75 6 8 2.75 11.25 6" />
+    <path d="M2.75 10v2a1.25 1.25 0 0 0 1.25 1.25h8A1.25 1.25 0 0 0 13.25 12v-2" />
+  </Svg>
+)

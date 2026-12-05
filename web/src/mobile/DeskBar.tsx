@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconBack, IconClose, IconDesktop, IconKeyboard, IconKeyboardSwitch, IconMore, IconPointer, IconRotate, IconSettings, IconTouch, IconWindows } from '../components/icons'
-import { mobileApi } from './api'
+import { IconBack, IconClose, IconDesktop, IconKeyboard, IconKeyboardSwitch, IconMore, IconPointer, IconRotate, IconSettings, IconTouch, IconUpload, IconWindows } from '../components/icons'
+import { mobileApi, sentName } from './api'
 import { KeyBar, type KeyBarApi, type KeyMode } from './KeyBar'
 import { desktopKeys, type DeskInput } from './keys'
 
@@ -155,6 +155,21 @@ export function DeskBar({ worker }: { worker: string }) {
     post({ t: 'key', key: dir > 0 ? 'right' : 'left', mods: 'ctrl,win' })
     post({ t: 'note', text: dir > 0 ? 'Next workspace' : 'Previous workspace' })
   }
+  // Send file: from the phone to the computer's Downloads (a time added to
+  // the name: nothing there is overwritten); notes over the picture say how it goes
+  const fileInput = useRef<HTMLInputElement>(null)
+  const sendFiles = async (files: FileList | null) => {
+    const list = Array.from(files ?? [])
+    for (const [i, f] of list.entries()) {
+      post({ t: 'note', text: `Sending ${f.name}${list.length > 1 ? ` (${i + 1} of ${list.length})` : ''}…` })
+      try {
+        const r = await mobileApi.upload(worker, `Downloads/${sentName(f.name)}`, f)
+        post({ t: 'note', text: `Saved to ${r.path}` })
+      } catch (e) {
+        post({ t: 'note', text: `${f.name} not sent: ${e instanceof Error ? e.message : String(e)}` })
+      }
+    }
+  }
   const option = (name: string, on: boolean) => {
     optimistic((i) => ({ ...i, options: { ...i.options, [name]: on } }))
     post({ t: 'option', name, on })
@@ -250,6 +265,7 @@ export function DeskBar({ worker }: { worker: string }) {
           {action('Exit', <IconClose size={20} />, () => post({ t: 'close' }), 'danger')}
           {action('Rotate', <IconRotate size={20} />, () => post({ t: 'rotate' }))}
           {(info.displays?.length ?? 0) > 1 && action('Next screen', <IconDesktop size={20} />, () => swipeRef.current(1))}
+          {action('Send file', <IconUpload size={20} />, () => fileInput.current?.click())}
           {action('Shortcuts', <IconKeyboardSwitch size={20} />, () => setPanel('shortcuts'))}
           {action('Settings', <IconSettings size={20} />, () => setPanel('settings'))}
         </div>
@@ -260,6 +276,10 @@ export function DeskBar({ worker }: { worker: string }) {
           {shortcutsFor(info.os).map((s) => action(s.label, <span className="m-sc-keys">{s.keys}</span>, () => (s.cad ? post({ t: 'cad' }) : post({ t: 'key', key: s.key, mods: s.mods })), undefined, s.label))}
         </div>
       )}
+      <input ref={fileInput} type="file" multiple hidden onChange={(e) => {
+        void sendFiles(e.target.files)
+        e.target.value = ''
+      }} />
       <KeyBar keys={keys} ime={ime} desktop api={api} onMode={onMode} />
       {/* the keyboard up: no tabs (its hide button brings them back) - room for the picture */}
       {!keyboardOn && (

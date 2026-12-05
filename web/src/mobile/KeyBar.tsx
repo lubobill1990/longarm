@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
-import { IconArrow, IconBackspace, IconClose, IconCompose, IconEnter, IconKeyboard, IconKeyboardSwitch, IconPaste, IconPlus } from '../components/icons'
+import { IconArrow, IconBackspace, IconClose, IconCompose, IconEnter, IconImage, IconKeyboard, IconKeyboardSwitch, IconPaste, IconPlus } from '../components/icons'
 import type { KeyTarget, Mods } from './keys'
 import { modsOf, ShortcutEditor, shortcutLabel, useShortcuts } from './Shortcuts'
 
@@ -41,12 +41,15 @@ export function KeyBar({
   desktop,
   api,
   onMode,
+  upload,
 }: {
   keys: KeyTarget
   ime: MutableRefObject<HTMLInputElement | null>
   desktop?: boolean
   api?: MutableRefObject<KeyBarApi | undefined>
   onMode?: (m: KeyMode) => void
+  /** an image to the worker (the terminal): its path there, pasted - Claude Code and Copilot CLI take an image by its path */
+  upload?: (f: File) => Promise<string>
 }) {
   const [mode, setModeState] = useState<Mode>('none')
   const [mods, setMods] = useState<Mods>({})
@@ -54,6 +57,21 @@ export function KeyBar({
   const [caps, setCaps] = useState(false)
   const [text, setText] = useState('')
   const [shortcuts, setShortcuts] = useShortcuts()
+  const imageInput = useRef<HTMLInputElement>(null)
+  const [sending, setSending] = useState('')
+  const sendImages = async (files: FileList | null) => {
+    if (!files || !upload) return
+    for (const f of Array.from(files)) {
+      setSending(`sending ${f.name}…`)
+      try {
+        const p = await upload(f)
+        keys.paste(p + ' ')
+        setSending('')
+      } catch (e) {
+        setSending(`${f.name}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+  }
   const modsRef = useRef(mods)
   modsRef.current = mods
   const lockRef = useRef(lock)
@@ -282,6 +300,11 @@ export function KeyBar({
         enterKeyHint="enter"
         defaultValue={SENTINEL}
       />
+      {upload && <input ref={imageInput} type="file" accept="image/*" multiple hidden onChange={(e) => {
+        void sendImages(e.target.files)
+        e.target.value = ''
+      }} />}
+      {sending && <div className="m-sending muted small">{sending}</div>}
       {mode === 'shortcuts' && <ShortcutEditor list={shortcuts} set={setShortcuts} desktop={desktop} onClose={() => setMode('none')} />}
       {mode === 'compose' && (
         // a bubble: the text, cancel at its bottom left, send at its bottom right
@@ -321,6 +344,7 @@ export function KeyBar({
             {desktop && btn('Win', () => toggle('win'), { on: mods.win })}
             {btn('Ctrl+C', () => keys.key('c', { ctrl: true }))}
             {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
+            {upload && btn('Image', () => imageInput.current?.click(), { icon: <IconImage size={18} />, round: true, title: 'An image from the phone: sent to the computer, its path pasted (Claude Code, Copilot CLI take it)' })}
             {shortcuts.map((sc) => btn(shortcutLabel(sc), () => keys.key(sc.key, modsOf(sc)), { cls: 'mine' }))}
             {btn('Your keys', () => {
               setMode(mode === 'shortcuts' ? 'none' : 'shortcuts') // first: the blur that follows is ours
