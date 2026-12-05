@@ -28,6 +28,7 @@
         <!-- the remote desktop viewer (docs/mobile.md): landscape or portrait, keeps its stream on rotation -->
         <activity
             android:name=".DesktopActivity"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:theme="@style/AppTheme.NoActionBar"
             android:windowSoftInputMode="adjustResize"

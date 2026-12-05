@@ -77,6 +77,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private android.webkit.ValueCallback<Uri[]> fileCallback; // the bar's file picker, waiting
     private int barHeight; // px, as the page says (its CSS px are dp)
     private int sideWidth; // px: the bar as a column on the right (sideways), else 0 - along the bottom
+    private boolean inPiP; // the floating window: the picture alone
     private TextView stats; // top right: the stream's rate, total, time (tap: more)
     private boolean statsMore;
     private volatile String level = ""; // auto's quality level now, for the stats' details
@@ -217,6 +218,15 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                     }
                     break;
                 }
+                case "pip": // the floating window: the picture over other apps
+                    if (android.os.Build.VERSION.SDK_INT >= 26 && width > 0) {
+                        float r = Math.max(1 / 2.39f, Math.min(2.39f, width / (float) height)); // what the system takes
+                        enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(new android.util.Rational(Math.round(r * 1000), 1000)).build());
+                    } else {
+                        note("No floating window on this device");
+                    }
+                    break;
                 case "rotate": // the other orientation, held
                     setRequestedOrientation(landscape() ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                             : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -254,6 +264,16 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     }
 
+    /** the floating window: the picture alone - no bar, no stats; back: as before */
+    @Override public void onPictureInPictureModeChanged(boolean pip, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(pip, c);
+        inPiP = pip;
+        bar.setVisibility(pip ? View.GONE : View.VISIBLE);
+        stats.setVisibility(pip ? View.GONE : View.VISIBLE);
+        note.setVisibility(View.GONE);
+        ui.post(this::layout);
+    }
+
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         tell(); // the bar: a column sideways
@@ -276,6 +296,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     }
 
     private void showStats() {
+        if (inPiP) return;
         long[] s = lastStats;
         String text = "↓ " + bytes(s[0]) + "/s · " + bytes(s[1]) + " · " + duration((int) s[2]);
         if (statsMore) text += "\n" + s[3] + " fps" + (level.isEmpty() ? "" : " · " + level);
@@ -429,10 +450,12 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     /** the room for the picture: above the bar (the keyboard: adjustResize took its part) */
     /** the room for the picture's width: left of the bar's column (sideways) */
     private float areaW() {
+        if (inPiP) return Math.max(1, view.getWidth());
         return Math.max(1, view.getWidth() - sideWidth);
     }
 
     private float areaH() {
+        if (inPiP) return Math.max(1, view.getHeight());
         if (sideWidth > 0) return Math.max(1, view.getHeight());
         return Math.max(1, view.getHeight() - barHeight - ((FrameLayout.LayoutParams) bar.getLayoutParams()).bottomMargin);
     }

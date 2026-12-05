@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IconBack, IconClose, IconDesktop, IconKeyboard, IconKeyboardSwitch, IconMore, IconPointer, IconRotate, IconSettings, IconTouch, IconUpload, IconWindows } from '../components/icons'
+import { IconBack, IconClose, IconDesktop, IconKeyboard, IconKeyboardSwitch, IconMore, IconPiP, IconPointer, IconRotate, IconSettings, IconTouch, IconUpload, IconWindows } from '../components/icons'
 import { mobileApi, sentName } from './api'
 import { KeyBar, type KeyBarApi, type KeyMode } from './KeyBar'
 import { desktopKeys, type DeskInput } from './keys'
@@ -53,6 +53,7 @@ type DeskMessage =
   | { t: 'keyboard' }
   | { t: 'side'; w: number }
   | { t: 'rotate' }
+  | { t: 'pip' }
   | { t: 'note'; text: string }
   | { t: 'close' }
 
@@ -264,6 +265,10 @@ export function DeskBar({ worker }: { worker: string }) {
         <div className="m-actions-row" role="toolbar" aria-label="Actions">
           {action('Exit', <IconClose size={20} />, () => post({ t: 'close' }), 'danger')}
           {action('Rotate', <IconRotate size={20} />, () => post({ t: 'rotate' }))}
+          {action('Floating window', <IconPiP size={20} />, () => {
+            setPanel('none')
+            post({ t: 'pip' })
+          })}
           {(info.displays?.length ?? 0) > 1 && action('Next screen', <IconDesktop size={20} />, () => swipeRef.current(1))}
           {action('Send file', <IconUpload size={20} />, () => fileInput.current?.click())}
           {action('Shortcuts', <IconKeyboardSwitch size={20} />, () => setPanel('shortcuts'))}

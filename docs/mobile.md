@@ -133,7 +133,7 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   as scan codes - `Desktop.Press`, internal/mobile/keys.go - text as
   Unicode; Win among the modifiers): tabs for the touch mode, all windows
   (Win+Tab), the keyboard and actions - a row of Exit, Rotate (the other
-  orientation, held), Next screen (with several), the system's shortcuts
+  orientation, held), Floating window, Next screen (with several), the system's shortcuts
   (by the worker's OS: Windows Ctrl+Alt+Del, Task Manager...; a Mac's
   Spotlight, Mission Control... - Win is Command there) and Settings -
   picture quality
@@ -147,7 +147,12 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   the right (the picture keeps the height). Top right, small: the stream's
   rate, its total and the time (the core's `Stats` every second; a tap
   adds frames per second and the quality); no close button over the
-  picture.- `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
+  picture. Floating window (an action): the picture alone in the system's
+  picture-in-picture over other apps, the stream kept - Android's
+  `enterPictureInPictureMode`, iOS's `AVPictureInPictureController` on the
+  sample-buffer layer the frames already go to (the app's audio background
+  mode keeps it running); its own controls bring the viewer back.
+- `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
   computer, for working on the UI.
 
 ## Phases
