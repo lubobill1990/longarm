@@ -73,6 +73,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     private int hotX, hotY;
     private TextView note;
     private WebView bar;
+    private static final int FILE_CHOOSER = 7;
+    private android.webkit.ValueCallback<Uri[]> fileCallback; // the bar's file picker, waiting
     private int barHeight; // px, as the page says (its CSS px are dp)
     private int sideWidth; // px: the bar as a column on the right (sideways), else 0 - along the bottom
     private TextView stats; // top right: the stream's rate, total, time (tap: more)
@@ -157,7 +159,22 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         w.setVerticalScrollBarEnabled(false);
         w.setHorizontalScrollBarEnabled(false);
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        w.addJavascriptInterface(new Object() {
+        // the bar's "Send file" (<input type=file>): the system's picker
+        w.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                android.content.Intent i = p.createIntent();
+                i.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                try {
+                    startActivityForResult(i, FILE_CHOOSER);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });        w.addJavascriptInterface(new Object() {
             @JavascriptInterface public void post(String json) { ui.post(() -> received(json)); }
         }, "LongarmDesk");
         String page = LongarmCorePlugin.pageURL;
@@ -756,6 +773,25 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         }
         tap(scan);
         return true;
+    }
+
+    @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
+        if (req != FILE_CHOOSER || fileCallback == null) {
+            super.onActivityResult(req, res, data);
+            return;
+        }
+        Uri[] picked = null;
+        if (res == RESULT_OK && data != null) {
+            android.content.ClipData clip = data.getClipData();
+            if (clip != null) {
+                picked = new Uri[clip.getItemCount()];
+                for (int i = 0; i < picked.length; i++) picked[i] = clip.getItemAt(i).getUri();
+            } else if (data.getData() != null) {
+                picked = new Uri[] {data.getData()};
+            }
+        }
+        fileCallback.onReceiveValue(picked);
+        fileCallback = null;
     }
 
     @Override protected void onDestroy() {

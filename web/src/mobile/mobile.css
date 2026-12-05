@@ -920,3 +920,10 @@
     white-space: nowrap;
   }
 }
+
+/* the key bar: an image on its way to the computer */
+:root[data-app="tray"] {
+  & .m-sending {
+    padding: 0 4px 6px;
+  }
+}
