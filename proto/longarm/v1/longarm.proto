@@ -1246,6 +1246,11 @@ message DesktopClientMessage {
 // bitrate_kbps).
 message DesktopQuality {
   string preset = 1;
+  // The viewer's own limits, over the preset (and auto's levels): at most
+  // this many lines, at most this bitrate; 0 = no limit. A worker that
+  // doesn't know them sends the preset's picture (DesktopStarted says).
+  int32 max_height = 2;
+  int32 max_kbps = 3;
 }
 
 message DesktopStart {

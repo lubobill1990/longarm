@@ -28,7 +28,14 @@ export interface DeskInfo {
   presets?: [string, string][]
   /** the worker's OS (NodeInfo.os): windows, darwin, linux */
   os?: string
+  /** the limits over the quality (the core's prefs deskHeight, deskKbps): lines, kbit/s; 0 none */
+  maxHeight?: number
+  maxKbps?: number
 }
+
+/** The settings sheet's limits: the picture's lines at most, the stream's kbit/s at most (0: none). */
+const HEIGHTS: [number, string][] = [[0, 'Full'], [1440, '1440p'], [1080, '1080p'], [720, '720p'], [540, '540p']]
+const KBPS: [number, string][] = [[0, 'No limit'], [8000, '8 Mbit/s'], [4000, '4 Mbit/s'], [2000, '2 Mbit/s'], [1000, '1 Mbit/s'], [500, '500 kbit/s']]
 
 export interface DeskState {
   mode?: 'trackpad' | 'touch'
@@ -178,6 +185,14 @@ export function DeskBar({ worker }: { worker: string }) {
 
   const info = state.info ?? {}
   const can = (x: string) => !!info.can?.includes(x)
+  // a limit: kept by the core (prefs), which asks the open desktop for it at once
+  const limit = (l: { maxHeight?: number; maxKbps?: number }) => {
+    optimistic((i) => ({ ...i, ...l }))
+    const p: Record<string, string> = {}
+    if (l.maxHeight !== undefined) p.deskHeight = l.maxHeight ? String(l.maxHeight) : ''
+    if (l.maxKbps !== undefined) p.deskKbps = l.maxKbps ? String(l.maxKbps) : ''
+    mobileApi.setPrefs(p).catch(() => {})
+  }
   const touch = state.mode === 'touch'
   const keyboardOn = kb !== 'none'
   // a button of the actions row: an icon (or keys) over its name
@@ -227,6 +242,30 @@ export function DeskBar({ worker }: { worker: string }) {
                 ))}
               </div>
             </div>
+          )}
+          {can('limits') && (
+            <>
+              <div className="m-sheet-row">
+                <div className="m-sheet-label">Resolution <span className="muted">· at most, over the quality</span></div>
+                <div className="m-chips">
+                  {HEIGHTS.map(([h, label]) => (
+                    <button key={h} className={`m-chip${(info.maxHeight ?? 0) === h ? ' on' : ''}`} onClick={() => limit({ maxHeight: h })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="m-sheet-row">
+                <div className="m-sheet-label">Bandwidth <span className="muted">· at most</span></div>
+                <div className="m-chips">
+                  {KBPS.map(([k, label]) => (
+                    <button key={k} className={`m-chip${(info.maxKbps ?? 0) === k ? ' on' : ''}`} onClick={() => limit({ maxKbps: k })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
           {(info.displays?.length ?? 0) > 1 && (
             <div className="m-sheet-row">

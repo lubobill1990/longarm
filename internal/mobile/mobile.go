@@ -63,6 +63,7 @@ type Core struct {
 	stopped atomic.Bool
 
 	prefsMu sync.Mutex // prefs.go
+	desks   sync.Map   // the open desktops (*Desktop): a change of their limits reaches them
 
 	mu     sync.Mutex
 	hubs   map[string]*hubState // by hub name (hubs.go)

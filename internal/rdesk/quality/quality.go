@@ -73,6 +73,14 @@ func Valid(preset string) error {
 	return fmt.Errorf("unknown quality %q (want one of %v)", preset, Presets())
 }
 
+// Lower is the smaller of two limits, 0 being none.
+func Lower(a, b int) int {
+	if a <= 0 || (b > 0 && b < a) {
+		return max(b, 0)
+	}
+	return a
+}
+
 // Size is w x h scaled down to at most maxHeight lines (0: unchanged),
 // even, keeping the aspect.
 func Size(w, h, maxHeight int) (int, int) {

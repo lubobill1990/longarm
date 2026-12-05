@@ -7593,8 +7593,13 @@ func (*DesktopClientMessage_Quality) isDesktopClientMessage_Msg() {}
 // "minimal". "" = the worker's default (the display's size, max_fps,
 // bitrate_kbps).
 type DesktopQuality struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Preset        string                 `protobuf:"bytes,1,opt,name=preset,proto3" json:"preset,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Preset string                 `protobuf:"bytes,1,opt,name=preset,proto3" json:"preset,omitempty"`
+	// The viewer's own limits, over the preset (and auto's levels): at most
+	// this many lines, at most this bitrate; 0 = no limit. A worker that
+	// doesn't know them sends the preset's picture (DesktopStarted says).
+	MaxHeight     int32 `protobuf:"varint,2,opt,name=max_height,json=maxHeight,proto3" json:"max_height,omitempty"`
+	MaxKbps       int32 `protobuf:"varint,3,opt,name=max_kbps,json=maxKbps,proto3" json:"max_kbps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7634,6 +7639,20 @@ func (x *DesktopQuality) GetPreset() string {
 		return x.Preset
 	}
 	return ""
+}
+
+func (x *DesktopQuality) GetMaxHeight() int32 {
+	if x != nil {
+		return x.MaxHeight
+	}
+	return 0
+}
+
+func (x *DesktopQuality) GetMaxKbps() int32 {
+	if x != nil {
+		return x.MaxKbps
+	}
+	return 0
 }
 
 type DesktopStart struct {
@@ -9560,9 +9579,12 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\x0fvirtual_display\x18\n" +
 	" \x01(\v2!.longarm.v1.DesktopVirtualDisplayH\x00R\x0evirtualDisplay\x126\n" +
 	"\aquality\x18\v \x01(\v2\x1a.longarm.v1.DesktopQualityH\x00R\aqualityB\x05\n" +
-	"\x03msg\"(\n" +
+	"\x03msg\"b\n" +
 	"\x0eDesktopQuality\x12\x16\n" +
-	"\x06preset\x18\x01 \x01(\tR\x06preset\"\x85\x02\n" +
+	"\x06preset\x18\x01 \x01(\tR\x06preset\x12\x1d\n" +
+	"\n" +
+	"max_height\x18\x02 \x01(\x05R\tmaxHeight\x12\x19\n" +
+	"\bmax_kbps\x18\x03 \x01(\x05R\amaxKbps\"\x85\x02\n" +
 	"\fDesktopStart\x12\x18\n" +
 	"\adisplay\x18\x01 \x01(\x05R\adisplay\x12\x16\n" +
 	"\x06codecs\x18\x02 \x03(\tR\x06codecs\x12\x17\n" +

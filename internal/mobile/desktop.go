@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -68,7 +69,9 @@ type Desktop struct {
 	mu     sync.Mutex
 	st     pb.RemoteDesktop_StreamClient
 	closed atomic.Bool
-	preset string      // the quality asked for last (a new stream starts with it); under mu
+	preset string // the quality asked for last (a new stream starts with it); under mu
+	maxH   int    // the limits over it (prefs deskHeight, deskKbps; 0: none); under mu
+	kbps   int
 	info   DesktopInfo // the settings as last told (Info); under mu
 }
 
@@ -82,6 +85,10 @@ type DesktopInfo struct {
 	Level    string               `json:"level"`   // auto's level now
 	Presets  [][2]string          `json:"presets"` // name, label
 	OS       string               `json:"os"`      // the worker's (NodeInfo.os): the bar's system shortcuts
+	// the limits asked for, over the quality: lines, kbit/s (0: none; the
+	// worker can "limits")
+	MaxHeight int `json:"maxHeight"`
+	MaxKbps   int `json:"maxKbps"`
 }
 
 type DesktopDisplayInfo struct {
@@ -131,7 +138,8 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		return nil, err
 	}
 	d := &Desktop{ctx: ctx, cancel: cancel, preset: o.Quality}
-	d.info.OS = c.workerOS(hub, worker)
+	d.maxH, d.kbps = c.limits()
+	d.info.OS, d.info.MaxHeight, d.info.MaxKbps = c.workerOS(hub, worker), d.maxH, d.kbps
 	var total, frames atomic.Int64 // what the stream brought, for Stats
 	go func() {
 		start := time.Now()
@@ -153,9 +161,7 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		d.mu.Lock()
 		start := &pb.DesktopStart{Display: int32(o.Display), Codecs: []string{"h264"}, MaxFps: int32(o.MaxFPS),
 			BitrateKbps: int32(o.BitrateKbps), ViewOnly: o.ViewOnly}
-		if d.preset != "" {
-			start.Quality = &pb.DesktopQuality{Preset: d.preset}
-		}
+		start.Quality = d.qualityLocked()
 		d.mu.Unlock()
 		cn, err := c.conn(ctx, hub, worker) // a new one after Reconnect or a lost link
 		if err != nil {
@@ -174,7 +180,9 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		return nil, err
 	}
 	d.st = st
+	c.desks.Store(d, ev)
 	go func() {
+		defer c.desks.Delete(d)
 		var switching bool
 		for {
 			d.mu.Lock()
@@ -329,9 +337,67 @@ func (d *Desktop) SetQuality(preset string) error {
 	}
 	d.mu.Lock()
 	d.preset = preset
+	q := d.qualityLocked()
 	d.mu.Unlock()
-	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Quality{Quality: &pb.DesktopQuality{Preset: preset}}})
+	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Quality{Quality: q}})
 	return nil
+}
+
+// qualityLocked is what the worker is asked for: the preset and the
+// limits (each message sets both). nil: neither.
+func (d *Desktop) qualityLocked() *pb.DesktopQuality {
+	if d.preset == "" && d.maxH == 0 && d.kbps == 0 {
+		return nil
+	}
+	return &pb.DesktopQuality{Preset: d.preset, MaxHeight: int32(d.maxH), MaxKbps: int32(d.kbps)}
+}
+
+// setLimits asks for other limits (a new picture follows: Started).
+func (d *Desktop) setLimits(ev DesktopEvents, maxH, kbps int) {
+	d.mu.Lock()
+	if d.maxH == maxH && d.kbps == kbps {
+		d.mu.Unlock()
+		return
+	}
+	d.maxH, d.kbps = maxH, kbps
+	q := d.qualityLocked()
+	d.mu.Unlock()
+	if q == nil {
+		q = &pb.DesktopQuality{}
+	}
+	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Quality{Quality: q}})
+	d.tell(ev, func(i *DesktopInfo) { i.MaxHeight, i.MaxKbps = maxH, kbps })
+}
+
+// The limits' prefs: the picture's lines at most, kbit/s at most (none:
+// no limit). The page's settings sheet sets them; they're kept for every
+// desktop.
+const (
+	prefDeskHeight = "deskHeight"
+	prefDeskKbps   = "deskKbps"
+)
+
+// limits are the prefs' (0: none).
+func (c *Core) limits() (maxH, kbps int) {
+	c.prefsMu.Lock()
+	p := c.loadPrefs()
+	c.prefsMu.Unlock()
+	return limitsOf(p)
+}
+
+func limitsOf(p map[string]string) (maxH, kbps int) {
+	maxH, _ = strconv.Atoi(p[prefDeskHeight])
+	kbps, _ = strconv.Atoi(p[prefDeskKbps])
+	return max(maxH, 0), max(kbps, 0)
+}
+
+// limitsChanged: the prefs p changed them; to the open desktops.
+func (c *Core) limitsChanged(p map[string]string) {
+	maxH, kbps := limitsOf(p)
+	c.desks.Range(func(k, v any) bool {
+		go k.(*Desktop).setLimits(v.(DesktopEvents), maxH, kbps)
+		return true
+	})
 }
 
 // SetOption turns a desktop option on or off: "privacy" (the worker's own

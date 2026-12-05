@@ -80,7 +80,7 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 		s.fps = defaultFPS
 	}
 	s.fps = min(s.fps, maxFPS)
-	s.setQuality(start.GetQuality().GetPreset())
+	s.setQuality(start.GetQuality())
 	if !start.GetViewOnly() {
 		in, err := screen.NewInjector()
 		if err != nil {
@@ -144,6 +144,8 @@ type session struct {
 	preset  string           // DesktopQuality.preset asked for ("" = the default)
 	adapter *quality.Adapter // preset "auto"
 	level   quality.Level    // the level in force (preset "" : zero)
+	maxH    int              // the viewer's limits over it (DesktopQuality.max_height, max_kbps; 0: none)
+	maxKbps int
 
 	sendMu sync.Mutex       // frames and clipboard text come from two goroutines
 	clip   screen.Clipboard // nil: no clipboard here
@@ -270,14 +272,17 @@ func (s *session) setOptions(o *pb.DesktopOptions) {
 }
 
 // setQuality takes the preset the viewer asked for (unknown: the
-// default); the capture loop opens the picture again at its size.
-func (s *session) setQuality(preset string) {
+// default) and its limits; the capture loop opens the picture again at
+// its size.
+func (s *session) setQuality(q *pb.DesktopQuality) {
+	preset := q.GetPreset()
 	if quality.Valid(preset) != nil {
 		preset = ""
 	}
 	s.qMu.Lock()
 	defer s.qMu.Unlock()
 	s.preset, s.adapter, s.level = preset, nil, quality.Level{}
+	s.maxH, s.maxKbps = max(int(q.GetMaxHeight()), 0), max(int(q.GetMaxKbps()), 0)
 	switch preset {
 	case "":
 	case quality.Auto:
@@ -448,7 +453,8 @@ func sessionsPB() []*pb.DesktopSession {
 
 // can: what this worker offers (DesktopStarted.can).
 func (s *session) can() []string {
-	out := []string{"quality"}
+	// limits: the viewer's own (DesktopQuality.max_height, max_kbps)
+	out := []string{"quality", "limits"}
 	if runtime.GOOS == "windows" { // elsewhere: todo/remote-desktop.md
 		out = append(out, "privacy", "lock_on_leave")
 	}
@@ -511,7 +517,7 @@ func (s *session) recv(ctx context.Context) error {
 			s.display.Store(v.SwitchDisplay)
 			signal(s.switchCh)
 		case *pb.DesktopClientMessage_Quality:
-			s.setQuality(v.Quality.GetPreset())
+			s.setQuality(v.Quality)
 			signal(s.switchCh) // a new picture: its size, rate and bitrate
 		case *pb.DesktopClientMessage_Input:
 			if s.in != nil {
@@ -593,9 +599,9 @@ func (s *session) open() (*pipeline, error) {
 	w, h := src.Size()
 	p.sw, p.sh = w&^1, h&^1
 	s.qMu.Lock()
-	preset, level := s.preset, s.level
+	preset, level, maxH, maxKbps := s.preset, s.level, s.maxH, s.maxKbps
 	s.qMu.Unlock()
-	p.w, p.h = quality.Size(p.sw, p.sh, level.MaxHeight)
+	p.w, p.h = quality.Size(p.sw, p.sh, quality.Lower(level.MaxHeight, maxH))
 	if p.w != p.sw || p.h != p.sh {
 		p.sc = newScaler(p.sw, p.sh, p.w, p.h)
 	}
@@ -606,6 +612,9 @@ func (s *session) open() (*pipeline, error) {
 	}
 	if bitrate <= 0 {
 		bitrate = min(max(p.w*p.h*2, 2_000_000), 20_000_000)
+	}
+	if maxKbps > 0 {
+		bitrate = min(bitrate, maxKbps*1000)
 	}
 	want := s.start.GetCodecs()
 	if len(want) == 0 {
