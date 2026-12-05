@@ -70,6 +70,8 @@ export interface DeskState {
   swipe?: number
   /** an event: four fingers swiped up (1: all windows) or down (-1: the desktop) */
   swipeUp?: number
+  /** an event: a tap on the picture while the panel is open - it closes (the tap doesn't reach the computer) */
+  closePanel?: boolean
 }
 
 type DeskMessage =
@@ -91,6 +93,8 @@ type DeskMessage =
 declare global {
   interface Window {
     longarmDesk?: (s: DeskState) => void
+    /** Android's Back: true when the bar took it (a page back, the panel or the keyboard closed) */
+    longarmDeskBack?: () => boolean
     LongarmDesk?: { post(json: string): void }
     webkit?: { messageHandlers?: Record<string, { postMessage(m: unknown): void }> }
   }
@@ -129,6 +133,7 @@ export function DeskBar({ worker }: { worker: string }) {
   useEffect(() => {
     window.longarmDesk = (s) => {
       if (s.swipe) return swipeRef.current(s.swipe)
+      if (s.closePanel) return setPage('none')
       if (s.swipeUp) {
         // as a touchpad's four fingers: up all windows, down the desktop
         const k = s.swipeUp > 0 ? allWindowsKey(osRef.current) : desktopKey(osRef.current)
@@ -165,6 +170,30 @@ export function DeskBar({ worker }: { worker: string }) {
     tell()
     return () => ro.disconnect()
   }, [side, page === 'none'])
+  // the sheet keeps its first page's height on the others (its top doesn't jump)
+  const firstH = useRef(0)
+  useLayoutEffect(() => {
+    if (page === 'actions' && panel.current) firstH.current = panel.current.offsetHeight
+  }, [page])
+  // Android's Back: a page of the panel back, the panel closed, the keyboard down - else the viewer asks to leave
+  const backRef = useRef<() => boolean>(() => false)
+  backRef.current = () => {
+    if (page !== 'none') {
+      setPage(page === 'actions' ? 'none' : 'actions')
+      return true
+    }
+    if (kb !== 'none') {
+      api.current?.hide()
+      return true
+    }
+    return false
+  }
+  useEffect(() => {
+    window.longarmDeskBack = () => backRef.current()
+    return () => {
+      window.longarmDeskBack = undefined
+    }
+  }, [])
   const onMode = useCallback((m: KeyMode) => {
     setKb(m)
     if (m !== 'none') setPage('none')
@@ -231,6 +260,31 @@ export function DeskBar({ worker }: { worker: string }) {
     if (l.maxKbps !== undefined) p.deskKbps = l.maxKbps ? String(l.maxKbps) : ''
     mobileApi.setPrefs(p).catch(() => {})
   }
+  // the resolution: the computer's own display, or a virtual one - this
+  // phone's shape (its points ×2: the phone's pixels at 100 % make text
+  // unreadable), turned with the phone when it follows; or a fixed size
+  const [vd, setVd] = useState<string>('off')
+  const [follow, setFollow] = useState(true)
+  const phoneSize = (landscape: boolean): [number, number] => {
+    const long = Math.max(screen.width, screen.height) * 2
+    const short = Math.min(screen.width, screen.height) * 2
+    const even = (n: number) => Math.round(n / 2) * 2
+    return landscape ? [even(long), even(short)] : [even(short), even(long)]
+  }
+  const chooseVd = (v: string, landscape = !!state.landscape) => {
+    setVd(v)
+    const [w, h] = v === 'phone' ? phoneSize(landscape) : (v.split('x').map(Number) as [number, number])
+    post({ t: 'note', text: v === 'off' ? "This computer's display" : `Adding a ${w}×${h} display… a few seconds` })
+    mobileApi.virtualDisplay(worker, v !== 'off', w || 0, h || 0).catch((e) => post({ t: 'note', text: e instanceof Error ? e.message : String(e) }))
+  }
+  // turned with the phone: the virtual display turns too (the worker has both sizes: at once)
+  const turned = useRef(state.landscape)
+  useEffect(() => {
+    if (turned.current === state.landscape) return
+    turned.current = state.landscape
+    if (vd === 'phone' && follow) chooseVd('phone', !!state.landscape)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.landscape])
   const touch = state.mode === 'touch'
   const keyboardOn = kb !== 'none'
   const displays = info.displays ?? []
@@ -296,7 +350,7 @@ export function DeskBar({ worker }: { worker: string }) {
         </div>
         <div className="m-hint">{touch ? 'A tap clicks where you tap; drag to drag.' : 'Move the pointer as on a touchpad; a tap clicks where it is.'}</div>
         <div className="m-list">
-          {row('Picture', <IconImage size={18} />, () => setPage('picture'), quality)}
+          {row('Picture', <IconImage size={18} />, () => setPage('picture'), quality || (can('limits') ? undefined : 'update Longarm there'))}
           {row('Screen', <IconDesktop size={18} />, () => setPage('screen'), displays.length > 1 ? `${(displays.findIndex((d) => d.index === info.display) + 1) || 1} of ${displays.length}` : undefined)}
           {(can('privacy') || can('lock_on_leave')) && row('Security', <IconShield size={18} />, () => setPage('security'), info.options?.privacy ? 'Privacy on' : undefined)}
         </div>
@@ -320,7 +374,7 @@ export function DeskBar({ worker }: { worker: string }) {
         {can('limits') ? (
           <>
             <div className="m-field">
-              <div className="m-field-label">Resolution <span className="muted">· at most</span></div>
+              <div className="m-field-label">Stream size <span className="muted">· at most (the computer's resolution: Screen)</span></div>
               {chips(HEIGHTS, (v) => (info.maxHeight ?? 0) === v, (v) => limit({ maxHeight: v }))}
             </div>
             <div className="m-field">
@@ -336,6 +390,27 @@ export function DeskBar({ worker }: { worker: string }) {
     screen: () => (
       <>
         {head('Screen')}
+        {can('virtual_display') ? (
+          <div className="m-field">
+            <div className="m-field-label">
+              Resolution <span className="muted">· a virtual display while you're connected</span>
+            </div>
+            {chips(
+              [
+                ['off', "This computer's"],
+                ['phone', 'Fit this phone'],
+                ['1280x720', '1280×720'],
+                ['1920x1080', '1920×1080'],
+                ['2560x1440', '2560×1440'],
+              ],
+              (v) => vd === v,
+              (v) => chooseVd(v),
+            )}
+            {vd === 'phone' && <Toggle label="Turn with the phone" note="Held sideways, the display is too" on={follow} set={setFollow} />}
+          </div>
+        ) : (
+          <div className="m-hint">Resolution: a virtual display needs the Longarm Desktop service on Windows 10 2004 or newer there.</div>
+        )}
         {displays.length > 1 && (
           <div className="m-list">
             {displays.map((d, n) => row(`Screen ${n + 1}`, <IconDesktop size={18} />, () => showDisplay(n), `${d.width}×${d.height}${info.display === d.index ? ' · shown' : ''}`, false))}
@@ -343,9 +418,13 @@ export function DeskBar({ worker }: { worker: string }) {
         )}
         <div className="m-field">
           <div className="m-field-label">
-            Four fingers, swiped sideways{four === 'screens' && displays.length < 2 ? <span className="muted"> · one screen here: workspaces</span> : null}
+            Four fingers, swiped sideways
           </div>
-          {chips<'screens' | 'workspaces'>([['screens', 'Switch screens'], ['workspaces', 'Switch workspaces']], (v) => four === v, chooseFour)}
+          {displays.length > 1 ? (
+            chips<'screens' | 'workspaces'>([['screens', 'Switch screens'], ['workspaces', 'Switch workspaces']], (v) => four === v, chooseFour)
+          ) : (
+            <div className="m-hint">One screen here: they switch workspaces.</div>
+          )}
         </div>
         <div className="m-hint">Four fingers up: all windows. Down: the desktop.</div>
       </>
@@ -364,7 +443,19 @@ export function DeskBar({ worker }: { worker: string }) {
         {head('System shortcuts')}
         <div className="m-list">
           {shortcutsFor(os).map((s) =>
-            row(s.label, null, () => (s.cad ? post({ t: 'cad' }) : post({ t: 'key', key: s.key, mods: s.mods })), <span className="m-sc-keys">{s.keys}</span>, false),
+            row(
+              s.label,
+              null,
+              () => {
+                // what closes or locks something asks first: the list is under a thumb
+                if (s.danger && !confirm(`${s.label}? (${s.keys} on the computer)`)) return
+                if (s.cad) post({ t: 'cad' })
+                else post({ t: 'key', key: s.key, mods: s.mods })
+                post({ t: 'note', text: s.label })
+              },
+              <span className="m-sc-keys">{s.keys}</span>,
+              false,
+            ),
           )}
         </div>
       </>
@@ -372,8 +463,14 @@ export function DeskBar({ worker }: { worker: string }) {
   }
 
   const tabs = [
-    ['All windows', <IconWindows size={22} />, false, () => post({ t: 'key', ...allWindowsKey(os) })],
-    ['Desktop', <IconShowDesktop size={22} />, false, () => post({ t: 'key', ...desktopKey(os) })],
+    ['All windows', <IconWindows size={22} />, false, () => {
+      post({ t: 'key', ...allWindowsKey(os) })
+      post({ t: 'note', text: 'All windows' })
+    }],
+    ['Desktop', <IconShowDesktop size={22} />, false, () => {
+      post({ t: 'key', ...desktopKey(os) })
+      post({ t: 'note', text: 'The desktop (again: the windows back)' })
+    }],
     [
       'Keyboard',
       <IconKeyboard size={22} />,
@@ -400,7 +497,7 @@ export function DeskBar({ worker }: { worker: string }) {
   return (
     <div className={`m-desk${side ? ' side' : ''}`} ref={root}>
       {page !== 'none' && (
-        <div className="m-panel" ref={panel} style={side ? undefined : { maxHeight: Math.round(Math.max(screen.width, screen.height) * 0.55) }}>
+        <div className="m-panel" ref={panel} style={side ? undefined : { maxHeight: Math.round(Math.max(screen.width, screen.height) * 0.55), minHeight: page === 'actions' ? undefined : firstH.current || undefined }}>
           {pages[page]()}
         </div>
       )}
@@ -469,6 +566,8 @@ interface SysShortcut {
   mods: string
   /** Ctrl+Alt+Del: the secure attention sequence, not keys */
   cad?: boolean
+  /** it closes or locks something: asked first */
+  danger?: boolean
 }
 
 /**
@@ -477,35 +576,35 @@ interface SysShortcut {
  * mackeys.go).
  */
 export function shortcutsFor(os?: string): SysShortcut[] {
-  const k = (label: string, keys: string, key: string, mods = ''): SysShortcut => ({ label, keys, key, mods })
+  const k = (label: string, keys: string, key: string, mods = '', danger = false): SysShortcut => ({ label, keys, key, mods, danger })
   if (os === 'darwin')
     return [
       k('Spotlight', '⌘ Space', 'space', 'win'),
       k('Switch app', '⌘ Tab', 'tab', 'win'),
       k('Mission Control', '⌃ ↑', 'up', 'ctrl'),
-      k('Close window', '⌘ W', 'w', 'win'),
-      k('Quit app', '⌘ Q', 'q', 'win'),
+      k('Close window', '⌘ W', 'w', 'win', true),
+      k('Quit app', '⌘ Q', 'q', 'win', true),
       k('Force quit', '⌥⌘ Esc', 'esc', 'alt,win'),
       k('Screenshot', '⇧⌘ 4', '4', 'shift,win'),
-      k('Lock screen', '⌃⌘ Q', 'q', 'ctrl,win'),
+      k('Lock screen', '⌃⌘ Q', 'q', 'ctrl,win', true),
     ]
   if (os === 'linux')
     return [
       k('Activities', 'Super', 'win'),
       k('Switch window', 'Alt Tab', 'tab', 'alt'),
-      k('Close window', 'Alt F4', 'f4', 'alt'),
+      k('Close window', 'Alt F4', 'f4', 'alt', true),
       k('Terminal', 'Ctrl Alt T', 't', 'ctrl,alt'),
-      k('Lock screen', 'Super L', 'l', 'win'),
+      k('Lock screen', 'Super L', 'l', 'win', true),
     ]
   return [
     { label: 'Ctrl+Alt+Del', keys: 'Ctrl Alt Del', key: '', mods: '', cad: true },
     k('Task Manager', 'Ctrl ⇧ Esc', 'esc', 'ctrl,shift'),
     k('Switch window', 'Alt Tab', 'tab', 'alt'),
-    k('Close window', 'Alt F4', 'f4', 'alt'),
+    k('Close window', 'Alt F4', 'f4', 'alt', true),
     k('Explorer', 'Win E', 'e', 'win'),
     k('Run', 'Win R', 'r', 'win'),
     k('Screenshot', 'Win ⇧ S', 's', 'shift,win'),
-    k('Lock', 'Win L', 'l', 'win'),
+    k('Lock', 'Win L', 'l', 'win', true),
     k('Settings', 'Win I', 'i', 'win'),
   ]
 }

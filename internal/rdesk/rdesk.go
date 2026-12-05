@@ -342,7 +342,16 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 	if m.W <= 0 || m.H <= 0 {
 		m = vdisplay.Mode{W: 1920, H: 1080}
 	}
-	name, err := vdisplay.Enable(m)
+	// on already (the viewer turned, or asks another size): a new mode,
+	// at once when the driver has it
+	s.optMu.Lock()
+	on := s.vdisp
+	s.optMu.Unlock()
+	enable := vdisplay.Enable
+	if on {
+		enable = vdisplay.Resize
+	}
+	name, err := enable(m)
 	if err != nil {
 		s.log.Info("remote desktop: virtual display", "err", err)
 		s.send(&pb.DesktopServerMessage{Msg: &pb.DesktopServerMessage_State{State: &pb.DesktopState{

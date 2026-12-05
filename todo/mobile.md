@@ -1,10 +1,17 @@
 # The phone app (docs/mobile.md)
 
-## The desktop: clipboard, sound, sessions, virtual displays
+## The desktop: clipboard, sound, sessions, UU's other features
 
-The phone viewer has no clipboard sync, no sound or microphone, no
-Windows session switch and no virtual display (the display switch,
-privacy mode and lock on leave are in the bar's settings). On Android,
+The phone viewer has no clipboard sync (copy from the computer), no sound
+or microphone, no Windows session switch (the display switch, a virtual
+display, privacy mode and lock on leave are in the bar's pages). UU
+Remote's that it lacks: a virtual mouse (a floating button with left /
+right halves and a scroll strip - the precise right-click in Touch
+mode), view only (DesktopStart.view_only: a reconnect), Lock / Restart /
+Shut down as system operations (a worker call, not keys - Win+L is
+refused as injected input), tablet touch mode (InjectTouchInput on the
+worker). Sideways with the keyboard up the picture is small: it could
+fill the width and follow the pointer above the keyboard. On Android,
 opening the app from its icon while the viewer is open closes the viewer
 (MainActivity is singleTask). Start from internal/mobile/desktop.go (the
 stream's other messages are dropped there), DeskBar.tsx's settings sheet

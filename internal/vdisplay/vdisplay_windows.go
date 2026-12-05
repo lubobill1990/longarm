@@ -100,6 +100,14 @@ func enable(m Mode) (string, error) {
 	}
 }
 
+func resize(m Mode) (string, error) {
+	m = clamp(m)
+	if name := attachedDisplay(); name != "" && setMode(name, m) == nil {
+		return name, nil
+	}
+	return enable(m)
+}
+
 func disable() error {
 	set, dev, err := findDevice()
 	if err != nil {

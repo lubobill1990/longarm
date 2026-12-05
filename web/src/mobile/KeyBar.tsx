@@ -56,6 +56,7 @@ export function KeyBar({
   const [locked, setLocked] = useState<Mods>({}) // a double tap: held until tapped again
   const [caps, setCaps] = useState(false)
   const [text, setText] = useState('')
+  const [pasteHint, setPasteHint] = useState(false) // compose opened for a paste the page can't read itself
   const [shortcuts, setShortcuts] = useShortcuts()
   const imageInput = useRef<HTMLInputElement>(null)
   const [sending, setSending] = useState('')
@@ -232,6 +233,7 @@ export function KeyBar({
       const t = await navigator.clipboard.readText()
       if (t) keys.paste(t)
     } catch {
+      setPasteHint(true)
       setMode('compose') // no clipboard access here: paste into the box
     }
   }
@@ -322,21 +324,40 @@ export function KeyBar({
       {mode === 'compose' && (
         // a bubble: the text, cancel at its bottom left, send at its bottom right
         <div className="m-compose">
-          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={desktop ? 'Type or paste, then send it to the desktop' : 'Type or paste, then send it to the terminal'} rows={3} />
+          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={pasteHint ? 'Paste here: touch and hold, then Paste' : desktop ? 'Type or paste, then send it to the desktop' : 'Type or paste, then send it to the terminal'} rows={3} />
           <div className="m-compose-actions">
-            <button className="m-icon small" aria-label="Cancel" onClick={() => setMode('none')}>
+            <button className="m-icon small" aria-label="Cancel" onClick={() => {
+              setPasteHint(false)
+              setMode('none')
+            }}>
               <IconClose size={14} />
+            </button>
+            <span className="m-spacer" />
+            {/* Insert: the text alone (look it over, Enter runs it); Send: and Enter */}
+            <button
+              className="m-btn small"
+              disabled={!text}
+              onClick={() => {
+                keys.paste(text)
+                setText('')
+                setPasteHint(false)
+                systemKeyboard() // on typing (Enter runs it)
+              }}
+            >
+              Insert
             </button>
             <button
               className="m-btn small primary"
               disabled={!text}
               onClick={() => {
                 keys.paste(text)
+                keys.key('enter', {})
                 setText('')
-                systemKeyboard() // on typing (Enter runs it)
+                setPasteHint(false)
+                setMode('none')
               }}
             >
-              Send
+              Send ↵
             </button>
           </div>
         </div>
@@ -356,9 +377,10 @@ export function KeyBar({
             {mod('Ctrl', 'ctrl')}
             {desktop && mod('Win', 'win')}
             {btn('Ctrl+C', () => keys.key('c', { ctrl: true }))}
+            {shortcuts.map((sc) => btn(shortcutLabel(sc), () => keys.key(sc.key, modsOf(sc)), { cls: 'mine' }))}
+            {btn('Compose', () => setMode(mode === 'compose' ? 'none' : 'compose'), { icon: <IconCompose size={19} />, round: true, on: mode === 'compose', title: 'Compose: type or paste a text, send it at once' })}
             {btn('Paste', pasteClipboard, { icon: <IconPaste size={18} />, round: true, title: "Paste the phone's clipboard" })}
             {upload && btn('Image', () => imageInput.current?.click(), { icon: <IconImage size={18} />, round: true, title: 'An image from the phone: sent to the computer, its path pasted (Claude Code, Copilot CLI take it)' })}
-            {shortcuts.map((sc) => btn(shortcutLabel(sc), () => keys.key(sc.key, modsOf(sc)), { cls: 'mine' }))}
             {btn('Your keys', () => {
               setMode(mode === 'shortcuts' ? 'none' : 'shortcuts') // first: the blur that follows is ours
               ime.current?.blur()
@@ -366,7 +388,6 @@ export function KeyBar({
           </div>
         </div>
         <div className="m-keys-fixed">
-          {btn('Compose', () => setMode(mode === 'compose' ? 'none' : 'compose'), { icon: <IconCompose size={19} />, round: true, on: mode === 'compose', title: 'Compose: type or paste a text, send it at once' })}
           {btn('Switch keyboard', mode === 'keys' ? systemKeyboard : appKeyboard, { icon: <IconKeyboardSwitch size={20} />, round: true, on: mode === 'keys', title: "The phone's keyboard / the function keys" })}
           {mode !== 'none'
             ? btn('Hide the keyboard', hide, { icon: <IconKeyboard chevron="down" size={20} />, round: true })
@@ -387,7 +408,7 @@ export function KeyBar({
             </div>
             <div className="m-krow">
               {letters('zxcvbnm')}
-              {btn('Space', char(' ', ' '), { wide: 2 })}
+              {btn('Space', char(' ', ' '), { wide: 3 })}
               {btn('Enter', key('enter'), { wide: 2 })}
             </div>
           </div>
