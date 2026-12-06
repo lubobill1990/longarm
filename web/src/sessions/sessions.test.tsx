@@ -368,6 +368,26 @@ describe('TerminalView', () => {
     expect(FakeWebSocket.all).toHaveLength(1)
   })
 
+  it('sets its size again when typed into (another attached terminal may have changed it), at most every 2 s', () => {
+    vi.useFakeTimers()
+    render(<TerminalView worker="cpc-a" session="agent1" visible={false} />)
+    const ws = FakeWebSocket.all[0]
+    const t = fake.terms[0]
+    act(() => {
+      ws.open()
+      ws.text({ type: 'started', session: { name: 'agent1' } })
+    })
+    const resizes = () => ws.sent.filter((x) => typeof x === 'string' && x.includes('"resize"')).length
+    const before = resizes()
+    t.input!(new TextEncoder().encode('a'))
+    t.input!(new TextEncoder().encode('b'))
+    expect(resizes()).toBe(before + 1)
+    vi.advanceTimersByTime(2500)
+    t.input!(new TextEncoder().encode('c'))
+    expect(resizes()).toBe(before + 2)
+    vi.useRealTimers()
+  })
+
   it('re-attaches with backoff when the connection is lost', () => {
     vi.useFakeTimers()
     render(<TerminalView worker="cpc-a" session="agent1" visible={false} />)

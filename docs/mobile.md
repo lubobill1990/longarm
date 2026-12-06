@@ -83,7 +83,10 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   a new size once it settles (compose and your keys float over the
   terminal: no resize - each redraws a full-screen program); keys typed
   while it reconnects wait and go then, and it reconnects at once when the
-  network or the app comes back. Compose: Insert (the text) or Send ↵ (and
+  network or the app comes back; typing sets the session's size to the
+  phone's again (a computer attached to the same session may have made it
+  its own width - Claude Code then laid its input out for that one and it
+  ran off the phone's screen). Compose: Insert (the text) or Send ↵ (and
   Enter). A modifier: a tap for the next key, a double tap locks it.
   The machine page: the start tiles (Desktop, New terminal, Claude Code,
   Copilot CLI), the agents running there, an offline machine said so.
