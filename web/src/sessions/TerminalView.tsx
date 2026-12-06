@@ -12,7 +12,8 @@ type Status = { kind: 'connecting' } | { kind: 'live' } | { kind: 'retry'; why: 
  * frames both ways, resize on fit). The session's replay restores the
  * screen on every (re)connect; a lost connection re-attaches with backoff
  * (at once when the network or the page comes back; keys typed meanwhile
- * wait and go then); the program's end shows "session ended (code N)".
+ * wait and go then); typing sets the session's size to this terminal's
+ * again (another attached terminal may have changed it); the program's end shows "session ended (code N)".
  * The session hears a new size once it settles (a panel opened and closed
  * at once sends nothing: each resize redraws a full-screen program).
  * Unmounting detaches.
@@ -76,8 +77,20 @@ export function TerminalView({
     // keys while it reconnects: kept (a little), sent once it's back
     let live = false
     let queued: Uint8Array<ArrayBuffer>[] = []
+    // the session has one size, the last one an attached terminal sent: a
+    // computer's attached too, it may be its width - the one typed into sets
+    // it again (at most every 2 s; the same size changes nothing), else
+    // Claude Code lays out its input for the other width and it runs off
+    let asserted = 0
     const input = (b: Uint8Array<ArrayBuffer>) => {
-      if (live && conn.current) return conn.current.input(b)
+      if (live && conn.current) {
+        if (Date.now() - asserted > 2000) {
+          const sz = t.size()
+          conn.current.resize(sz.cols, sz.rows)
+          asserted = Date.now()
+        }
+        return conn.current.input(b)
+      }
       if (queued.reduce((n, q) => n + q.length, 0) < 4096) queued.push(b)
     }
     t.onInput(input)
