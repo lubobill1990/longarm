@@ -1217,23 +1217,62 @@
 /* the terminal's title: it opens the switcher (Terminals: recent, every
    machine's); its line under it: the connection's time and data */
 :root[data-app="tray"] {
+  /* a pill with a chevron: it plainly opens something */
   & .m-app .m-title-btn {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     max-width: 100%;
     height: auto;
-    padding: 2px 8px;
+    padding: 4px 8px 4px 12px;
     border: 0;
-    border-radius: 10px;
-    background: transparent;
+    border-radius: 14px;
+    background: var(--m-fill);
     color: var(--text);
     font: inherit;
     font-weight: 600;
     -webkit-tap-highlight-color: transparent;
   }
   & .m-app .m-title-btn:active {
-    background: var(--m-fill);
+    background: var(--m-fill-down);
+  }
+  & .m-title-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .m-title-chev {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--m-fill-down);
+    transform: rotate(90deg);
+  }
+  /* the terminals opened, in order: which one this is (a swipe along the header goes to the others) */
+  & .m-ring {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+  & .m-ring i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.35;
+  }
+  & .m-ring i[data-on] {
+    opacity: 1;
+    background: var(--accent);
+  }
+  & .m-swipe {
+    touch-action: pan-y;
   }
   & .m-caret {
     font-size: 11px;

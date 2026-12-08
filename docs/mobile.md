@@ -91,11 +91,13 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   Another terminal from a terminal: its title (▾) opens Terminals - the
   ones used lately, then every machine online with its sessions and New
   terminal (the switch replaces the page: Back goes where it went); a
-  swipe along the header goes to the next / previous one kept. Kept: a
+  swipe along the header goes along the terminals opened, in the order
+  they were (8 at most; dots under the title: which one) - to the left
+  the next, to the right the one before, round at either end. Kept: a
   terminal left stays connected, hidden, 5 minutes (4 at most, the one
   left longest ago goes first) - back at once, scrolled where it was; a
-  green dot in Terminals. The header's line: the connection's time and
-  what came in (a tap: the rate, what went out), counted in the page.
+  green dot in Terminals. The connection's time and data are in the ⋯
+  menu only (numbers moving under the title were a distraction).
   The terminal's ⋯: its name (a title the worker keeps - Sessions.SetTitle,
   a file in the session's directory; shown on the phone, in the tray's
   sessions list; the session's name stays its address), the font size,

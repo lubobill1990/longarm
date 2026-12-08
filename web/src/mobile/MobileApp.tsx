@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { LongarmSession } from '../api/sessions'
 import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
-import { IconBack, IconClose, IconDesktop, IconMore, IconPaste, IconPlus, IconTerminal, IconTheme } from '../components/icons'
+import { IconBack, IconChevron, IconClose, IconDesktop, IconMore, IconPaste, IconPlus, IconTerminal, IconTheme } from '../components/icons'
 import { fmtLastSeen, poolMachines } from '../lib/machines'
 import { TerminalView, type Traffic } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
@@ -225,8 +225,11 @@ function Header({
       )}
       <div className="m-title">
         {onTitle ? (
-          <button className="m-name m-title-btn" onClick={onTitle}>
-            {title} <span className="m-caret">▾</span>
+          <button className="m-name m-title-btn" onClick={onTitle} aria-haspopup="dialog">
+            <span className="m-title-text">{title}</span>
+            <span className="m-title-chev" aria-hidden>
+              <IconChevron size={12} />
+            </span>
           </button>
         ) : (
           <div className="m-name">{title}</div>
@@ -671,6 +674,10 @@ const termKey = (t: { worker: string; session: string }) => t.worker + '/' + t.s
 /** The terminals used lately, the latest first (the switcher's Recent): kept across pages. */
 let recentTerms: { worker: string; session: string; title?: string }[] = []
 
+/** The terminals opened, in that order: a swipe along a terminal's header goes along it (dots under its title). */
+let ringTerms: { worker: string; session: string }[] = []
+const RING_MAX = 8
+
 function useKeptTerminals(route: Route): Kept[] {
   const [kept, setKept] = useState<Kept[]>([])
   const active = route.kind === 'terminal' ? termKey(route) : ''
@@ -691,6 +698,11 @@ function useKeptTerminals(route: Route): Kept[] {
       }
       return next
     })
+    // the swipe's order: the terminals opened, in the order they were (8 at most: the oldest goes)
+    if (route.kind === 'terminal' && !ringTerms.some((t) => termKey(t) === active)) {
+      ringTerms = [...ringTerms, { worker: route.worker, session: route.session }]
+      if (ringTerms.length > RING_MAX) ringTerms = ringTerms.slice(-RING_MAX)
+    }
     if (route.kind === 'terminal') recentTerms = [{ worker: route.worker, session: route.session }, ...recentTerms.filter((t) => termKey(t) !== active)].slice(0, 12)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
@@ -886,7 +898,14 @@ function TermMenu(p: {
   rate: number
   onCopy: () => void
   onClose: () => void
+  /** open / closed: the terminal redraws the connection's numbers every second only while it's open */
+  onOpen?: (open: boolean) => void
 }) {
+  const onOpen = p.onOpen
+  useEffect(() => {
+    onOpen?.(true)
+    return () => onOpen?.(false)
+  }, [onOpen])
   const [name, setName] = useState(p.title)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -1074,10 +1093,12 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
     if (!active) kb.current?.hide()
   }, [active])
   const [switching, setSwitching] = useState(false)
-  // the connection: how long, how much (the header's line; a tap: the rate and what went up)
+  // the connection: how long, how much - in the ⋯ menu (numbers moving under
+  // the title all the time were a distraction): sampled every second, the page
+  // drawn again only while the menu is open
   const traffic = useRef<Traffic>(undefined)
-  const [more, setMore] = useState(false)
   const [, tick] = useState(0)
+  const menuOpen = useRef(false)
   const lastRx = useRef({ rx: 0, t: 0, rate: 0 })
   useEffect(() => {
     if (!active) return
@@ -1089,20 +1110,27 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
         if (l.t) l.rate = ((tr.rx - l.rx) * 1000) / Math.max(now - l.t, 1)
         lastRx.current = { rx: tr.rx, t: now, rate: l.rate }
       }
-      tick((n) => n + 1)
+      if (menuOpen.current) tick((n) => n + 1)
     }, 1000)
     return () => clearInterval(t)
   }, [active])
-  const tr = traffic.current
-  const stats = tr?.since ? `${clock(Date.now() - tr.since)} · ↓${bytes(tr.rx)}`+ (more ? ` · ${bytes(Math.round(lastRx.current.rate))}/s · ↑${bytes(tr.tx)}` : '') : ''
-  // a swipe along the header: the next / the previous terminal kept connected (or used lately)
-  const swipe = useRef<{ x: number; y: number }>(undefined)
+  // a swipe along the header: along the terminals opened (ringTerms) - to the
+  // left the next, to the right the one before; round at either end (the
+  // dots under the title: how many, which one)
+  const swipe = useRef<{ x: number; y: number; lx: number; ly: number }>(undefined)
+  const here = termKey({ worker, session })
+  const at = ringTerms.findIndex((t) => termKey(t) === here)
   const neighbour = (dir: number) => {
-    const list = kept.length > 1 ? kept : recentTerms
-    const at = list.findIndex((k) => termKey(k) === termKey({ worker, session }))
-    if (list.length < 2) return
-    const n = list[(Math.max(at, 0) + dir + list.length) % list.length]
+    if (ringTerms.length < 2) return
+    const n = ringTerms[(Math.max(at, 0) + dir + ringTerms.length) % ringTerms.length]
     goInstead('w', n.worker, 's', n.session)
+  }
+  const swiped = () => {
+    const s0 = swipe.current
+    swipe.current = undefined
+    if (!s0) return
+    const dx = s0.lx - s0.x
+    if (Math.abs(dx) > 50 && Math.abs(s0.ly - s0.y) < Math.abs(dx) / 2) neighbour(dx < 0 ? 1 : -1)
   }
   // the ⋯ menu, Copy text; the title the worker keeps (the session's name: its address)
   const [menu, setMenu] = useState(false)
@@ -1172,20 +1200,32 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
     // (compose).
     <div className="m-termpage" style={{ height: v.h, top: v.top, display: active ? undefined : 'none' }} onPointerDownCapture={keepFocus} onMouseDownCapture={keepFocus}>
       <div
-        onTouchStart={(e) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
-        onTouchEnd={(e) => {
-          const s0 = swipe.current
-          const p = e.changedTouches[0]
-          swipe.current = undefined
-          if (!s0 || !p) return
-          const dx = p.clientX - s0.x
-          if (Math.abs(dx) > 60 && Math.abs(p.clientY - s0.y) < 40) neighbour(dx < 0 ? 1 : -1)
+        className="m-swipe"
+        onTouchStart={(e) => {
+          const t = e.touches[0]
+          swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, lx: t.clientX, ly: t.clientY } : undefined
         }}
+        onTouchMove={(e) => {
+          const t = e.touches[0]
+          if (swipe.current && t) Object.assign(swipe.current, { lx: t.clientX, ly: t.clientY })
+        }}
+        onTouchEnd={swiped}
+        onTouchCancel={swiped} // iOS cancels a touch it took for itself: the way it went still counts
       >
       <Header
         title={title || session}
-        sub={stats ? `${worker} · ${stats}` : worker}
-        onSub={() => setMore(!more)}
+        sub={
+          <>
+            {worker}
+            {ringTerms.length > 1 && (
+              <span className="m-ring" aria-label={`terminal ${at + 1} of ${ringTerms.length}: swipe for the others`}>
+                {ringTerms.map((t) => (
+                  <i key={termKey(t)} data-on={termKey(t) === here || undefined} />
+                ))}
+              </span>
+            )}
+          </>
+        }
         onTitle={() => {
           kb.current?.hide()
           setSwitching(true)
@@ -1223,6 +1263,7 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
           font={font}
           setFont={setFont}
           traffic={traffic.current}
+          onOpen={(o) => (menuOpen.current = o)}
           rate={lastRx.current.rate}
           onCopy={() => {
             setMenu(false)
