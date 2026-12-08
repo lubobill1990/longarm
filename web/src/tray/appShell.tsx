@@ -48,12 +48,29 @@ export function installAppBehaviour(open: (url: string) => unknown = trayApi.ope
   document.addEventListener('click', onClick, true)
   window.addEventListener('dragover', noDrop)
   window.addEventListener('drop', noDrop)
+  shellReady()
   return () => {
     document.removeEventListener('click', onClick, true)
     window.removeEventListener('dragover', noDrop)
     window.removeEventListener('drop', noDrop)
     window.open = origOpen
   }
+}
+
+/**
+ * shellReady tells longarm-tray's window (Wails) the page is ready for its
+ * scripts. Wails holds a window's ExecJS until its own runtime says
+ * "wails:runtime:ready", and these pages don't load that runtime: the
+ * Sessions window's Attach (location.hash = ...) waited forever once the
+ * window had been opened - it showed whatever it showed before. Nothing in
+ * a normal browser.
+ */
+export function shellReady() {
+  const w = window as unknown as {
+    chrome?: { webview?: { postMessage(m: string): void } }
+    webkit?: { messageHandlers?: { external?: { postMessage(m: string): void } } }
+  }
+  ;(w.chrome?.webview ?? w.webkit?.messageHandlers?.external)?.postMessage('wails:runtime:ready')
 }
 
 /** In longarm-tray's webview (not a normal browser tab). */
