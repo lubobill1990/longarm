@@ -101,7 +101,7 @@ type Server struct {
 	// SessionsWindow (the shell): the Sessions window's own title bar's
 	// buttons - minimise, toggle-maximise, close (hides it) or "" (only the
 	// state); true: it is maximised (sessions.go). nil: no such window.
-	SessionsWindow func(action string) (maximised bool)
+	SessionsWindow func(action string) (maximised, ok bool)
 	// ShowPopup (the shell): show the popup at path (/tray?tab=..; uiopen.go);
 	// nil: open the page in the default browser.
 	ShowPopup  func(path string)

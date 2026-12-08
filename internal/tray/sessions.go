@@ -118,5 +118,10 @@ func (s *Server) sessionsWindow(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "no Sessions window")
 		return
 	}
-	writeJSON(w, map[string]bool{"maximised": s.SessionsWindow(body.Action)})
+	maximised, ok := s.SessionsWindow(body.Action)
+	if !ok { // not opened yet: nothing to act on
+		httpError(w, http.StatusNotFound, "no Sessions window")
+		return
+	}
+	writeJSON(w, map[string]bool{"maximised": maximised})
 }

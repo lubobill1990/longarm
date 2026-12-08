@@ -9,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"longarm/internal/tray"
+	"longarm/internal/webui"
 )
 
 // TestPopupIsAnApp: the popup's WebView2 settings make it an app, not a
@@ -36,7 +37,7 @@ func TestSessionsWindowOptions(t *testing.T) {
 	if !o.DefaultContextMenuDisabled || o.ZoomControlEnabled || o.EnableFileDrop || o.DevToolsEnabled == releaseBuild {
 		t.Fatalf("sessions options %+v", o)
 	}
-	if o.AlwaysOnTop || o.Hidden || o.DisableResize || o.Frameless != (runtime.GOOS == "windows") || o.Windows.DisableFramelessWindowDecorations {
+	if o.AlwaysOnTop || o.Hidden || o.DisableResize || o.Frameless != (runtime.GOOS == "windows" && webui.Built()) || o.Windows.DisableFramelessWindowDecorations {
 		t.Fatalf("sessions window %+v", o)
 	}
 }

@@ -40,7 +40,8 @@
     align-items: flex-end;
     padding: 7px var(--sp-2) 0;
     border-bottom: 0;
-    scrollbar-width: none;
+    /* many tabs: a thin scrollbar reaches the rest (and the wheel, SessionTabs) */
+    scrollbar-width: thin;
   }
   & .titlebar-fill {
     flex: 1;

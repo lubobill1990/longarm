@@ -125,13 +125,19 @@ func TestSessionsWindow(t *testing.T) {
 
 	var asked []string
 	maximised := false
-	s.SessionsWindow = func(action string) bool {
+	opened := false
+	s.SessionsWindow = func(action string) (bool, bool) {
 		asked = append(asked, action)
 		if action == "toggle-maximise" {
 			maximised = !maximised
 		}
-		return maximised
+		return maximised, opened
 	}
+	// the shell's, but the window not opened yet: 404, nothing done
+	if code, body := call("POST", `{"action":"close"}`); code != 404 {
+		t.Fatalf("not opened: %d %s", code, body)
+	}
+	asked, opened = nil, true
 	for _, bad := range []string{`{}`, `{"action":"maximise"}`, `{"action":"Close"}`, `{"action":"quit"}`, `{"action":`} {
 		if code, body := call("POST", bad); code != 400 {
 			t.Errorf("%s: %d %s", bad, code, body)

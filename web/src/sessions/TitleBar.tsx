@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { trayApi } from '../api/local'
 import { wailsMessage } from '../lib/wails'
 
@@ -32,7 +32,6 @@ function onBar(e: MouseEvent): boolean {
  */
 export function TitleBar({ children }: { children: ReactNode }) {
   const [maximised, setMaximised] = useState(false)
-  const armed = useRef(false) // pressed on the bar: the next move drags
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined
     const ask = () => trayApi.sessionsWindow().then((s) => setMaximised(s.maximised), () => {})
@@ -55,13 +54,7 @@ export function TitleBar({ children }: { children: ReactNode }) {
       <header
         className={`sessions-titlebar ${maximised ? 'maximised' : ''}`}
         data-testid="titlebar"
-        onMouseDown={(e) => (armed.current = onBar(e))}
-        onMouseMove={(e) => {
-          if (!armed.current) return
-          armed.current = false
-          if (e.buttons & 1) wailsMessage('wails:drag')
-        }}
-        onMouseUp={() => (armed.current = false)}
+        onMouseDown={(e) => onBar(e) && dragOnMove()}
         onDoubleClick={(e) => onBar(e) && act('toggle-maximise')}
       >
         {children}
@@ -93,6 +86,27 @@ export function TitleBar({ children }: { children: ReactNode }) {
       {!maximised && <Edges />}
     </>
   )
+}
+
+/**
+ * dragOnMove: a press on the bar drags the window once the mouse moves,
+ * wherever it moves (it may leave the bar at once); a release or the
+ * window losing the focus first ends the gesture - so a later selection in
+ * the terminal that passes over the bar never moves the window.
+ */
+function dragOnMove() {
+  const end = () => {
+    window.removeEventListener('mousemove', move, true)
+    window.removeEventListener('mouseup', end, true)
+    window.removeEventListener('blur', end)
+  }
+  const move = (e: globalThis.MouseEvent) => {
+    end()
+    if (e.buttons & 1) wailsMessage('wails:drag')
+  }
+  window.addEventListener('mousemove', move, true)
+  window.addEventListener('mouseup', end, true)
+  window.addEventListener('blur', end)
 }
 
 // the window's edges and corners: Wails' edge names (its runtime's, which

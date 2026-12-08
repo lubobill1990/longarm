@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"longarm/internal/tray"
+	"longarm/internal/webui"
 )
 
 // The Wails v3 shell: a system tray icon and a frameless, always-on-top
@@ -294,7 +295,9 @@ func popupOptions(url string, bg tray.RGB) application.WebviewWindowOptions {
 func sessionsOptions(url string, bg tray.RGB) application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
 		Name: "sessions", Title: "Longarm Sessions", Width: 1200, Height: 760, MinWidth: 640, MinHeight: 400,
-		URL: url, BackgroundColour: rgba(bg), Frameless: runtime.GOOS == "windows",
+		// frameless only with the built page: the placeholder (a build
+		// without the web UI) has no bar to move, size or close it
+		URL: url, BackgroundColour: rgba(bg), Frameless: runtime.GOOS == "windows" && webui.Built(),
 		DefaultContextMenuDisabled: true,
 		ZoomControlEnabled:         false,
 		EnableFileDrop:             false,
@@ -334,13 +337,13 @@ func (s *sessionsWindow) open(hash string) {
 
 // control is the page's title bar (tray.Server.SessionsWindow): minimise,
 // toggle-maximise, close (hides it, as the native close did) or "" (only
-// the state); whether it is maximised.
-func (s *sessionsWindow) control(action string) bool {
+// the state); whether it is maximised; false: not opened yet.
+func (s *sessionsWindow) control(action string) (maximised, ok bool) {
 	s.mu.Lock()
 	w := s.win
 	s.mu.Unlock()
 	if w == nil {
-		return false
+		return false, false
 	}
 	switch action {
 	case "minimise":
@@ -350,7 +353,7 @@ func (s *sessionsWindow) control(action string) bool {
 	case "close":
 		w.Hide()
 	}
-	return w.IsMaximised()
+	return w.IsMaximised(), true
 }
 
 // hideOnClose: the close button hides the window, unless the tray quits.
