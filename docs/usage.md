@@ -7,8 +7,9 @@ start see the [README](../README.md); the architecture is in
 ## Build
 
 ```sh
-go build -o bin/ ./cmd/...                       # longarmd, longarm, longarm-hub, longarm-relay, longarm-tray (.exe on Windows)
-GOOS=linux GOARCH=arm64 go build -o bin/linux-arm64/ ./cmd/...
+go run ./build                                   # the web UI + every binary into bin/ (.exe on Windows)
+go run ./build -os linux -arch arm64             # cross-compiled, into bin/linux-arm64/
+go run ./build web                               # only the web UI (internal/webui/dist)
 go test ./...                                    # unit + end-to-end (Windows: ~2.5 min)
 ```
 
@@ -18,10 +19,12 @@ Regenerate gRPC code after editing `proto/`: `buf generate` (needs `buf`,
 `protoc-gen-go`, `protoc-gen-go-grpc` from `go install`).
 
 The web UI (`web/`, Vite + React + TypeScript) is embedded into `longarm-hub` and
-`longarm-tray` from the committed build in `internal/webui/dist`, so `go build`
-needs no node. After editing `web/`: `go generate ./internal/webui` (runs
-`web/build.mjs`: `pnpm install --frozen-lockfile`, `vite build`, copy). Frontend
-tests: `cd web && pnpm test` (vitest); browser e2e: see "Web UI" below.
+`longarm-tray` from `internal/webui/dist`, which is built, not committed:
+`go run ./build` builds it and then the binaries, `go run ./build web` only it
+(`pnpm install --frozen-lockfile`, `vite build`, copy; needs Node.js, pnpm comes
+through npx). A plain `go build` needs no node and embeds a placeholder page
+that says how to build the UI. Frontend tests: `cd web && pnpm test` (vitest);
+browser e2e: see "Web UI" below.
 
 `longarm-tray` uses Wails v3: on Windows it builds without cgo; on Linux/macOS a
 plain `go build` (cross-compiled, `CGO_ENABLED=0`) gets a fallback that opens

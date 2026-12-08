@@ -21,6 +21,9 @@ project_name: longarm
 before:
   hooks:
     - go mod download
+    # the web UI the hub and the tray embed (internal/webui/dist: built, not checked in;
+    # needs Node.js)
+    - go run ./build web
     # the Windows exes' icon resources (cmd/<tool>/rsrc_windows_<arch>.syso): generated, not
     # checked in (packaging/icons/README.md)
     - go run ./packaging/icons

@@ -18,6 +18,7 @@ import (
 
 	"longarm/internal/localapi"
 	"longarm/internal/sched"
+	"longarm/internal/webui"
 	pb "longarm/proto/longarm/v1"
 )
 
@@ -425,8 +426,13 @@ func TestServer(t *testing.T) {
 		!strings.HasPrefix(strings.Join(ran[0], " "), "longarmd join h:7443 K7P-Q2M --no-wait --data-dir ") || !strings.HasSuffix(strings.Join(ran[0], " "), "--ca-fingerprint ab12 --name box1") {
 		t.Fatalf("join: %d %v", code, ran)
 	}
-	// the UI itself (embedded build)
-	if code, body := get("/tray"); code != 200 || !strings.Contains(body, `id="root"`) {
+	// the UI itself (embedded build; without one, the placeholder)
+	want := `id="root"`
+	if !webui.Built() {
+		t.Log("web UI not built (go run ./build web): checking the placeholder")
+		want = "go run ./build web"
+	}
+	if code, body := get("/tray"); code != 200 || !strings.Contains(body, want) {
 		t.Fatalf("ui: %d", code)
 	}
 

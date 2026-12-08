@@ -8,8 +8,8 @@
 #                                               1: unchanged; the changed files on stderr
 #
 # hub: the Go packages longarm-hub and longarm-relay build from (go list -deps),
-#      deploy/hub, and the web UI it serves (not the tray's pages, not the built
-#      dist - its file names change with every web change).
+#      deploy/hub, and the web UI it serves (not the tray's pages; the built
+#      dist is not committed, only its placeholder).
 # workers: what a rollout installs: longarmd, longarm, longarm-tray,
 #      longarm-update, the MSI helper and packaging, the whole web UI.
 # Tests never count.

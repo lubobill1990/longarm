@@ -1,0 +1,13 @@
+name: node-setup
+description: >-
+  Node.js for the web UI (web/): `go run ./build web` and GoReleaser's before
+  hook build it with pnpm through npx, at the version of web/package.json's
+  packageManager. No cache (release jobs restore none; setup-node would
+  otherwise pick one from packageManager): pnpm installs from the lockfile.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+        package-manager-cache: false

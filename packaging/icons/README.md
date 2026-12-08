@@ -39,7 +39,7 @@ simplification of the big one) and regenerate:
 ```sh
 go run ./packaging/icons         # writes longarm.ico, the .syso files (gitignored) and web/public/favicon.png
 go run ./packaging/icons/mobile  # the phone app's icons and splash screens (from longarm-app.png)
-node web/build.mjs            # the embedded web UI (internal/webui/dist) picks up the favicon
+go run ./build web               # the embedded web UI (internal/webui/dist) picks up the favicon
 ```
 
 The masters were drawn with gpt-image-2.5 (Fluent-style 3D app icon; the small

@@ -175,11 +175,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - name: pnpm (corepack)
-        run: corepack enable && corepack prepare pnpm@10.32.1 --activate
+      - uses: ./.github/actions/node-setup
+      - name: pnpm (corepack, web/package.json's packageManager)
+        run: corepack enable && corepack install
       - name: pnpm install
         run: pnpm install --frozen-lockfile
       - name: typecheck
@@ -193,17 +191,10 @@ jobs:
       - name: third-party notices
         working-directory: .
         run: go run ./packaging/notices -check
-      # internal/webui/dist (the embedded panel) is built by `node web/build.mjs`
-      # and checked in; this only proves the toolchain still builds it
-      - name: build
-        run: pnpm build
-      # the built panel, for updating internal/webui/dist where npm's
-      # registry isn't reachable (gh run download -n webui-dist)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: webui-dist
-          path: web/dist
-          retention-days: 7
+      # the embedded web UI (internal/webui/dist) as every build makes it
+      - name: build (go run ./build web)
+        working-directory: .
+        run: go run ./build web
       # the tray popup with demo data (web/shots): every tab, light and dark,
       # the 460 px popup and a wide window; no tray, daemon or hub runs
       - name: tray screenshots
@@ -249,6 +240,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/go-setup
+      # the tests serve and drive the real web UI, as the releases embed it
+      - uses: ./.github/actions/node-setup
+      - name: web UI (go run ./build web)
+        run: go run ./build web
       # The remote desktop's Linux tests run on a virtual X server
       # (TestRemoteDesktop, internal/screen's X11 tests): without Xvfb they
       # skip, and nothing would stop a regression.
@@ -350,8 +345,11 @@ jobs:
           if ($LASTEXITCODE) { throw 'wix extension add failed' }
       # Two builds: 0.250.0 (default.msi, custom.msi) and 0.250.1 (next.msi, other files: the version is
       # linked in), newer than every release, for the install / upgrade tests (job msi-install).
+      - uses: ./.github/actions/node-setup
       - name: binaries
         run: |
+          go run ./build web # the tray's embedded web UI (not checked in)
+          if ($LASTEXITCODE) { throw 'go run ./build web' }
           go run ./packaging/icons # the exes' icon resources (not checked in)
           if ($LASTEXITCODE) { throw 'go run ./packaging/icons' }
           $env:CGO_ENABLED = '0'
@@ -540,6 +538,11 @@ jobs:
           cache: "false"
       - id: cache
         uses: ./.github/actions/go-build-cache
+      # the web UI the release embeds (GoReleaser's before hook builds the same
+      # files): the embedding packages' compile units must match
+      - uses: ./.github/actions/node-setup
+      - name: web UI (go run ./build web)
+        run: go run ./build web
       - name: compile the release's packages
         env:
           TARGETS: ${{ matrix.targets }}
@@ -573,6 +576,7 @@ jobs:
           fetch-depth: 0 # goreleaser
           persist-credentials: false
       - uses: ./.github/actions/go-setup
+      - uses: ./.github/actions/node-setup # GoReleaser's before hook: go run ./build web
       - name: tools (goreleaser pinned, apt-utils, createrepo-c, rpm)
         run: |
           .github/scripts/fetch-tool.sh goreleaser v2.19.0 \

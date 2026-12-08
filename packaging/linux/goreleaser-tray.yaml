@@ -8,6 +8,11 @@ version: 2
 project_name: longarm-tray
 dist: dist-tray
 
+before:
+  hooks:
+    # the web UI the tray embeds (internal/webui/dist; needs Node.js)
+    - go run ./build web
+
 builds:
   - id: longarm-tray-linux
     main: ./cmd/longarm-tray

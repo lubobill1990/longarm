@@ -4,6 +4,8 @@
 #   meta           ubuntu-latest: validates the tag (stable tags only from main)
 #   build-unix     ubuntu-latest: goreleaser (LONGARM_BUILD_SIDE=unix: linux +
 #                  darwin binaries, archives, deb/rpm) + packaging/hubrelease
+#                  (both builds: GoReleaser's before hook builds the embedded web UI,
+#                  go run ./build web)
 #   build-windows  windows-latest: packaging/build.ps1 -Side windows (the Windows
 #                  binaries + archives, the MSIs) + packaging/hubrelease
 #                  exes and MSIs Authenticode-signed (Azure Trusted Signing, GitHub
@@ -235,6 +237,8 @@ jobs:
       - uses: ./.github/actions/go-build-cache
       - name: build cache hit rate
         run: .github/scripts/release-go-cache.sh stats linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+      # the web UI the binaries embed: GoReleaser's before hook runs go run ./build web
+      - uses: ./.github/actions/node-setup
       - name: goreleaser (pinned)
         run: |
           # the official prebuilt GoReleaser, pinned by SHA256 (from its v2.19.0 checksums.txt)
@@ -330,6 +334,8 @@ jobs:
       - name: build cache hit rate
         shell: bash
         run: .github/scripts/release-go-cache.sh stats windows/amd64 windows/arm64
+      # the web UI the binaries embed: GoReleaser's before hook runs go run ./build web
+      - uses: ./.github/actions/node-setup
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: 8.0.x

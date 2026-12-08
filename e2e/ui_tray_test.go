@@ -18,6 +18,7 @@ import (
 	"time"
 
 	traypkg "longarm/internal/tray"
+	"longarm/internal/webui"
 )
 
 var trayBin struct {
@@ -77,6 +78,10 @@ func buildTray(t *testing.T) string {
 // reached, the icon rendered from the pool view, and one frame of the
 // popup page rendered by a headless Edge/Chrome when installed.
 func TestUITraySmoke(t *testing.T) {
+	if !webui.Built() {
+		// the smoke reports a tray without its page as a problem
+		t.Skip("the web UI is not built into the tray (only the placeholder): go run ./build web first")
+	}
 	t.Parallel()
 	s := newUIStack(t)
 	tray := buildTray(t)
@@ -130,7 +135,7 @@ func TestUITraySmoke(t *testing.T) {
 		if err != nil || fi.Size() < 1000 {
 			t.Fatalf("page png: %v", err)
 		}
-		if os.Getenv("LONGARM_SCREENSHOTS") == "1" {
+		if os.Getenv("LONGARM_SCREENSHOTS") == "1" && webui.Built() { // not a shot of the placeholder
 			b, _ := os.ReadFile(res.PagePNG)
 			os.WriteFile(filepath.Join("..", "docs", "ui-screenshots", "tray-popup-smoke.png"), b, 0o644)
 		}

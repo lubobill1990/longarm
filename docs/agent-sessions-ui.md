@@ -345,6 +345,6 @@ the files listed (others: ask the coordinator in your final report).
 | **B** agentlog + tray window | `internal/agentlog/*`, `internal/tray/server.go` (route), `internal/tray/sessions.go` (+ test), `cmd/longarm-tray/shell_wails.go`, `cmd/longarm-tray/shell_none.go` | parsers on synthetic fixtures for both agents, InferState table test, `/trayapi/sessions/open` validation + opener hook |
 | **C** web | `web/src/sessions/*`, `web/src/api/sessions.ts`, `web/src/main.tsx`, `web/src/components/WorkerCard.tsx`, `web/src/tray/PoolTab.tsx`, `web/src/api/local.ts` (`openSessions`), `web/package.json`, `web/pnpm-lock.yaml` | vitest: list grouping/state, tabs, steer (409), conversation rendering, card click; typecheck |
 
-The coordinator integrates (rebuilds `internal/webui/dist`, docs/usage.md,
+The coordinator integrates (`go run ./build`, docs/usage.md,
 CHANGELOG), runs the whole suite and an end-to-end check against real
 workers.

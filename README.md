@@ -235,7 +235,8 @@ removing Longarm: [Uninstall](docs/usage.md#uninstall).
 You need a hub reachable from everywhere (a small VM with a public IP: ports
 7443/tcp+udp and 7444/udp). Binaries for all platforms are on the
 [releases page](https://github.com/lubobill1990/longarm/releases); or build
-from source with Go ≥ 1.27.3: `go build -o bin/ ./cmd/...`.
+from source with Go ≥ 1.27.3 and Node.js: `go run ./build` (the web UI and
+every binary into `bin/`; [CONTRIBUTING.md](CONTRIBUTING.md#building)).
 
 On Azure in one command (Container Instances, about 44 USD/month; details:
 [deploy/azure](deploy/azure/README.md)), which prints the join command:
@@ -394,6 +395,7 @@ rough edges, and expect the configuration format to change before 1.0.
 ## Contributing
 
 Issues and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md).
+`go run ./build` builds everything (the web UI, then every binary into `bin/`);
 `go test ./...` runs the unit and end-to-end tests on Windows, Linux and macOS.
 
 ## License

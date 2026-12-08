@@ -35,7 +35,7 @@ go test ./...                                        # unit + e2e (per-user test
 go test -run 'PortLinks|LinkTunnel|LinkEnv|ForwardTargets|RelayWorkerPairs|PeerIsAccount|ProcNet' -v ./...   # the new tests
 LONGARM_PERUSER_TEST=1 go test -run PerUser -v ./e2e # elevated (Windows) / root (Linux): includes TestPerUserLinks
 buf generate                                         # proto (protoc-gen-go v1.36.12, -go-grpc 1.6.2)
-node web/build.mjs; (cd web && pnpm typecheck && pnpm test)
+go run ./build web; (cd web && pnpm typecheck && pnpm test)
 ```
 
 Try it (a hub, two workers wa and wb):
