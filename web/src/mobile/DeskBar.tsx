@@ -72,8 +72,8 @@ const POINTER_GESTURES: [string, string][] = [
 const COMMON_GESTURES: [string, string][] = [
   ['Pinch', 'zoom in and out'],
   ['Two fingers, zoomed in', 'move the view'],
-  ['Two fingers side by side, up / down', 'scroll'],
-  ['Three fingers', 'scroll'],
+  ['Two fingers side by side, up / down', 'scroll what is under the pointer (it stays)'],
+  ['Three fingers', 'scroll, the same'],
   ['Four fingers sideways', 'switch screens or workspaces (Screen)'],
   ['Four fingers up', 'all windows'],
   ['Four fingers down', 'the desktop'],

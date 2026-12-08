@@ -345,7 +345,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
             if let image {
                 self.cursor.image = image
                 self.cursor.frame.size = image.size
-                self.hot = CGPoint(x: hotX, y: hotY)
+                // the image is in pixels at the screen's scale: the hotspot too (an I-beam's, in
+                // its middle, put it above where the click goes)
+                self.hot = CGPoint(x: CGFloat(hotX) / image.scale, y: CGFloat(hotY) / image.scale)
             }
             self.cursor.isHidden = !visible
             self.placeCursor()
@@ -654,10 +656,10 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         desktop?.wheel(dx, dy: dy)
     }
 
-    /// scrolling with the fingers in direct touch: the pointer goes under them first
+    /// scrolling: the pointer stays where it is (the last tap: what one works
+    /// in), Windows scrolls what is under it
     private func scrollStart(_ g: UIGestureRecognizer) {
         wheelAcc = .zero
-        if direct { moveTo(g.location(in: view)) }
     }
 
     /// two fingers: put down side by side (within 30° of level) they are

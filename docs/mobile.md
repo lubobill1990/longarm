@@ -149,8 +149,8 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   right-clicks, hold then drag drags (selects), a zoomed view follows the
   pointer near its edges - and direct touch - tap clicks where you touch,
   drag drags (selects), hold right-clicks; both: three fingers scroll (up /
-  down and sideways, at the pointer - in direct touch it goes under the
-  fingers first), and so do two fingers put down side by side (within 30°
+  down and sideways, at the pointer, which stays: where one tapped last,
+  what one works in), and so do two fingers put down side by side (within 30°
   of level) and moved up or down together - spread apart or pinched, they
   zoom; two fingers otherwise: pinch zooms around them, and zoomed in
   they move the view (not zoomed: they scroll). Four fingers, as on a

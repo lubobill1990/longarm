@@ -562,8 +562,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         cursor.setScaleY(k);
         cursor.setPivotX(0);
         cursor.setPivotY(0);
-        cursor.setTranslationX(panX + cx * s - hotX);
-        cursor.setTranslationY(panY + cy * s - hotY);
+        cursor.setTranslationX(panX + cx * s - hotX * k); // scaled from its top left: the hotspot too
+        cursor.setTranslationY(panY + cy * s - hotY * k);
     }
 
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -753,10 +753,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 bar.evaluateJavascript("window.longarmDesk && window.longarmDesk(" + js + ")", null);
             }
 
-            /** scrolling in direct touch: the pointer goes under the fingers first (Windows scrolls what is under it) */
+            /** scrolling: the pointer stays where it is (the last tap: what one works in), Windows scrolls what is under it */
             void scrollStart(float x, float y) {
                 wheelX = wheelY = 0;
-                if (direct) moveTo(x, y);
             }
 
             /** scroll by the fingers' way, both axes, as content follows a finger on a phone (a notch every 24 dp) */
