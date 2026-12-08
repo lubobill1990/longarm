@@ -127,7 +127,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: webui-dist
-          path: internal/webui/dist
+          # the build only: the committed placeholder stays the checkout's - copied over
+          # from here it came with LF endings into a CRLF Windows checkout, and
+          # GoReleaser refused the tree as dirty
+          path: |
+            internal/webui/dist
+            !internal/webui/dist/placeholder.html
           if-no-files-found: error
           retention-days: 3
 

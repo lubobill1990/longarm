@@ -9,3 +9,5 @@ skills/** text eol=lf
 *.syso binary linguist-generated=true
 *.ico binary
 internal/steer/testdata/*.vt binary
+# the same bytes on every checkout (builds compare the tree: GoReleaser's dirty check)
+internal/webui/dist/placeholder.html text eol=lf
