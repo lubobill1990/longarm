@@ -77,6 +77,7 @@ func newInjector() (Injector, error) {
 	in := &winInjector{calls: make(chan func())}
 	go func() {
 		runtime.LockOSThread() // never unlocked: the thread ends with the goroutine
+		setThreadDPIAware()    // the virtual screen in physical pixels, as the picture's
 		for f := range in.calls {
 			FollowInputDesktop()
 			f()

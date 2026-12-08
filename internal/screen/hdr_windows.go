@@ -80,11 +80,7 @@ func duplicateFP16(output, device *comObj) (*comObj, error) {
 // sdrWhite is the display's SDR white in nits (Settings → Display → HDR,
 // "SDR content brightness"); 80 when it can't be told.
 func sdrWhite(deviceName string) float64 {
-	var np, nm uint32
-	const qdcOnlyActive = 2
-	if r, _, _ := procGetDisplayConfigBufferSizes.Call(qdcOnlyActive, uintptr(unsafe.Pointer(&np)), uintptr(unsafe.Pointer(&nm))); r != 0 || np == 0 {
-		return 80
-	}
+	const qdcOnlyActive, errInsufficientBuffer = 2, 122
 	type luid struct{ Low, High uint32 }
 	type pathInfo struct {
 		SrcAdapter luid
@@ -94,11 +90,23 @@ func sdrWhite(deviceName string) float64 {
 		TgtID      uint32
 		_          [10]uint32 // the rest of the target, the path's flags
 	}
-	paths := make([]pathInfo, np)
-	modes := make([][64]byte, nm)
-	if r, _, _ := procQueryDisplayConfig.Call(qdcOnlyActive, uintptr(unsafe.Pointer(&np)), uintptr(unsafe.Pointer(&paths[0])),
-		uintptr(unsafe.Pointer(&nm)), uintptr(unsafe.Pointer(&modes[0])), 0); r != 0 {
-		return 80
+	var paths []pathInfo
+	var np uint32
+	for try := 0; ; try++ { // a display added between the sizes and the query: again
+		var nm uint32
+		if r, _, _ := procGetDisplayConfigBufferSizes.Call(qdcOnlyActive, uintptr(unsafe.Pointer(&np)), uintptr(unsafe.Pointer(&nm))); r != 0 || np == 0 {
+			return 80
+		}
+		paths = make([]pathInfo, np)
+		modes := make([][64]byte, max(nm, 1))
+		r, _, _ := procQueryDisplayConfig.Call(qdcOnlyActive, uintptr(unsafe.Pointer(&np)), uintptr(unsafe.Pointer(&paths[0])),
+			uintptr(unsafe.Pointer(&nm)), uintptr(unsafe.Pointer(&modes[0])), 0)
+		if r == 0 {
+			break
+		}
+		if r != errInsufficientBuffer || try == 2 {
+			return 80
+		}
 	}
 	type header struct {
 		Type, Size uint32

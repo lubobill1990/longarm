@@ -48,7 +48,9 @@ func TestHDRCapture(t *testing.T) {
 	if os.Getenv("LONGARM_TEST_CAPTURE") == "" {
 		t.Skip("LONGARM_TEST_CAPTURE=1 captures this machine's displays")
 	}
-	SetDPIAware()
+	if os.Getenv("LONGARM_TEST_PROCESS_UNAWARE") == "" { // the thread's awareness alone (longarmd in-process)
+		SetDPIAware()
+	}
 	ds, err := Displays()
 	if err != nil {
 		t.Fatal(err)
@@ -60,10 +62,16 @@ func TestHDRCapture(t *testing.T) {
 			continue
 		}
 		var lit, n int
-		for i := 0; i < 20; i++ {
-			if dirty, err := c.Next(200); err == nil && dirty != nil {
-				break
+		got := false
+		for i := 0; i < 20 && !got; i++ {
+			dirty, err := c.Next(200)
+			if err != nil {
+				t.Fatalf("display %d: %v", d.Index, err)
 			}
+			got = dirty != nil
+		}
+		if !got {
+			t.Errorf("display %d: no picture in 4 s", d.Index)
 		}
 		f := c.Frame()
 		for i := 0; i+3 < len(f); i += 4 * 997 {
