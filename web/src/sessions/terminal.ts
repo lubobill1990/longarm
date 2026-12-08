@@ -1,12 +1,12 @@
 // xterm.js behind a small interface: TerminalView uses only this module,
 // so the tests replace it (jsdom has no canvas).
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal, type ITheme } from '@xterm/xterm'
+import { Terminal, type IModes, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 
 export interface Term {
   write(data: Uint8Array | string): void
-  /** clears the screen and the scrollback (before a replay) */
+  /** clears the screen and the scrollback (before a replay); the program's input modes stay unless the replay sets them (inputModes) */
   reset(): void
   /** keyboard input as bytes (typed text UTF-8 encoded; mouse reports as is) */
   onInput(fn: (b: Uint8Array<ArrayBuffer>) => void): void
@@ -292,6 +292,37 @@ export function oscCwd(ident: 7 | 9, data: string): string {
   }
 }
 
+const MOUSE_MODES = { none: 0, x10: 9, vt200: 1000, drag: 1002, any: 1003 }
+const MOUSE_ENCODINGS: Record<string, number> = { SGR: 1006, SGR_PIXELS: 1016 }
+
+/** What starts a worker's replay that restores the session's modes (attach.ModesMark): an APC string, xterm ignores it. */
+export const MODES_MARK = '\x1b_longarm-modes\x1b\\'
+
+/** startsWith: whether d begins with the ASCII string s. */
+function startsWith(d: Uint8Array | string, s: string): boolean {
+  if (typeof d === 'string') return d.startsWith(s)
+  if (d.length < s.length) return false
+  for (let i = 0; i < s.length; i++) if (d[i] !== s.charCodeAt(i)) return false
+  return true
+}
+
+/**
+ * keptModes: a terminal's writes after a reset - the modes kept from
+ * before it go first unless the first write (the replay) starts with
+ * MODES_MARK.
+ */
+export function keptModes(write: (d: Uint8Array | string) => void) {
+  let kept: string | undefined
+  return {
+    reset: (modes: string) => (kept = modes),
+    write: (d: Uint8Array | string) => {
+      if (kept !== undefined && !startsWith(d, MODES_MARK) && kept) write(kept)
+      kept = undefined
+      write(d)
+    },
+  }
+}
+
 /**
  * Whether s (now, ms) is an IME's double commit of the last input: the
  * same non-ASCII text within 30 ms, right after a key the IME took (imeAt:
@@ -299,6 +330,35 @@ export function oscCwd(ident: 7 | 9, data: string): string {
  */
 export function imeDouble(last: { s: string; at: number }, s: string, now: number, imeAt: number): boolean {
   return s === last.s && now - last.at < 30 && now - imeAt < 100 && /[^\x00-\x7f]/.test(s)
+}
+
+/**
+ * inputModes: what puts a terminal just reset back into the program's input
+ * modes - its mouse reporting (and the reports' encoding), bracketed paste,
+ * focus reports, application cursor keys and keypad. A reconnect resets the
+ * terminal before the replay, and a program sets these once (Claude Code
+ * its mouse): a replay whose start no longer has those sequences would
+ * leave the swipes and taps reaching nothing. Workers start the replay
+ * with the session's modes (internal/shim/modes.go), after MODES_MARK:
+ * those are right (the program may have changed them while this terminal
+ * was away), these only go before a replay without the mark (a session an
+ * older worker started). The replay that follows still changes them as
+ * the program did.
+ */
+export function inputModes(
+  m: Pick<IModes, 'mouseTrackingMode' | 'bracketedPasteMode' | 'sendFocusMode' | 'applicationCursorKeysMode' | 'applicationKeypadMode'>,
+  encoding?: string,
+): string {
+  const set = (n: number) => `\x1b[?${n}h`
+  let s = ''
+  if (m.applicationCursorKeysMode) s += set(1)
+  if (m.applicationKeypadMode) s += '\x1b='
+  if (m.mouseTrackingMode !== 'none') s += set(MOUSE_MODES[m.mouseTrackingMode])
+  // the encoding is set apart from the mouse (a program may turn it on first)
+  if (encoding && MOUSE_ENCODINGS[encoding]) s += set(MOUSE_ENCODINGS[encoding])
+  if (m.sendFocusMode) s += set(1004)
+  if (m.bracketedPasteMode) s += set(2004)
+  return s
 }
 
 export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
@@ -331,6 +391,7 @@ export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
   // terminal never has either (the key bar types): shown from the start
   const showCursor = () => (term as unknown as { _core?: { _showCursor?: () => void } })._core?._showCursor?.()
   if (opts.touch) showCursor()
+  const kept = keptModes((d) => term.write(d))
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
   term.attachCustomKeyEventHandler(
@@ -369,8 +430,10 @@ export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
     }
   }
   return {
-    write: (d) => term.write(d),
+    write: kept.write,
     reset: () => {
+      const enc = (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })._core?.coreMouseService?.activeEncoding
+      kept.reset(inputModes(term.modes, enc))
       term.reset()
       if (opts.touch) showCursor()
     },

@@ -234,6 +234,16 @@ local API is user-only; the tray checks the browser's origin).
   websocket ping every 20 s. Back-pressure: if the client can't keep up
   (write blocks > 10 s) the bridge closes with 1008 and the UI
   re-attaches (replay restores the screen).
+- The replay is the session's last 256 KiB of output, preceded by the
+  terminal modes the program had set where it starts (mouse reporting
+  and its encoding, bracketed paste, focus reports, application cursor
+  keys / keypad, alternate screen, cursor shown, autowrap;
+  internal/shim/modes.go): a program sets them once, and the terminal is
+  reset before the replay. Those come after a mark (`attach.ModesMark`,
+  an APC string terminals ignore), sent with every replay; before a
+  replay without it (a session an older worker started) the UI puts its
+  xterm back into the input modes it was in (sessions/terminal.ts
+  `inputModes`, `keptModes`).
 
 ## 4. internal/agentlog (package B)
 
