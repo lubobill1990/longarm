@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clipboardKey, desktopKey, imeDouble, inputModes, keptModes, MODES_MARK, oscCwd, pasteMenu, scrollBy, tapClick, type ClipboardTerm } from './terminal'
+import { clipboardKey, desktopKey, imeDouble, inputModes, keepInside, keptModes, MODES_MARK, oscCwd, pasteMenu, scrollBy, tapClick, type ClipboardTerm } from './terminal'
 
 function setup(selection = '') {
   const term: ClipboardTerm & { pasted: string[] } = {
@@ -177,5 +177,30 @@ describe('inputModes (kept over a reconnect)', () => {
     k.write('screen') // an older worker
     k.write('live')
     expect(out).toEqual(['\x1b[?1002h', 'screen', 'live'])
+  })
+})
+
+describe("an IME's composition near the right edge", () => {
+  it('moves left to end at the edge, all of it shown; never past the left edge', async () => {
+    // the screen at x 20..220 on the page; the view's left is relative to a box at x 10
+    const screen = document.createElement('div')
+    screen.getBoundingClientRect = () => ({ left: 20, right: 220 }) as DOMRect
+    const view = document.createElement('div')
+    let w = 60
+    view.getBoundingClientRect = () => {
+      const left = 10 + (parseFloat(view.style.left) || 0)
+      return { left, right: left + w } as DOMRect
+    }
+    keepInside(view, screen)
+    const placed = async (left: number) => {
+      view.className = 'composition-view active'
+      view.style.left = `${left}px`
+      await new Promise((r) => setTimeout(r, 0)) // the observer runs
+      return parseFloat(view.style.left)
+    }
+    expect(await placed(100)).toBe(100) // fits: where xterm put it
+    expect(await placed(180)).toBe(150) // "qingti" at the edge: now ends at 220
+    w = 300
+    expect(await placed(180)).toBe(10) // wider than the screen: from its left edge
   })
 })
