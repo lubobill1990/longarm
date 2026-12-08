@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -22,6 +23,7 @@ var (
 	procD3D11CreateDevice             = modD3D11.NewProc("D3D11CreateDevice")
 	procCreateDXGIFactory1            = modDXGI.NewProc("CreateDXGIFactory1")
 	procSetProcessDpiAwarenessContext = modUser32.NewProc("SetProcessDpiAwarenessContext")
+	procSetThreadDpiAwarenessContext  = modUser32.NewProc("SetThreadDpiAwarenessContext")
 	procSetThreadDesktop              = modUser32.NewProc("SetThreadDesktop")
 	procOpenInputDesktop              = modUser32.NewProc("OpenInputDesktop")
 	procCloseDesktop                  = modUser32.NewProc("CloseDesktop")
@@ -71,6 +73,12 @@ const (
 	genericAll           = 0x10000000
 )
 
+// comCall calls slot of obj. Arguments are often addresses of locals
+// (out parameters): uintptrescapes keeps them alive and in place until
+// the call returns (a stack moving in between would leave COM writing to
+// the old one).
+//
+//go:uintptrescapes
 func comCall(obj *comObj, slot int, args ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(obj.vtbl[slot], append([]uintptr{uintptr(unsafe.Pointer(obj))}, args...)...)
 	return r
@@ -151,6 +159,12 @@ type Capturer struct {
 	dirtyBuf                   []rect
 	cursor                     Cursor
 	shapeBuf                   []byte
+	// hdr: the display is in HDR mode, duplicated as FP16 (hdr_windows.go),
+	// for SDR white white (nits), asked again every few seconds (the slider
+	// moves while one watches)
+	hdr       *[65536]byte
+	white     float64
+	whiteSeen time.Time
 }
 
 type pointerShapeInfo struct {
@@ -226,6 +240,15 @@ func SetDPIAware() {
 	}
 }
 
+// setThreadDPIAware makes the calling (locked) thread per-monitor DPI
+// aware: physical pixels whatever the process is - longarmd capturing
+// in-process has windows of its own already, too late for SetDPIAware.
+func setThreadDPIAware() {
+	if procSetThreadDpiAwarenessContext.Find() == nil {
+		procSetThreadDpiAwarenessContext.Call(dpiPerMonitorAwareV2)
+	}
+}
+
 // attachInputDesktop puts the calling thread on the desktop that gets
 // input now (Default, or Winlogon for UAC prompts and the lock screen -
 // which only a SYSTEM process in the session may open).
@@ -289,6 +312,7 @@ func eachOutput(f func(i int, adapter, output *comObj, d outputDesc) bool) error
 // Open starts duplicating display index (0: the first, normally primary).
 func Open(index int) (*Capturer, error) {
 	runtime.LockOSThread()
+	setThreadDPIAware()
 	attachInputDesktop()
 	c := &Capturer{}
 	found := false
@@ -327,13 +351,27 @@ func (c *Capturer) open(adapter, output *comObj) error {
 		return err
 	}
 	defer release(out1)
-	if err := hr("DuplicateOutput", comCall(out1, slotOutput1DuplicateOut, uintptr(unsafe.Pointer(c.device)), uintptr(unsafe.Pointer(&c.dupl)))); err != nil {
-		return err
+	// HDR: FP16, converted here (else Windows' 8 bits look brighter and flat)
+	if hdrOn(output) {
+		if d, err := duplicateFP16(output, c.device); err == nil {
+			c.dupl = d
+		}
+	}
+	if c.dupl == nil {
+		if err := hr("DuplicateOutput", comCall(out1, slotOutput1DuplicateOut, uintptr(unsafe.Pointer(c.device)), uintptr(unsafe.Pointer(&c.dupl)))); err != nil {
+			return err
+		}
 	}
 	var dd duplDesc
 	comCall(c.dupl, slotDuplGetDesc, uintptr(unsafe.Pointer(&dd)))
 	c.W, c.H = int(dd.Width), int(dd.Height)
-	td := texture2DDesc{Width: dd.Width, Height: dd.Height, MipLevels: 1, ArraySize: 1, Format: dxgiFormatB8G8R8A8,
+	format := uint32(dxgiFormatB8G8R8A8)
+	if dd.Format == dxgiFormatR16G16B16A16F {
+		format = dd.Format
+		c.white, c.whiteSeen = sdrWhite(c.Display.Name), time.Now()
+		c.hdr = hdrLUT(c.white)
+	}
+	td := texture2DDesc{Width: dd.Width, Height: dd.Height, MipLevels: 1, ArraySize: 1, Format: format,
 		SampleCount: 1, Usage: d3d11UsageStaging, CPUAccessFlags: d3d11CPUAccessRead}
 	if err := hr("CreateTexture2D", comCall(c.device, slotDeviceCreateTexture2D, uintptr(unsafe.Pointer(&td)), 0, uintptr(unsafe.Pointer(&c.staging)))); err != nil {
 		return err
@@ -402,9 +440,19 @@ func (c *Capturer) Next(timeoutMs int) (dirty []Rect, err error) {
 		return nil, err
 	}
 	row := c.W * 4
-	src := unsafe.Slice((*byte)(m.Data), int(m.RowPitch)*(c.H-1)+row)
-	for y := 0; y < c.H; y++ {
-		copy(c.frame[y*row:(y+1)*row], src[y*int(m.RowPitch):])
+	if c.hdr != nil {
+		if time.Since(c.whiteSeen) > 3*time.Second {
+			c.whiteSeen = time.Now()
+			if w := sdrWhite(c.Display.Name); w != c.white {
+				c.white, c.hdr = w, hdrLUT(w)
+			}
+		}
+		fp16ToBGRA(c.frame, m.Data, int(m.RowPitch), c.W, c.H, c.hdr)
+	} else {
+		src := unsafe.Slice((*byte)(m.Data), int(m.RowPitch)*(c.H-1)+row)
+		for y := 0; y < c.H; y++ {
+			copy(c.frame[y*row:(y+1)*row], src[y*int(m.RowPitch):])
+		}
 	}
 	comCall(c.ctx, slotCtxUnmap, uintptr(unsafe.Pointer(c.staging)), 0)
 	if full {
