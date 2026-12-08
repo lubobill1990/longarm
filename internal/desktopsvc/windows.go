@@ -183,6 +183,11 @@ func Clients() []string {
 // RunAgent serves RemoteDesktop on AgentPipe until ctx ends (SYSTEM in the
 // console session).
 func RunAgent(ctx context.Context, log *slog.Logger) error {
+	// Per-monitor DPI aware, before any window: physical pixels everywhere -
+	// the virtual screen the input is placed on (unaware, a scaled display
+	// reports a smaller one) and FP16 duplication of an HDR display
+	// (DuplicateOutput1 refuses an unaware process).
+	screen.SetDPIAware()
 	var ln net.Listener
 	var err error
 	// The previous agent may still be going away.

@@ -264,4 +264,7 @@ type Chrome struct {
 	// "quality"); SetQuality asks for another (internal/rdesk/quality).
 	Quality, QualityLevel string
 	SetQuality            func(preset string)
+	// Lock locks the worker's session (can "lock": Windows refuses Win+L
+	// as injected keys).
+	Lock func()
 }

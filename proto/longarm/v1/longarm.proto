@@ -1283,6 +1283,9 @@ message DesktopInput {
     DesktopKey key = 2;
     string text = 3; // typed as Unicode (IMEs, paste)
     bool secure_attention = 4; // Ctrl+Alt+Del
+    // Lock the session (Windows refuses Win+L as injected keys; the worker
+    // locks it itself - DesktopStarted.can "lock")
+    bool lock = 5;
   }
 }
 

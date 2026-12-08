@@ -468,6 +468,43 @@ func (d *Desktop) SwitchDisplay(index int) {
 	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_SwitchDisplay{SwitchDisplay: int32(index)}})
 }
 
+// Lock locks the worker's session (Windows: Win+L can't be pressed from
+// here; the worker can "lock").
+func (d *Desktop) Lock() error {
+	if d.closed.Load() {
+		return errors.New("the desktop is closed")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.st.Send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Input{Input: &pb.DesktopInput{Event: &pb.DesktopInput_Lock{Lock: true}}}})
+}
+
+// lockDesktop: POST /mapi/desktop/lock?worker=W - the bar's Lock, to the
+// worker's open desktop (as the virtual display: no native message).
+func (c *Core) lockDesktop(w http.ResponseWriter, r *http.Request) {
+	worker := r.URL.Query().Get("worker")
+	n := 0
+	var err error
+	c.desks.Range(func(k, _ any) bool {
+		if d := k.(*Desktop); d.worker == worker {
+			n++
+			if e := d.Lock(); e != nil { // not sent (reconnecting): say so, not "locked"
+				err = e
+			}
+		}
+		return true
+	})
+	if n == 0 {
+		http.Error(w, "no open desktop of "+worker, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "not sent: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 // SecureAttention sends Ctrl+Alt+Del.
 func (d *Desktop) SecureAttention() {
 	d.input(&pb.DesktopInput{Event: &pb.DesktopInput_SecureAttention{SecureAttention: true}})

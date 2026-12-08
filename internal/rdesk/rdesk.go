@@ -465,7 +465,7 @@ func (s *session) can() []string {
 	// limits: the viewer's own (DesktopQuality.max_height, max_kbps)
 	out := []string{"quality", "limits"}
 	if runtime.GOOS == "windows" { // elsewhere: todo/remote-desktop.md
-		out = append(out, "privacy", "lock_on_leave")
+		out = append(out, "privacy", "lock_on_leave", "lock")
 	}
 	if s.clip != nil {
 		out = append(out, "clipboard")
@@ -572,6 +572,8 @@ func (s *session) input(e *pb.DesktopInput) error {
 		return s.in.Text(v.Text)
 	case *pb.DesktopInput_SecureAttention:
 		return s.in.SecureAttention()
+	case *pb.DesktopInput_Lock:
+		return screen.LockSession()
 	}
 	return nil
 }
