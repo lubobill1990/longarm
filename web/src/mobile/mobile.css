@@ -1025,6 +1025,15 @@
   & .m-desk .m-tile:active {
     background: var(--m-fill-down);
   }
+  /* a name longer than the tile (Floating window, Switch screen) goes on two lines, never out of it */
+  & .m-desk .m-tile span {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    line-height: 1.15;
+    font-size: 11.5px;
+  }
   & .m-desk .m-tile.danger {
     color: var(--red-ink, var(--red));
   }
@@ -1217,24 +1226,24 @@
 /* the terminal's title: it opens the switcher (Terminals: recent, every
    machine's); its line under it: the connection's time and data */
 :root[data-app="tray"] {
-  /* a pill with a chevron: it plainly opens something */
+  /* the name, then a small round chevron: it plainly opens something */
   & .m-app .m-title-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     max-width: 100%;
     height: auto;
-    padding: 4px 8px 4px 12px;
+    padding: 2px 4px;
     border: 0;
-    border-radius: 14px;
-    background: var(--m-fill);
+    border-radius: 10px;
+    background: transparent;
     color: var(--text);
     font: inherit;
     font-weight: 600;
     -webkit-tap-highlight-color: transparent;
   }
   & .m-app .m-title-btn:active {
-    background: var(--m-fill-down);
+    background: var(--m-fill);
   }
   & .m-title-text {
     min-width: 0;
@@ -1385,13 +1394,28 @@
   & .m-menu-note {
     margin: 6px 2px 0;
   }
+  /* the connection: three columns - how long, down, up (total and per second) */
   & .m-menu-stats {
     display: grid;
-    gap: 4px;
-    padding: 10px 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
     border-radius: 14px;
-    background: var(--m-raised);
+    overflow: hidden;
     font-variant-numeric: tabular-nums;
+  }
+  & .m-menu-stats > div {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    background: var(--m-raised);
+  }
+  & .m-menu-stats span,
+  & .m-menu-stats small {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  & .m-menu-stats b {
+    font-size: 17px;
   }
   & .m-app .m-switch-sheet .m-chips {
     display: flex;
@@ -1434,5 +1458,24 @@
     user-select: text;
     -webkit-user-select: text;
     -webkit-touch-callout: default;
+  }
+}
+
+/* the desktop's Gestures, opened in the Actions panel */
+:root[data-app="tray"] {
+  & .m-gestures {
+    display: grid;
+    gap: 8px;
+    padding: 10px 14px 12px;
+    background: var(--m-fill);
+    font-size: 13px;
+  }
+  & .m-gestures div {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 10px;
+  }
+  & .m-gestures span {
+    color: var(--text-2);
   }
 }

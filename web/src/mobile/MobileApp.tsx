@@ -383,6 +383,8 @@ function asWorker(n: NodeInfo): PoolWorker {
 let machinesSeen: { hub: string; nodes: NodeInfo[] } | undefined
 let listTop = 0
 let offlineOpen = false // the Offline section, as it was left
+/** each machine's sessions as last seen: shown at once (its page, Terminals) while they're asked again */
+const sessionsSeen = new Map<string, LongarmSession[]>()
 
 /** The hub's address as a person reads it: no default port. */
 const hubHost = (h?: string) => (h ?? '').replace(/:7443$/, '')
@@ -526,7 +528,9 @@ function Machine({ worker }: { worker: string }) {
   // the machine as the list last saw it: an offline one says so (its sessions can't be asked)
   const node = machinesSeen?.nodes.find((n) => n.name === worker)
   const offline = node ? !node.online : false
-  const ss = usePoll(() => (offline ? Promise.resolve([]) : mobileApi.sessions(worker)), offline ? 0 : 5000, [worker])
+  const polled = usePoll(() => (offline ? Promise.resolve([]) : mobileApi.sessions(worker)), offline ? 0 : 5000, [worker])
+  if (polled.data && !offline) sessionsSeen.set(worker, polled.data)
+  const ss = { ...polled, data: polled.data ?? sessionsSeen.get(worker) }
   const failing = useRetry(ss)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -826,7 +830,9 @@ function MachineSessions(p: {
   to: (t: { worker: string; session: string }) => void
   start: () => void
 }) {
-  const ss = usePoll(() => (p.open ? mobileApi.sessions(p.name) : Promise.resolve(undefined)), 0, [p.open])
+  const polled = usePoll(() => (p.open ? mobileApi.sessions(p.name) : Promise.resolve(undefined)), 0, [p.open])
+  if (polled.data) sessionsSeen.set(p.name, polled.data)
+  const ss = { ...polled, data: polled.data ?? sessionsSeen.get(p.name) }
   const live = (ss.data ?? []).filter((s) => !s.ended_at).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
   return (
     <div className="m-switch-machine" data-open={p.open || undefined}>
@@ -896,6 +902,7 @@ function TermMenu(p: {
   setFont: (n: number) => void
   traffic?: Traffic
   rate: number
+  upRate: number
   onCopy: () => void
   onClose: () => void
   /** open / closed: the terminal redraws the connection's numbers every second only while it's open */
@@ -950,15 +957,20 @@ function TermMenu(p: {
       </div>
       <div className="m-switch-label">Connection</div>
       <div className="m-menu-stats">
-        <span>
-          <b>{tr?.since ? clock(Date.now() - tr.since) : '–'}</b> connected
-        </span>
-        <span>
-          <b>↓ {bytes(tr?.rx ?? 0)}</b> in · {bytes(Math.round(p.rate))}/s
-        </span>
-        <span>
-          <b>↑ {bytes(tr?.tx ?? 0)}</b> out
-        </span>
+        <div>
+          <span>Connected</span>
+          <b>{tr?.since ? clock(Date.now() - tr.since) : '–'}</b>
+        </div>
+        <div>
+          <span>↓ Download</span>
+          <b>{bytes(tr?.rx ?? 0)}</b>
+          <small>{bytes(Math.round(p.rate))}/s</small>
+        </div>
+        <div>
+          <span>↑ Upload</span>
+          <b>{bytes(tr?.tx ?? 0)}</b>
+          <small>{bytes(Math.round(p.upRate))}/s</small>
+        </div>
       </div>
       <div className="m-switch-label">Kept connected after you leave it</div>
       <div className="m-chips">
@@ -1099,7 +1111,7 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
   const traffic = useRef<Traffic>(undefined)
   const [, tick] = useState(0)
   const menuOpen = useRef(false)
-  const lastRx = useRef({ rx: 0, t: 0, rate: 0 })
+  const lastRx = useRef({ rx: 0, tx: 0, t: 0, rate: 0, up: 0 })
   useEffect(() => {
     if (!active) return
     const t = setInterval(() => {
@@ -1107,8 +1119,11 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
       if (tr) {
         const now = Date.now()
         const l = lastRx.current
-        if (l.t) l.rate = ((tr.rx - l.rx) * 1000) / Math.max(now - l.t, 1)
-        lastRx.current = { rx: tr.rx, t: now, rate: l.rate }
+        if (l.t) {
+          l.rate = ((tr.rx - l.rx) * 1000) / Math.max(now - l.t, 1)
+          l.up = ((tr.tx - l.tx) * 1000) / Math.max(now - l.t, 1)
+        }
+        lastRx.current = { rx: tr.rx, tx: tr.tx, t: now, rate: l.rate, up: l.up }
       }
       if (menuOpen.current) tick((n) => n + 1)
     }, 1000)
@@ -1265,6 +1280,7 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
           traffic={traffic.current}
           onOpen={(o) => (menuOpen.current = o)}
           rate={lastRx.current.rate}
+          upRate={lastRx.current.up}
           onCopy={() => {
             setMenu(false)
             setCopying(true)

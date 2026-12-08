@@ -617,11 +617,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         hint();
     }
 
-    /** what the fingers do, for a few seconds */
+    /** the mode, in a line (the gestures: Actions → Gestures, when wanted) */
     private void hint() {
-        note(direct
-                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
-                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop");
+        note(direct ? "Touch: a tap clicks there · Actions → Gestures for the rest" : "Mouse pointer: drag moves it, a tap clicks · Actions → Gestures for the rest");
     }
 
     private void gestures(View root) {

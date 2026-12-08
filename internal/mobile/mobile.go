@@ -172,6 +172,7 @@ func (c *Core) routes() http.Handler {
 	api.HandleFunc("PUT /mapi/prefs", c.putPrefs)
 	api.HandleFunc("POST /mapi/upload", c.upload)
 	api.HandleFunc("POST /mapi/desktop/vdisplay", c.virtualDisplay)
+	api.HandleFunc("POST /mapi/desktop/lock", c.lockDesktop)
 	const v1 = "/local/longarm/v1/workers/{worker}/sessions"
 	api.HandleFunc("GET "+v1, c.listSessions)
 	api.HandleFunc("POST "+v1, c.startSession)

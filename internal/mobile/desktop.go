@@ -468,6 +468,31 @@ func (d *Desktop) SwitchDisplay(index int) {
 	d.send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_SwitchDisplay{SwitchDisplay: int32(index)}})
 }
 
+// Lock locks the worker's session (Windows: Win+L can't be pressed from
+// here; the worker can "lock").
+func (d *Desktop) Lock() {
+	d.input(&pb.DesktopInput{Event: &pb.DesktopInput_Lock{Lock: true}})
+}
+
+// lockDesktop: POST /mapi/desktop/lock?worker=W - the bar's Lock, to the
+// worker's open desktop (as the virtual display: no native message).
+func (c *Core) lockDesktop(w http.ResponseWriter, r *http.Request) {
+	worker := r.URL.Query().Get("worker")
+	n := 0
+	c.desks.Range(func(k, _ any) bool {
+		if d := k.(*Desktop); d.worker == worker {
+			d.Lock()
+			n++
+		}
+		return true
+	})
+	if n == 0 {
+		http.Error(w, "no open desktop of "+worker, http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 // SecureAttention sends Ctrl+Alt+Del.
 func (d *Desktop) SecureAttention() {
 	d.input(&pb.DesktopInput{Event: &pb.DesktopInput_SecureAttention{SecureAttention: true}})

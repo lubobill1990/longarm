@@ -7826,6 +7826,7 @@ type DesktopInput struct {
 	//	*DesktopInput_Key
 	//	*DesktopInput_Text
 	//	*DesktopInput_SecureAttention
+	//	*DesktopInput_Lock
 	Event         isDesktopInput_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7904,6 +7905,15 @@ func (x *DesktopInput) GetSecureAttention() bool {
 	return false
 }
 
+func (x *DesktopInput) GetLock() bool {
+	if x != nil {
+		if x, ok := x.Event.(*DesktopInput_Lock); ok {
+			return x.Lock
+		}
+	}
+	return false
+}
+
 type isDesktopInput_Event interface {
 	isDesktopInput_Event()
 }
@@ -7924,6 +7934,12 @@ type DesktopInput_SecureAttention struct {
 	SecureAttention bool `protobuf:"varint,4,opt,name=secure_attention,json=secureAttention,proto3,oneof"` // Ctrl+Alt+Del
 }
 
+type DesktopInput_Lock struct {
+	// Lock the session (Windows refuses Win+L as injected keys; the worker
+	// locks it itself - DesktopStarted.can "lock")
+	Lock bool `protobuf:"varint,5,opt,name=lock,proto3,oneof"`
+}
+
 func (*DesktopInput_Mouse) isDesktopInput_Event() {}
 
 func (*DesktopInput_Key) isDesktopInput_Event() {}
@@ -7931,6 +7947,8 @@ func (*DesktopInput_Key) isDesktopInput_Event() {}
 func (*DesktopInput_Text) isDesktopInput_Event() {}
 
 func (*DesktopInput_SecureAttention) isDesktopInput_Event() {}
+
+func (*DesktopInput_Lock) isDesktopInput_Event() {}
 
 type DesktopMouse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -9667,12 +9685,13 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\fbitrate_kbps\x18\x04 \x01(\x05R\vbitrateKbps\x12\x1b\n" +
 	"\tview_only\x18\x05 \x01(\bR\bviewOnly\x124\n" +
 	"\aoptions\x18\x06 \x01(\v2\x1a.longarm.v1.DesktopOptionsR\aoptions\x124\n" +
-	"\aquality\x18\a \x01(\v2\x1a.longarm.v1.DesktopQualityR\aquality\"\xb8\x01\n" +
+	"\aquality\x18\a \x01(\v2\x1a.longarm.v1.DesktopQualityR\aquality\"\xce\x01\n" +
 	"\fDesktopInput\x120\n" +
 	"\x05mouse\x18\x01 \x01(\v2\x18.longarm.v1.DesktopMouseH\x00R\x05mouse\x12*\n" +
 	"\x03key\x18\x02 \x01(\v2\x16.longarm.v1.DesktopKeyH\x00R\x03key\x12\x14\n" +
 	"\x04text\x18\x03 \x01(\tH\x00R\x04text\x12+\n" +
-	"\x10secure_attention\x18\x04 \x01(\bH\x00R\x0fsecureAttentionB\a\n" +
+	"\x10secure_attention\x18\x04 \x01(\bH\x00R\x0fsecureAttention\x12\x14\n" +
+	"\x04lock\x18\x05 \x01(\bH\x00R\x04lockB\a\n" +
 	"\x05event\"\x88\x01\n" +
 	"\fDesktopMouse\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
@@ -10273,6 +10292,7 @@ func file_longarm_v1_longarm_proto_init() {
 		(*DesktopInput_Key)(nil),
 		(*DesktopInput_Text)(nil),
 		(*DesktopInput_SecureAttention)(nil),
+		(*DesktopInput_Lock)(nil),
 	}
 	file_longarm_v1_longarm_proto_msgTypes[104].OneofWrappers = []any{
 		(*DesktopServerMessage_Started)(nil),
