@@ -538,7 +538,7 @@ jobs:
           cache: "false"
       - id: cache
         uses: ./.github/actions/go-build-cache
-      # the web UI the release embeds (GoReleaser's before hook builds the same
+      # the web UI the release embeds (release.yml's job web builds the same
       # files): the embedding packages' compile units must match
       - uses: ./.github/actions/node-setup
       - name: web UI (go run ./build web)
@@ -576,7 +576,11 @@ jobs:
           fetch-depth: 0 # goreleaser
           persist-credentials: false
       - uses: ./.github/actions/go-setup
-      - uses: ./.github/actions/node-setup # GoReleaser's before hook: go run ./build web
+      # the web UI before the throwaway key exists (GoReleaser's before hook only
+      # checks it: go run ./build -check-web)
+      - uses: ./.github/actions/node-setup
+      - name: web UI (go run ./build web)
+        run: go run ./build web
       - name: tools (goreleaser pinned, apt-utils, createrepo-c, rpm)
         run: |
           .github/scripts/fetch-tool.sh goreleaser v2.19.0 \

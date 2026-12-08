@@ -31,7 +31,8 @@ func TestUIPlaywright(t *testing.T) {
 		t.Skip("set LONGARM_PLAYWRIGHT=1 (needs node + Playwright Chromium in web/)")
 	}
 	if !webui.Built() {
-		t.Skip("the web UI is not built into the binaries (only the placeholder): go run ./build web first")
+		// opted in: a pass without the UI would be a false one
+		t.Fatal("the web UI is not built into the binaries (only the placeholder): go run ./build web first")
 	}
 	s := newUIStack(t)
 	wp := s.newWorkerDir(t, "wp", "")

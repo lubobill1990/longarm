@@ -18,7 +18,7 @@ Thanks for your interest! Bug reports, ideas and pull requests are welcome.
 ## Building
 
 One command builds the whole system, the same on Windows, macOS and Linux,
-in CI, in the releases (GoReleaser's before hook) and in the hub image:
+in CI, in the releases and in the hub image:
 
 ```sh
 go run ./build                         # the web UI, then every binary under cmd/ into bin/
@@ -27,6 +27,7 @@ go run ./build longarm longarm-hub     # these binaries (+ the web UI when one e
 go run ./build -os linux -arch arm64   # cross-compiled, into bin/linux-arm64/
 go run ./build -skip-web               # embed what internal/webui/dist holds
 go run ./build -version 1.2.3 -o out   # a version linked in, another output directory
+go run ./build -check-web              # build nothing: fail unless internal/webui/dist holds a real build
 ```
 
 The binaries get the releases' flags (`.goreleaser.yaml`: `CGO_ENABLED=0`,
@@ -36,7 +37,14 @@ link-time settings from `LONGARM_UPDATE_PUBKEY`, `LONGARM_DEFAULT_HUB`,
 (`longarm-tray`, `longarm-update`, `longarm-msihelper`) are built by default
 for Windows only; name `longarm-tray` to build the native macOS / Linux tray
 (cgo, see docs/usage.md). Every step is printed with its command; a failing
-one stops the build and is named.
+one stops the build and is named. A web build must leave a real one in
+`internal/webui/dist`: a non-empty `index.html` whose local files
+(`/assets/...`) are all there - else it fails, as does `-check-web`.
+
+GoReleaser (`packaging/build.sh`, `packaging/build.ps1`) doesn't build the
+web UI: its before hook only runs `go run ./build -check-web`, so run
+`go run ./build web` before a local snapshot. In CI the UI is built by a job
+without secrets and handed to the jobs that sign (docs/ci-cd.md).
 
 The built web UI is not committed: `internal/webui/dist` holds only a
 placeholder page (go:embed needs a file there), so `go build ./...`,

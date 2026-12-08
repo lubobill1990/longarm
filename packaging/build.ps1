@@ -10,7 +10,8 @@
                                                            # (CI: .github/workflows/release.yml signs elsewhere)
 .NOTES
   Needs: goreleaser v2 (go install github.com/goreleaser/goreleaser/v2@latest),
-  Node.js (GoReleaser's before hook builds the embedded web UI: go run ./build web),
+  the embedded web UI built first: go run ./build web (needs Node.js; GoReleaser's before
+  hook only checks it - CI builds it in a job without secrets, release.yml "web"),
   WiX v5 for the MSI (packaging/windows/build-msi.ps1), docker only for the
   longarm-hub image (skipped when absent).
 #>

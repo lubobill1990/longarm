@@ -2,8 +2,11 @@
 // (docs/mobile.md): Start runs the phone core (internal/mobile) and gives
 // the URL the app's WebView opens.
 //
+//	go run ./build web                                                    (in the repository root: the web UI it serves)
 //	gomobile bind -target=android -androidapi 24 -o longarm.aar ./core   (in mobile/)
 //	gomobile bind -target=ios -o Longarm.xcframework ./core
+//
+// Without `go run ./build web` the core serves only the placeholder page.
 package core
 
 import (

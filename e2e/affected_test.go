@@ -14,8 +14,8 @@ import (
 // TestAffectedScript: .github/scripts/affected.sh (release.yml "affected")
 // in a small module laid out like this one: the tray's pages and tests
 // don't change the hub, a package the hub builds from does; the workers
-// change with what a rollout installs, not with hub-only code; an unknown
-// version counts as changed.
+// change with what a rollout installs, not with hub-only code; how the web
+// UI is built (build/) changes both; an unknown version counts as changed.
 func TestAffectedScript(t *testing.T) {
 	t.Parallel()
 	bash := findBash(t)
@@ -100,6 +100,16 @@ func TestAffectedScript(t *testing.T) {
 	commit("web/src/panel/p.tsx", "p2\n")
 	if !changed("hub", "v1.0.3") {
 		t.Fatal("panel change: hub unchanged")
+	}
+	git("tag", "v1.0.4")
+	// how the web UI is built (build/): both; its tests: neither
+	commit("build/main_test.go", "package main\n")
+	if changed("hub", "v1.0.4") || changed("workers", "v1.0.4") {
+		t.Fatal("build/ test change: counted")
+	}
+	commit("build/main.go", "package main\n\nfunc main() {}\n")
+	if !changed("hub", "v1.0.4") || !changed("workers", "v1.0.4") {
+		t.Fatalf("build/ change: hub %v, workers %v", changed("hub", "v1.0.4"), changed("workers", "v1.0.4"))
 	}
 	// a version this repository doesn't have: changed
 	if !changed("hub", "v9.9.9") {

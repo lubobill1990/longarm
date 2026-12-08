@@ -2,10 +2,12 @@
 # on every push to main (docs/ci-cd.md "Release channels").
 #
 #   meta           ubuntu-latest: validates the tag (stable tags only from main)
+#   web            ubuntu-latest: the embedded web UI (go run ./build web: pnpm,
+#                  vite) as the artifact webui-dist - the only job running npm
+#                  code, without secrets; the build jobs download it and only
+#                  check it (GoReleaser's before hook: go run ./build -check-web)
 #   build-unix     ubuntu-latest: goreleaser (LONGARM_BUILD_SIDE=unix: linux +
 #                  darwin binaries, archives, deb/rpm) + packaging/hubrelease
-#                  (both builds: GoReleaser's before hook builds the embedded web UI,
-#                  go run ./build web)
 #   build-windows  windows-latest: packaging/build.ps1 -Side windows (the Windows
 #                  binaries + archives, the MSIs) + packaging/hubrelease
 #                  exes and MSIs Authenticode-signed (Azure Trusted Signing, GitHub
@@ -209,9 +211,40 @@ jobs:
             echo "local_tag=$local_tag"
           } >>"$GITHUB_OUTPUT"
 
+  # The web UI the binaries embed, built here - the only job that runs npm
+  # code (pnpm install, vite) - with no secrets, no environment and a
+  # read-only token. The build jobs, which hold the signing material, only
+  # download it into internal/webui/dist and check it (GoReleaser's before
+  # hook: go run ./build -check-web); they run no Node.js.
+  web:
+    name: web UI (no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go-setup
+        with:
+          cache: "false"
+      - uses: ./.github/actions/node-setup
+      - name: web UI (go run ./build web)
+        run: go run ./build web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webui-dist
+          path: internal/webui/dist
+          if-no-files-found: error
+          retention-days: 14 # lets a failed build job be re-run
+
   build-unix:
     name: build (Linux, macOS)
-    needs: meta
+    needs: [meta, web]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -237,8 +270,12 @@ jobs:
       - uses: ./.github/actions/go-build-cache
       - name: build cache hit rate
         run: .github/scripts/release-go-cache.sh stats linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
-      # the web UI the binaries embed: GoReleaser's before hook runs go run ./build web
-      - uses: ./.github/actions/node-setup
+      # the web UI the binaries embed, from the job web (no Node.js here);
+      # GoReleaser's before hook checks it (go run ./build -check-web)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-dist
+          path: internal/webui/dist
       - name: goreleaser (pinned)
         run: |
           # the official prebuilt GoReleaser, pinned by SHA256 (from its v2.19.0 checksums.txt)
@@ -300,7 +337,7 @@ jobs:
 
   build-windows:
     name: build (Windows, MSIs)
-    needs: meta
+    needs: [meta, web]
     runs-on: windows-latest
     timeout-minutes: 60
     # Authenticode (Azure Trusted Signing, docs/ci-cd.md 2.7): only a real release with the
@@ -334,8 +371,12 @@ jobs:
       - name: build cache hit rate
         shell: bash
         run: .github/scripts/release-go-cache.sh stats windows/amd64 windows/arm64
-      # the web UI the binaries embed: GoReleaser's before hook runs go run ./build web
-      - uses: ./.github/actions/node-setup
+      # the web UI the binaries embed, from the job web (no Node.js here);
+      # GoReleaser's before hook checks it (go run ./build -check-web)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-dist
+          path: internal/webui/dist
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: 8.0.x

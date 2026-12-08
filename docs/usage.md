@@ -28,7 +28,9 @@ browser e2e: see "Web UI" below.
 
 `longarm-tray` uses Wails v3: on Windows it builds without cgo; on Linux/macOS a
 plain `go build` (cross-compiled, `CGO_ENABLED=0`) gets a fallback that opens
-the UI in the browser. For the real tray there, build natively with cgo:
+the UI in the browser. For the real tray there, build natively with cgo -
+`go run ./build longarm-tray` does it (the web UI first, then the tray with cgo;
+on Linux `-tags traynative`):
 
 ```sh
 # Linux (Wails v3 links GTK 4 + WebKitGTK 6.0 + libsoup 3, e.g. Ubuntu 24.04):
@@ -36,6 +38,8 @@ the UI in the browser. For the real tray there, build natively with cgo:
 #   distros without WebKitGTK 6.0: GTK 3 + WebKit2GTK 4.1, build with -tags traynative,gtk3
 #   (sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev)
 # macOS: xcode-select --install
+go run ./build longarm-tray                                            # the web UI + the native tray, into bin/
+# or by hand, after `go run ./build web` (a plain go build embeds only the placeholder page):
 CGO_ENABLED=1 go build -o bin/ ./cmd/longarm-tray                     # macOS
 CGO_ENABLED=1 go build -tags traynative -o bin/ ./cmd/longarm-tray    # Linux (opt-in, so `go test ./...` works without GTK)
 # the e2e tests build longarm-tray without cgo outside Windows (headless); LONGARM_TRAY_CGO=1 builds the native one
@@ -3296,7 +3300,8 @@ Browser e2e (Playwright, headless Chromium) against a real hub, workers,
 `longarm daemon` and `longarm-tray --serve`; writes `docs/ui-screenshots/`:
 
 ```sh
-cd web && pnpm install && npx playwright install chromium && cd ..
+go run ./build web                   # the web UI the binaries serve (without it the test fails)
+cd web && npx playwright install chromium && cd ..
 LONGARM_PLAYWRIGHT=1 go test -run TestUIPlaywright -v ./e2e
 ```
 

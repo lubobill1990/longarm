@@ -6,14 +6,17 @@
 //	go run ./build longarm longarmd         these binaries (the web UI too if one embeds it)
 //	go run ./build -os linux -arch arm64    cross-compiled, into ./bin/linux-arm64
 //	go run ./build -skip-web longarm-hub    with whatever internal/webui/dist holds
+//	go run ./build -check-web               only check internal/webui/dist holds a built web UI
 //
 // The web UI needs Node.js: pnpm comes through npx, at the version of
 // web/package.json's packageManager. The binaries need only Go; they are
 // built with the flags of the releases (.goreleaser.yaml: CGO_ENABLED=0,
 // -trimpath, -s -w, the tray with -tags production) and the same link-time
 // settings from the environment (LONGARM_UPDATE_PUBKEY, LONGARM_DEFAULT_HUB,
-// LONGARM_DEFAULT_HUB_CA, LONGARM_REPO_URL). Releases (GoReleaser) run
-// `go run ./build web` as a before hook and build the binaries themselves.
+// LONGARM_DEFAULT_HUB_CA, LONGARM_REPO_URL). Releases (GoReleaser) build the
+// binaries themselves; their before hook runs only `go run ./build
+// -check-web`: the web UI is built beforehand (in CI by a job without
+// secrets, release.yml "web"; locally `go run ./build web`).
 package main
 
 import (
@@ -25,7 +28,9 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -74,6 +79,7 @@ func main() {
 	out := flag.String("o", "", "output directory (default: bin/ in the repository; a cross build goes to <dir>/<os>-<arch>)")
 	version := flag.String("version", "", `version linked in (default: none, the binaries say "dev")`)
 	skipWeb := flag.Bool("skip-web", false, "don't build the web UI: embed what internal/webui/dist holds")
+	checkWeb := flag.Bool("check-web", false, "build nothing: fail unless internal/webui/dist holds a built web UI (index.html and the files it references)")
 	flag.BoolVar(&verbose, "v", false, "verbose: go build -v (the packages as they are compiled)")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: go run ./build [flags] [web | <command under cmd/>...]\n\n")
@@ -81,7 +87,16 @@ func main() {
 	}
 	flag.Parse()
 	start := time.Now()
-	if err := build(*goos, *goarch, *out, *version, *skipWeb, flag.Args()); err != nil {
+	var err error
+	switch {
+	case *checkWeb && flag.NArg() > 0:
+		err = errors.New("-check-web builds nothing: no targets")
+	case *checkWeb:
+		err = checkBuilt()
+	default:
+		err = build(*goos, *goarch, *out, *version, *skipWeb, flag.Args())
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "\nbuild FAILED: %v\n", err)
 		os.Exit(1)
 	}
@@ -100,6 +115,13 @@ func build(goos, goarch, out, version string, skipWeb bool, targets []string) er
 	}
 	if err := os.Chdir(root); err != nil {
 		return err
+	}
+	// only the web UI: no Go command to find
+	if len(targets) > 0 && !slices.ContainsFunc(targets, func(t string) bool { return t != "web" }) {
+		if skipWeb {
+			return errors.New("-skip-web with only the web UI named: nothing to build")
+		}
+		return step("web UI", buildWeb)
 	}
 	cmds, err := commands(goos, goarch)
 	if err != nil {
@@ -272,7 +294,6 @@ func buildWeb() error {
 		return err
 	}
 	// internal/webui/dist: everything but the committed placeholder replaced
-	dist := filepath.Join("internal", "webui", "dist")
 	if err := os.MkdirAll(dist, 0o755); err != nil {
 		return err
 	}
@@ -308,6 +329,65 @@ func buildWeb() error {
 		return err
 	}
 	fmt.Printf("build: %d files copied to %s\n", n, dist)
+	return checkWeb(dist)
+}
+
+// dist: where the built web UI goes (internal/webui embeds it).
+var dist = filepath.Join("internal", "webui", "dist")
+
+// checkBuilt: -check-web, the repository's internal/webui/dist.
+func checkBuilt() error {
+	root, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	if err := checkWeb(filepath.Join(root, dist)); err != nil {
+		return fmt.Errorf("%w - build it first: go run ./build web", err)
+	}
+	fmt.Printf("build: %s holds a built web UI\n", dist)
+	return nil
+}
+
+// localRef: a src or href in index.html.
+var localRef = regexp.MustCompile(`\b(?:src|href)\s*=\s*["']([^"']*)["']`)
+
+// checkWeb: dir holds a built web UI - a non-empty index.html that loads
+// files under assets/, and every local file it references there - not
+// only the placeholder, which the binaries would serve in its place.
+func checkWeb(dir string) error {
+	b, err := os.ReadFile(filepath.Join(dir, "index.html"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: no index.html (no web UI built there)", dir)
+	} else if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(b)) == "" {
+		return fmt.Errorf("%s: index.html is empty", dir)
+	}
+	assets := 0
+	for _, m := range localRef.FindAllStringSubmatch(string(b), -1) {
+		ref := m[1]
+		if i := strings.IndexAny(ref, "?#"); i >= 0 {
+			ref = ref[:i]
+		}
+		// local: /x or ./x (not //host, http:, data: ...)
+		if !strings.HasPrefix(ref, "./") && (!strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "//")) {
+			continue
+		}
+		rel := strings.TrimPrefix(path.Clean("/"+ref), "/")
+		if rel == "" {
+			continue
+		}
+		if strings.HasPrefix(rel, "assets/") {
+			assets++
+		}
+		if fi, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil || fi.IsDir() {
+			return fmt.Errorf("%s: index.html references %s, which is missing", dir, m[1])
+		}
+	}
+	if assets == 0 {
+		return fmt.Errorf("%s: index.html loads nothing from assets/ (not a web UI build)", dir)
+	}
 	return nil
 }
 
