@@ -268,7 +268,7 @@ func modDeps(mods map[string][2]string) ([]dep, error) {
 }
 
 // webPackages: the web UI's runtime packages (pnpm's --prod list:
-// dependencies and theirs; vite bundles them into internal/webui/dist).
+// dependencies and theirs; vite bundles them into the web UI, go run ./build web).
 func webPackages() ([]dep, error) {
 	cmd := exec.Command("pnpm", "licenses", "list", "--prod", "--json")
 	cmd.Dir = "web"

@@ -4,6 +4,19 @@
 
 ### Changed
 
+- **One build command; the built web UI is no longer committed.**
+  `go run ./build` builds the web UI and then every binary into `bin/`,
+  the same on Windows, macOS, Linux and in CI (`go run ./build web`, named
+  binaries, `-os`/`-arch`, `-skip-web`; CONTRIBUTING.md "Building").
+  `internal/webui/dist` holds only a placeholder page, which a plain
+  `go build` embeds and the hub and the tray serve; CI, the hub image and
+  the phone app build the real UI with `go run ./build web` (a build without
+  `index.html` or a file it references fails). The jobs that sign (release,
+  TestFlight) run no npm code: a job without secrets builds the UI and
+  hands it over, and GoReleaser's before hook only checks it
+  (`go run ./build -check-web`; locally: `go run ./build web` first).
+  `web/build.mjs` is gone.
+
 - **Scheduling balances memory and CPU, in absolute terms.** The gate is
   4 GB left after the job's reservation (`[scheduler] gate_free_gb`, now
   meaning the margin after the job; default 4 instead of min(20 GB, 25 %

@@ -4,6 +4,8 @@
 #   pwsh packaging/build.ps1 [-Snapshot]          # Windows (MSI needs WiX v5)
 #   sh   packaging/build.sh  [--snapshot]         # Linux / macOS
 #
+# after building the web UI the binaries embed: go run ./build web (the before hook only checks it).
+#
 # Env:
 #   LONGARM_UPDATE_PUBKEY   minisign public key built into longarmd (self-update); empty = updates off
 #   LONGARM_DEFAULT_HUB     the hub built into longarm / longarmd / longarm-tray (login without a hub,
@@ -21,6 +23,11 @@ project_name: longarm
 before:
   hooks:
     - go mod download
+    # the web UI the hub and the tray embed (internal/webui/dist: built, not checked in) must be
+    # there: built beforehand with `go run ./build web` (Node.js) - in release.yml by the job
+    # web, which holds no secrets; this only checks it, so no npm code runs where the signing
+    # keys are
+    - go run ./build -check-web
     # the Windows exes' icon resources (cmd/<tool>/rsrc_windows_<arch>.syso): generated, not
     # checked in (packaging/icons/README.md)
     - go run ./packaging/icons

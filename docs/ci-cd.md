@@ -3,12 +3,25 @@
 What runs where, what a maintainer sets up once for an own deployment, how a
 release is cut and rolled back. Everything runs on GitHub-hosted runners.
 
+Every job that ships or tests binaries with the web UI builds it first with
+the one build command, `go run ./build web` (CONTRIBUTING.md "Building"; the
+built UI is not committed): the test, msi, release-cache and linux-repo jobs
+as a step, the hub image in `deploy/hub/Dockerfile`, the phone app's core in
+mobile.yml's android and ios jobs. Node.js comes from
+`.github/actions/node-setup`. Jobs that hold signing material run no npm
+code (pnpm install, vite): release.yml's `web` job and mobile.yml's `web`
+job build the UI with no secrets, no environment and a read-only token and
+upload it (artifact `webui-dist`); build-unix, build-windows and testflight
+download it into `internal/webui/dist` and only check it - GoReleaser's
+before hook (and testflight) run `go run ./build -check-web`, which fails
+unless it is a real build.
+
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | pull request, push to `main`, manual | **lint** (ubuntu): `scripts/privacy-check.sh`, gitleaks, gofmt, `go vet`, cross-compile (vet + build + e2e test binary) for windows/linux/darwin × amd64/arm64, shellcheck, actionlint · **test** (ubuntu-latest, windows-latest, macos-latest), parallel jobs per OS: *unit* (`go build`, `go test` of every package but `./e2e`, the per-user isolation tests) and *e2e-1..3* (*e2e-1..2* on macOS: `./e2e`'s top-level tests dealt out by `.github/scripts/test-shard.sh`, balanced by the durations in `.github/test-durations.txt`, refreshed with `.github/scripts/test-durations.sh <run ids>`); go test runs through `.github/gotest`, which puts failed tests (and the tests a `-timeout` panic caught running, with its goroutine dump in the log) into the job summary and annotations and uploads each job's test durations (artifact `test-timings-*`) · **msi** (windows-latest): the MSIs built with WiX 5, ICE-validated, extracted, their tables checked (`.github/scripts/msi-check.ps1`; `msi-sequence-check.ps1`: RemoveExistingProducts where Windows Installer allows it, never after a deferred action - error 2613, which the 0.1.13 MSI is shown to fail) · **msi-install** (windows-latest, the runner's administrator; `.github/scripts/msi-install-test.ps1`): the MSIs really installed - a fresh install (Default, `ROLES=both`, `LOGIN=1` with a dummy hub), repair, a refused service switch, an upgrade to the next build and the uninstall; upgrades from the released 0.1.6 and the latest release (session worker, admin worker, LocalSystem service) with the tray and worker running: they must stop and start again, a running job (`longarmd conhost` and its command) keep running, the new files be in place, the verbose log be free of errors 2613 / 1722 / 1603 and failed custom actions · **tests**: passes when every test job did (msi and msi-install included) - the required check of `main`'s ruleset, so `gh pr merge --auto --squash` merges once CI is green · **azure** (ubuntu): `bicep build` of deploy/azure/main.bicep must equal the committed `azuredeploy.json`, `bicep lint` without warnings, PSScriptAnalyzer on deploy.ps1 · **release-cache** (push to `main` only, ubuntu + windows): the Go build cache release.yml restores, see "Caches" below |
 | [`ci-requeue.yml`](../.github/workflows/ci-requeue.yml) | a ci.yml run failed | re-runs ci.yml jobs GitHub never started (no hosted runner acquired - macOS capacity), and the `tests` check with them, when no job ran and failed; at most 3 attempts per run (`.github/scripts/ci-requeue.sh`). Jobs that failed for real are never re-run, so flaky tests stay visible |
 | [`image.yml`](../.github/workflows/image.yml) | pull request, push to `main`, called by release.yml | **smoke** (ubuntu): build the hub image (deploy/hub/Dockerfile), `deploy/azure/test/container-smoke.sh` with Azurite (bootstrap, admin join, restore after the container is replaced, health) · **publish** (push to main, releases): `ghcr.io/<owner>/longarm-hub` for linux/amd64+arm64 with SBOM and provenance: `:edge` + `:sha-<commit>` from main, `:X.Y.Z` (+ `:latest` for stable releases) from a tag |
-| [`release.yml`](../.github/workflows/release.yml) | tag `v*`; push to `main` (a **dev** build, see "Release channels"; not for docs-only changes) | **meta** (tag check; the dev version) → **build-unix** (ubuntu) and **build-windows** (windows-latest, MSIs) in parallel, **build-macos** (macos-latest, after build-unix: Developer ID signing, the `.pkg` installers, notarization; 2.8) → **publish** (merges and checks them, signs) → **hub** → **rollout**; **image** (image.yml) runs next to the builds, **image-latest** after publish; hub and rollout only run when a deployment is configured (and never for dev builds or release candidates). A manual run is a dry run (builds, gather, image smoke test; nothing signed, published or pushed) |
+| [`release.yml`](../.github/workflows/release.yml) | tag `v*`; push to `main` (a **dev** build, see "Release channels"; not for docs-only changes) | **meta** (tag check; the dev version) and **web** (the web UI, no secrets) → **build-unix** (ubuntu) and **build-windows** (windows-latest, MSIs) in parallel, **build-macos** (macos-latest, after build-unix: Developer ID signing, the `.pkg` installers, notarization; 2.8) → **publish** (merges and checks them, signs) → **hub** → **rollout**; **image** (image.yml) runs next to the builds, **image-latest** after publish; hub and rollout only run when a deployment is configured (and never for dev builds or release candidates). A manual run is a dry run (builds, gather, image smoke test; nothing signed, published or pushed) |
 | [`deploy.yml`](../.github/workflows/deploy.yml) | manual | hub deploy / rollback / status, fleet push of a version already on the hub |
 | [`mirror.yml`](../.github/workflows/mirror.yml) | pull request or push to `main` changing `deploy/azure/mirror-images.txt` or the workflow, manual | **verify** (ubuntu, read-only, `contents: read`): each third-party image the Azure template runs (the sidecars) comes from an allowed source repository and its pinned digest resolves there (crane). Nothing is published: `deploy/azure/deploy.sh --acr NAME` imports the pinned digests into the hub's Azure Container Registry itself, before anything is deleted (deploy/azure/README.md "Third-party images"); the former GHCR package `longarm-mirror` is retired |
 
@@ -564,8 +577,11 @@ git push origin v1.4.0
 ```
 
 1. **meta** (no secrets): validates the tag (`vMAJOR.MINOR.PATCH[-pre]`;
-   stable tags must be on `main`). Then, in parallel and without secrets:
-   **build-unix** (ubuntu-latest): GoReleaser `release --skip=publish,docker`
+   stable tags must be on `main`). Next to it **web** (ubuntu-latest, no
+   secrets, read-only token): `go run ./build web`, the artifact
+   `webui-dist` - the only job running npm code. Then, in parallel:
+   **build-unix** (ubuntu-latest; the web UI from `webui-dist`, checked by
+   GoReleaser's before hook `go run ./build -check-web`): GoReleaser `release --skip=publish,docker`
    with `LONGARM_BUILD_SIDE=unix` - linux and darwin binaries, archives,
    deb/rpm - and `packaging/hubrelease`; **build-windows** (windows-latest):
    `packaging/build.ps1 -Side windows` - the Windows binaries and archives,
@@ -746,6 +762,7 @@ go test ./...                                         # what the test jobs run
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12        # + shellcheck on PATH
 shellcheck deploy/hub/longarm-hub-deploy .github/scripts/*.sh scripts/*.sh packaging/build.sh packaging/linux/*.sh
 go test -run 'TestHubDeployScript|TestHubReleaseVerify|TestReleaseRole|TestCIScripts' -v ./e2e/
+go run ./build web                                    # the web UI the release embeds (GoReleaser only checks it)
 pwsh packaging/build.ps1 -SkipPublish -Snapshot       # the release build jobs (both sides; -Side windows|unix for one)
 gh workflow run release.yml --ref <branch>             # the release as a dry run (CI; nothing published)
 ```

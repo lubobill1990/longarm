@@ -2,6 +2,8 @@
 # Build a Longarm release on Linux/macOS: GoReleaser (all platforms) and the
 # flat, minisign-signed directory for `longarm-hub release add`. The MSI needs
 # Windows (packaging/build.ps1); the macOS .pkg needs a Mac (packaging/macos).
+# Needs goreleaser v2 and the web UI built first: go run ./build web (Node.js; GoReleaser's
+# before hook only checks it - CI builds it in a job without secrets, release.yml "web").
 #
 #   sh packaging/build.sh --snapshot
 #   LONGARM_UPDATE_PUBKEY=$(tail -1 keys/longarm-release.pub) LONGARM_RELEASE_KEY=keys/longarm-release.key sh packaging/build.sh

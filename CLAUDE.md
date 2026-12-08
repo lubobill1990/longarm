@@ -31,11 +31,17 @@ releases come from tags. The `longarm-release` skill
 (.claude/skills/longarm-release) and docs/ci-cd.md "Release channels" have
 the details.
 
+## Building
+
+`go run ./build` builds everything - the web UI, then every binary under
+`cmd/` into `bin/` - the same way locally and in CI (`go run ./build web`:
+only the UI; `go run ./build longarm-hub`, `-os linux -arch arm64`,
+`-skip-web`: CONTRIBUTING.md). The built web UI (`internal/webui/dist`) is
+not committed: only its `placeholder.html` is, so `go build` / `go test`
+work without node and serve that placeholder in its place.
+
 ## Generated files
 
-- `internal/webui/dist` is the built web UI: after changing `web/`, run
-  `node web/build.mjs` and commit the result (on a merge conflict there,
-  rebuild instead of merging by hand).
 - `proto/longarm/v1/*.pb.go`: `buf generate` after changing a `.proto`.
 
 ## Parallel work on Longarm workers

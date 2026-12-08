@@ -17,14 +17,23 @@
 # (LONGARM_HUB_BOOTSTRAP=1), as deploy/azure does.
 ARG GO_IMAGE=golang:1.27-bookworm@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+# Node.js for the web UI the hub embeds (go run ./build web: pnpm through npx)
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
-# build steps: deploy/hub/image-build.sh (OUT/bin, OUT/litestream, OUT/data, OUT/var)
+FROM ${NODE_IMAGE} AS node-native
+
+# build steps: the web UI (go run ./build web), then deploy/hub/image-build.sh
+# (OUT/bin, OUT/litestream, OUT/data, OUT/var)
 FROM ${GO_IMAGE} AS build-native
 ENV GOTOOLCHAIN=auto
+COPY --from=node-native /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-native /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+RUN go run ./build web
 ARG VERSION=dev
 # the repository the image is built from (the hub's default [web] repo_url)
 ARG REPO_URL=
@@ -61,12 +70,19 @@ COPY --from=build-native --chown=65532:65532 /out/data /data
 COPY --from=build-native --chown=65532:65532 /out/var/lib/longarm-hub /var/lib/longarm-hub
 
 # BuildKit (docker build, buildx --platform ...): cross-compiled on the build platform
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS node
+
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 ENV GOTOOLCHAIN=auto
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+# before TARGETARCH: one web build for every platform of a multi-arch build
+RUN go run ./build web
 ARG VERSION=dev
 # the repository the image is built from (the hub's default [web] repo_url)
 ARG REPO_URL=

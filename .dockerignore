@@ -1,6 +1,7 @@
 # docker build context (deploy/hub/Dockerfile): sources only
 .git
 **/node_modules
+/web/dist
 /bin
 /dist
 /dist-tray

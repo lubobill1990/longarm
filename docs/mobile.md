@@ -213,7 +213,10 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   seen shows at once, scrolled where it was). Android's Back goes to the
   page before; from the list it leaves the app.
 - `go run ./internal/mobile/devserve -dir <config dir>` runs the core on a
-  computer, for working on the UI.
+  computer, for working on the UI. The core serves the built web UI:
+  `go run ./build web` (in the repository root) before it, and before
+  `gomobile bind` (the commands: `mobile/core/core.go`, mobile.yml) -
+  without it the app shows only a placeholder page.
 
 ## Phases
 
@@ -227,7 +230,8 @@ attach to their terminal sessions, see and use their desktops. TestFlight
 ## TestFlight
 
 `mobile.yml`'s `testflight` job (pushes to main, manual runs) builds the
-core for devices, archives the app signed for the App Store and uploads it
+core for devices (with the web UI the job `web` built without these
+secrets: testflight only checks it, `go run ./build -check-web`), archives the app signed for the App Store and uploads it
 to App Store Connect; TestFlight then offers it to the team's testers. It
 runs once the repository has:
 

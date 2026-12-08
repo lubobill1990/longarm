@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"longarm/internal/webui"
 )
 
 // TestUIPlaywright drives the web UI in headless Chromium (web/e2e/ui.spec.ts)
@@ -20,12 +22,17 @@ import (
 // submitting / following / killing jobs, every panel page and the tray
 // tabs. Screenshots go to docs/ui-screenshots/.
 //
-// Opt-in (needs node, pnpm install in web/ and `npx playwright install chromium`):
+// Opt-in (needs node, the built web UI - `go run ./build web` - and
+// `npx playwright install chromium` in web/):
 //
 //	LONGARM_PLAYWRIGHT=1 go test -run TestUIPlaywright -v ./e2e
 func TestUIPlaywright(t *testing.T) {
 	if os.Getenv("LONGARM_PLAYWRIGHT") != "1" {
 		t.Skip("set LONGARM_PLAYWRIGHT=1 (needs node + Playwright Chromium in web/)")
+	}
+	if !webui.Built() {
+		// opted in: a pass without the UI would be a false one
+		t.Fatal("the web UI is not built into the binaries (only the placeholder): go run ./build web first")
 	}
 	s := newUIStack(t)
 	wp := s.newWorkerDir(t, "wp", "")

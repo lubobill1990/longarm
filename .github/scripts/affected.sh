@@ -8,10 +8,11 @@
 #                                               1: unchanged; the changed files on stderr
 #
 # hub: the Go packages longarm-hub and longarm-relay build from (go list -deps),
-#      deploy/hub, and the web UI it serves (not the tray's pages, not the built
-#      dist - its file names change with every web change).
+#      deploy/hub, and the web UI it serves (not the tray's pages; the built
+#      dist is not committed, only its placeholder) and how it is built (build/).
 # workers: what a rollout installs: longarmd, longarm, longarm-tray,
-#      longarm-update, the MSI helper and packaging, the whole web UI.
+#      longarm-update, the MSI helper and packaging, the whole web UI and how
+#      it is built (build/).
 # Tests never count.
 set -euo pipefail
 
@@ -36,12 +37,12 @@ paths() {
 	case $1 in
 	hub)
 		go_dirs ./cmd/longarm-hub ./cmd/longarm-relay
-		printf '%s\n' go.mod go.sum deploy/hub web \
+		printf '%s\n' go.mod go.sum deploy/hub web build \
 			':(exclude)web/src/tray' ':(exclude)web/shots' ':(exclude)web/e2e' ':(exclude)internal/webui/dist'
 		;;
 	workers)
 		go_dirs ./cmd/longarmd ./cmd/longarm ./cmd/longarm-tray ./cmd/longarm-update ./cmd/longarm-msihelper
-		printf '%s\n' go.mod go.sum packaging web skills ':(exclude)web/shots' ':(exclude)web/e2e'
+		printf '%s\n' go.mod go.sum packaging web build skills ':(exclude)web/shots' ':(exclude)web/e2e'
 		;;
 	*) die "unknown component $1 (hub, workers)" ;;
 	esac

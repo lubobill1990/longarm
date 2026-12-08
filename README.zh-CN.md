@@ -194,7 +194,7 @@ worker 离线、登录过期、更新提示等问题见
 你需要一个处处可达的 hub（一台有公网 IP 的小型虚拟机，开放端口 7443/tcp+udp
 和 7444/udp）。各平台的二进制文件见
 [releases 页面](https://github.com/lubobill1990/longarm/releases)；
-也可以用 Go ≥ 1.27.3 从源码构建：`go build -o bin/ ./cmd/...`。
+也可以用 Go ≥ 1.27.3 和 Node.js 从源码构建：`go run ./build`（Web UI 和全部二进制文件，输出到 `bin/`；见 [CONTRIBUTING.md](CONTRIBUTING.md#building)）。
 
 一条命令部署到 Azure（容器实例，约 44 美元/月；详见
 [deploy/azure](deploy/azure/README.md)），完成后会打印加入命令：

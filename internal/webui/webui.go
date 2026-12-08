@@ -1,7 +1,9 @@
 // Package webui embeds the built web frontend (web/, Vite + React): the
-// hub's panel and longarm-tray's pages are the same bundle. dist/ is committed so
-// `go build` works without node; regenerate it with `go generate
-// ./internal/webui` (runs web/build.mjs: pnpm install + vite build + copy).
+// hub's panel, longarm-tray's pages and the phone app's are the same bundle.
+// dist/ is built, not committed: `go run ./build web` (pnpm install + vite
+// build + copy; `go run ./build` builds it with the binaries). Without it
+// dist/ holds only the committed placeholder.html, served in its place, so
+// `go build` and `go test` work without node.
 package webui
 
 import (
@@ -12,7 +14,7 @@ import (
 	"strings"
 )
 
-//go:generate node ../../web/build.mjs
+//go:generate go run ../../build web
 
 //go:embed all:dist
 var dist embed.FS
@@ -26,8 +28,15 @@ func FS() fs.FS {
 	return sub
 }
 
+// Built: the web UI is built into this binary (not only the placeholder).
+func Built() bool {
+	_, err := fs.Stat(dist, "dist/index.html")
+	return err == nil
+}
+
 // Handler serves the frontend: files as they are (hashed assets are
-// cached for a year), anything else as index.html (client-side routes).
+// cached for a year), anything else as index.html (client-side routes) -
+// placeholder.html when the web UI isn't built.
 // Paths under any of the excluded prefixes are not handled (404).
 func Handler(exclude ...string) http.Handler {
 	root := FS()
@@ -59,7 +68,10 @@ func Handler(exclude ...string) http.Handler {
 		}
 		b, err := fs.ReadFile(root, "index.html")
 		if err != nil {
-			http.Error(w, "web UI not built (go generate ./internal/webui)", http.StatusNotFound)
+			b, err = fs.ReadFile(root, "placeholder.html")
+		}
+		if err != nil {
+			http.Error(w, "web UI not built (go run ./build web)", http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

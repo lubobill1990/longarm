@@ -39,7 +39,7 @@ LONGARM_PERUSER_TEST=1 go test -run PerUser -v ./e2e      # Windows, elevated: t
 # Linux, as root (what CI does): prebuilt binaries, test binary as root
 for c in longarmd longarm longarm-hub; do go build -o bin/$c ./cmd/$c; done; go build -o bin/helper ./e2e/helper
 go test -c -o bin/e2e.test ./e2e && (cd e2e && sudo env LONGARM_PERUSER_TEST=1 LONGARM_E2E_BIN_DIR=$PWD/../bin ../bin/e2e.test -test.run PerUser -test.v)
-node web/build.mjs                               # panel (pnpm); cd web && pnpm test
+go run ./build web                               # panel (pnpm); cd web && pnpm test
 pwsh packaging/windows/build-msi.ps1 -BinDir <dir> -Version 0.0.1 -Arch x64 -Out longarm.msi
 ```
 
