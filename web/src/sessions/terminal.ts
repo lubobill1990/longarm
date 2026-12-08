@@ -1,6 +1,7 @@
 // xterm.js behind a small interface: TerminalView uses only this module,
 // so the tests replace it (jsdom has no canvas).
 import { FitAddon } from '@xterm/addon-fit'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { Terminal, type IModes, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 
@@ -380,7 +381,13 @@ export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
     // as ConPTY's own redraw expects - not the scrollback pulled down, which
     // put lines on the screen twice
     windowsPty: opts.windowsPty ? { backend: 'conpty' } : undefined,
+    // term.unicode (below) is a proposed API
+    allowProposedApi: true,
   })
+  // Unicode 11 widths, as Claude Code and other TUIs draw emoji, CJK and their
+  // symbols (xterm.js counts by Unicode 6: such a line came out shifted)
+  term.loadAddon(new Unicode11Addon())
+  term.unicode.activeVersion = '11'
   // the colours follow the theme (Settings > Appearance, the phone app's switch)
   const themed = new MutationObserver(() => (term.options.theme = termTheme(el)))
   themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })

@@ -43,18 +43,6 @@ nothing. Either say "job X has no session; see My jobs" when the list has
 loaded without it, or have `ui open sessions --job` fall back to the `jobs`
 page (it would need to know the job's kind: `longarm jobs --id`).
 
-## Unicode 11 widths in the terminals
-
-Claude Code and other TUIs draw emoji, CJK and their own symbols at
-Unicode 11 widths; xterm.js defaults to Unicode 6, so a line with such a
-character can come out shifted. `@xterm/addon-unicode11@0.9.0` (the one
-for xterm 6) fixes it - plumb loads it - but adding the dependency waited
-for the owner (the desktop-terminals change). Add it to `web/package.json`,
-then in `createTerminal` (`web/src/sessions/terminal.ts`):
-`term.loadAddon(new Unicode11Addon()); term.unicode.activeVersion = '11'`
-(with `allowProposedApi: true`). It changes the phone's terminal too: a
-clear improvement there as well.
-
 ## Find in a terminal's scrollback
 
 plumb has Ctrl+Shift+F: a find bar over the terminal (`@xterm/addon-search`,
