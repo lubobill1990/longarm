@@ -108,5 +108,25 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByTestId('tab-menu')).toBeVisible()
       await page.screenshot({ path: join(out, `sessions-tab-menu-${scheme}.png`) })
     })
+
+    // the tray's window on Windows (WebView2, frameless): the page draws the
+    // title bar - the brand, the tabs, the window's buttons
+    test('sessions window: its title bar', async ({ page }) => {
+      await page.addInitScript(() => {
+        const w = window as unknown as { chrome?: Record<string, unknown> }
+        w.chrome = { ...(w.chrome ?? {}), webview: { postMessage() {} } }
+      })
+      await serve(page)
+      await page.route(`${ORIGIN}/trayapi/sessions/window`, (r) => r.fulfill({ contentType: 'application/json', body: '{"maximised":false}' }))
+      await page.goto(`${ORIGIN}/sessions#worker=studio&session=pwsh-3f2a`)
+      await expect(page.getByTestId('titlebar')).toBeVisible()
+      await page.getByTestId('term-devbox-7/session/bash-0c11').click()
+      await page.getByTestId('tab-studio/session/pwsh-3f2a').click()
+      await expect(page.getByTestId('terminal').first()).toHaveAttribute('data-status', 'live')
+      await page.waitForTimeout(300)
+      await page.screenshot({ path: join(out, `sessions-titlebar-${scheme}.png`) })
+      await page.getByLabel('Close', { exact: true }).hover()
+      await page.screenshot({ path: join(out, `sessions-titlebar-close-${scheme}.png`), clip: { x: 0, y: 0, width: 1280, height: 120 } })
+    })
   })
 }

@@ -98,6 +98,10 @@ type Server struct {
 	// OpenSessions (the shell): show the Sessions window at the location
 	// hash (sessions.go); nil: open it in the default browser.
 	OpenSessions func(hash string)
+	// SessionsWindow (the shell): the Sessions window's own title bar's
+	// buttons - minimise, toggle-maximise, close (hides it) or "" (only the
+	// state); true: it is maximised (sessions.go). nil: no such window.
+	SessionsWindow func(action string) (maximised, ok bool)
 	// ShowPopup (the shell): show the popup at path (/tray?tab=..; uiopen.go);
 	// nil: open the page in the default browser.
 	ShowPopup  func(path string)
@@ -267,6 +271,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /trayapi/panel", s.panel)
 	mux.HandleFunc("POST /trayapi/pin", s.pin)
 	mux.HandleFunc("POST /trayapi/sessions/open", s.sessionsOpen) // sessions.go
+	mux.HandleFunc("GET /trayapi/sessions/window", s.sessionsWindow)
+	mux.HandleFunc("POST /trayapi/sessions/window", s.sessionsWindow)
 	mux.HandleFunc("POST /trayapi/hide", func(w http.ResponseWriter, _ *http.Request) {
 		if s.desk != nil {
 			s.desk.Hide()

@@ -95,3 +95,33 @@ func (s *Server) SessionsURL(hash string, fresh bool) string {
 	}
 	return u
 }
+
+// windowActions: what the Sessions window's title bar asks of it (its page
+// draws the bar: the window is frameless).
+var windowActions = map[string]bool{"minimise": true, "toggle-maximise": true, "close": true}
+
+// sessionsWindow: GET the window's state ({"maximised"}: the bar's
+// maximise or restore button); POST {"action"} one of windowActions, then
+// the state. 404 without the shell's window (a browser has its own bar).
+func (s *Server) sessionsWindow(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Action string }
+	if r.Method == http.MethodPost {
+		if !readBody(w, r, &body) {
+			return
+		}
+		if !windowActions[body.Action] {
+			httpError(w, http.StatusBadRequest, "action: minimise, toggle-maximise or close")
+			return
+		}
+	}
+	if s.SessionsWindow == nil {
+		httpError(w, http.StatusNotFound, "no Sessions window")
+		return
+	}
+	maximised, ok := s.SessionsWindow(body.Action)
+	if !ok { // not opened yet: nothing to act on
+		httpError(w, http.StatusNotFound, "no Sessions window")
+		return
+	}
+	writeJSON(w, map[string]bool{"maximised": maximised})
+}

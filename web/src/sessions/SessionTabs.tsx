@@ -113,7 +113,15 @@ export function SessionTabs({ tabs, active, ...a }: { tabs: Tab[]; active?: stri
       ]
     : []
   return (
-    <div className="stabs" role="tablist" data-testid="session-tabs">
+    <div
+      className="stabs"
+      role="tablist"
+      data-testid="session-tabs"
+      // more tabs than room: the wheel scrolls them sideways
+      onWheel={(e) => {
+        if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY
+      }}
+    >
       {tabs.map((t, i) => {
         const on = t.id === active
         const title = tabTitle(t)

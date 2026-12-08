@@ -29,6 +29,7 @@ import {
   useWheelFont,
 } from './Terminals'
 import { TerminalView } from './TerminalView'
+import { framed, TitleBar } from './TitleBar'
 import '../tray/tokens.css'
 import '../tray/tray.css'
 import './sessions.css'
@@ -165,6 +166,7 @@ function Sessions() {
   const [dialog, setDialog] = useState(false)
   const [renaming, setRenaming] = useState<string>()
   const [font, setFont] = useTermFont()
+  const [inFrame] = useState(framed)
   const pending = useRef<HashTarget | undefined>(target)
   const activeRef = useRef(active)
   activeRef.current = active
@@ -436,17 +438,43 @@ function Sessions() {
   const items = [...first, ...olderPages.filter((s) => !first.some((f) => f.key === s.key))].filter((s) => !plainTerminal(s))
   const workers = [...new Set([...(scope.worker ? [scope.worker] : []), ...machines.map((m) => m.name), ...items.map((s) => s.worker)])].sort()
   const activeTab = tabs.find((t) => t.id === active)
+  // the brand and New session, the tabs: in the tray's window (frameless on
+  // Windows) they are its title bar, else the column's head and the tabs
+  // above the open one
+  const head = (
+    <div className="sessions-head">
+      <img className="brand-mark" src="/favicon.png" alt="" aria-hidden="true" />
+      <span className="title">Sessions</span>
+      <span className="spacer" />
+      <button className="sm primary" onClick={() => setDialog(true)}>
+        New session
+      </button>
+    </div>
+  )
+  const tabStrip = (
+    <SessionTabs
+      tabs={tabs}
+      active={active}
+      onSelect={select}
+      onClose={close}
+      onOrder={(ids) => setTabs((ts) => ids.map((id) => ts.find((t) => t.id === id)!).filter(Boolean))}
+      onRename={(id) => {
+        select(id)
+        setRenaming(id)
+      }}
+      onCopyText={(id) => copiers.current.get(id)?.()}
+    />
+  )
   return (
-    <div className="sessions" data-testid="sessions">
+    <div className={`sessions ${inFrame ? 'framed' : ''}`} data-testid="sessions">
+      {inFrame && (
+        <TitleBar>
+          {head}
+          {tabStrip}
+        </TitleBar>
+      )}
       <aside className="sessions-side">
-        <div className="sessions-head">
-          <img className="brand-mark" src="/favicon.png" alt="" aria-hidden="true" />
-          <span className="title">Sessions</span>
-          <span className="spacer" />
-          <button className="sm primary" onClick={() => setDialog(true)}>
-            New session
-          </button>
-        </div>
+        {!inFrame && head}
         <div className="sessions-scope">
           {scope.worker && (
             <span className="pill chip" data-testid="scope-worker">
@@ -497,18 +525,7 @@ function Sessions() {
         )}
       </aside>
       <main className="sessions-main">
-        <SessionTabs
-          tabs={tabs}
-          active={active}
-          onSelect={select}
-          onClose={close}
-          onOrder={(ids) => setTabs((ts) => ids.map((id) => ts.find((t) => t.id === id)!).filter(Boolean))}
-          onRename={(id) => {
-            select(id)
-            setRenaming(id)
-          }}
-          onCopyText={(id) => copiers.current.get(id)?.()}
-        />
+        {!inFrame && tabStrip}
         {tabs.length === 0 && <div className="sessions-empty muted">Pick a terminal or a session on the left, or start a new one.</div>}
         {tabs.map((t) =>
           t.term ? (

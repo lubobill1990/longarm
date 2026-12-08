@@ -298,10 +298,32 @@ Rules:
   stays: a terminal tab's **Open in Windows Terminal** runs `longarm
   attach W --session S` there, as before.
 - The window: Wails v3 `app.Window.NewWithOptions`, name `sessions`,
-  title "Longarm Sessions", 1200×760, resizable, normal frame, not
-  always-on-top, not hidden on focus loss, remembers size/position like
-  the popup does (optional in v1); closing it hides it (re-open is
-  instant), the tray quitting closes it.
+  title "Longarm Sessions", 1200×760, resizable, not always-on-top, not
+  hidden on focus loss, remembers size/position like the popup does
+  (optional in v1); closing it hides it (re-open is instant), the tray
+  quitting closes it.
+- **Its title bar is the page's** (as Windows Terminal's and plumb's): on
+  Windows the window is frameless (Wails keeps the shadow and Windows
+  11's rounded corners: DWM frame decorations) and the page
+  (`web/src/sessions/TitleBar.tsx`, only under WebView2 -
+  `window.chrome.webview`; a browser and macOS / Linux keep their own
+  frame) draws one bar across the top: the brand and **New session** (the
+  column's head), the tabs, and minimise / maximise-restore / close at the
+  right (close red on hover, as Windows'). The page talks to Wails as its
+  runtime would, through WebView2's `postMessage` (Wails v3 beta.34
+  `webview_window.go` `HandleMessage`): a press on the bar's empty parts
+  followed by a move sends `wails:drag` (the window moves; a double click
+  still reaches the page: maximise / restore - Wails'
+  `wails:drag:doubleclick` does nothing on Windows); a press on a 5 px
+  strip along an edge (12 px corners), not while maximised, sends
+  `wails:resize:<n|s|e|w|ne|nw|se|sw>-resize` (the webview covers the
+  whole window, so the edges are the page's; Wails' own hit test of the
+  sizing border only runs with composition hosting). The buttons:
+  `GET /trayapi/sessions/window` → `{"maximised"}` (asked on load and
+  after the window resizes: Win+Up and snapping too), `POST` with
+  `{"action": "minimise" | "toggle-maximise" | "close"}` (anything else:
+  400; close hides it, as the native close did) → the same; 404 without
+  the tray's window (`tray.Server.SessionsWindow`, set by the shell).
 - `/sessions` is served by the tray like `/tray` (the web UI's index).
 
 ## 6. Web (package C)

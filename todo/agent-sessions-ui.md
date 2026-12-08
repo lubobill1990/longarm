@@ -16,12 +16,6 @@ position (`tray-window.json` in the client config dir: `windowPrefsFile`,
 `internal/tray/roles.go`); store the Sessions window's bounds the same way
 and restore them in `shell_wails.go`.
 
-## A test for the Sessions window's options
-
-`shell_wails_test.go` has `TestPopupIsAnApp` for the popup; add the same
-for `sessionsOptions` (normal frame, not always-on-top, not hidden on
-focus loss, resizable).
-
 ## Agents in jobs on per-user isolation workers
 
 The list finds a job's (or session's) private Copilot home under the
