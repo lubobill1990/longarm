@@ -598,4 +598,25 @@ function desktopMouseAndIme(el: HTMLElement, term: Terminal) {
   })
   ta.addEventListener('keydown', settle)
   ta.addEventListener('input', settle)
+  const view = el.querySelector<HTMLElement>('.composition-view')
+  const screen = el.querySelector<HTMLElement>('.xterm-screen')
+  if (view && screen) keepInside(view, () => screen.clientWidth)
+}
+
+/**
+ * keepInside: xterm draws what an IME is composing (the pinyin typed so
+ * far) at the cursor and leaves it there - near the right edge all but its
+ * first letters were cut off (width: the screen's - the view's parent has
+ * none). Each time xterm places it, a composition
+ * that would end past the edge moves left to end at it (never past the
+ * left edge).
+ */
+export function keepInside(view: HTMLElement, width: () => number) {
+  const fit = () => {
+    if (!view.classList.contains('active')) return // shown only while composing
+    const left = parseFloat(view.style.left) || 0
+    const want = Math.max(0, Math.min(left, width() - view.offsetWidth))
+    if (want !== left) view.style.left = `${want}px` // the change comes back here: equal then
+  }
+  new MutationObserver(fit).observe(view, { attributes: true, attributeFilter: ['style', 'class'], childList: true, characterData: true, subtree: true })
 }
