@@ -1661,12 +1661,18 @@ while the window is in front; Ctrl+Alt+Enter toggles full screen (so do
 the maximize button and a double click on the title bar), Ctrl+Alt+End
 sends Ctrl+Alt+Del. The window's title bar is the viewer's own: on the
 left how the worker is reached (direct or relay; end-to-end TLS; owner
-only), on the right privacy mode (Windows workers: their own screen
-shows black while you work, the picture here does not), lock the worker
-when you disconnect, the worker's sound (Windows workers with speakers
-and viewers: it plays here unless `--no-sound` or the button turns it
-off), a display picker when the worker has several,
-minimize, full screen and close; drag it to move the window. In full
+only), on the right Actions, minimize, full screen and close; drag it to
+move the window. Actions slides out on the right of the picture, as the
+phone app's Actions (a click on the picture closes it): Disconnect, full
+screen, the next screen, Ctrl+Alt+Del; the picture quality; the screens
+and a virtual display of this screen's size; the Windows sessions;
+privacy mode (Windows workers: their own screen shows black while you
+work, the picture here does not) and lock the worker when you
+disconnect; the worker's sound (Windows workers with speakers and
+viewers: it plays here unless `--no-sound` or the switch turns it off)
+and your microphone; Windows' shortcuts (Task Manager, Lock - the worker
+locks itself, Windows refuses Win+L as injected keys - Show the desktop,
+All windows, File Explorer, Run, Settings, Alt+Tab). In full
 screen it is a bar at the top (as Remote Desktop's) with a pin; unpinned
 it hides and comes back when the pointer touches the top of the screen. Text copied on
 either side can be pasted on the other (Windows workers and viewers; not
@@ -1681,13 +1687,13 @@ when its window is closed (disconnected). When nobody is signed in at the
 console and exactly one such session is waiting, connecting shows that
 one: it moves to the console (what `tscon <id> /dest:console` does), with
 everything that was open, without signing in again. With several, the
-bar's sessions button lists them (and the one shown); choosing one moves
+bar's Actions lists them (and the one shown); choosing one moves
 it to the console - one in use over Remote Desktop asks first, since that
 window loses it. The viewer stays open and connects again by itself.
 
 **Picture quality**: on a slow connection (mobile data, a hotel's Wi-Fi)
-fewer pixels, frames and bits keep the desktop usable. The bar's quality
-button (the phone app's Quality button) or `--quality` chooses:
+fewer pixels, frames and bits keep the desktop usable. The bar's Actions
+(the phone app's Actions → Picture) or `--quality` chooses:
 
 | quality | picture |
 |---|---|

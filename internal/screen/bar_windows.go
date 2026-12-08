@@ -3,14 +3,11 @@
 package screen
 
 import (
-	"fmt"
 	"syscall"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	"longarm/internal/rdesk/quality"
 )
 
 // The viewer's own title bar (Chrome). In a window it is the window's title
@@ -18,9 +15,10 @@ import (
 // double-click for full screen. In full screen it is Remote Desktop's
 // connection bar: a strip at the top centre with a pin; unpinned it hides a
 // moment after the pointer leaves and comes back at the top edge. Left: the
-// connection's security; right: privacy mode, lock on leave, displays,
-// sound, microphone, then minimize, full screen / window, close. Hovering a
-// button says what it does. It never takes the keyboard (WS_EX_NOACTIVATE):
+// connection's security; right: Actions (panel_windows.go: the picture,
+// the screens, security, sound, shortcuts - the phone's Actions), then
+// minimize, full screen / window, close. Hovering a button says what it
+// does. It never takes the keyboard (WS_EX_NOACTIVATE):
 // keys keep going to the worker.
 
 var (
@@ -39,9 +37,6 @@ var (
 	procSetTimer         = modUser32.NewProc("SetTimer")
 	procKillTimer        = modUser32.NewProc("KillTimer")
 	procSendMessageW     = modUser32.NewProc("SendMessageW")
-	procCreatePopupMenu  = modUser32.NewProc("CreatePopupMenu")
-	procTrackPopupMenu   = modUser32.NewProc("TrackPopupMenu")
-	procDestroyMenu      = modUser32.NewProc("DestroyMenu")
 	procClientToScreen   = modUser32.NewProc("ClientToScreen")
 	procMessageBoxW      = modUser32.NewProc("MessageBoxW")
 )
@@ -62,6 +57,7 @@ const (
 	barFullW     = 640 // full screen strip, at 96 DPI
 	barH         = 32  // at 96 DPI
 	barBtnW      = 44
+	barActionsW  = 96
 	barHideAfter = 1500 * time.Millisecond
 
 	accent = 0xD47800 // BGR of #0078D4
@@ -70,13 +66,6 @@ const (
 // Segoe MDL2 Assets glyphs.
 const (
 	glyphShield     = string(rune(0xEA18))
-	glyphPrivacy    = string(rune(0xED1A))
-	glyphLock       = string(rune(0xE72E))
-	glyphDisplay    = string(rune(0xE7F4))
-	glyphSession    = string(rune(0xE748)) // SwitchUser
-	glyphQuality    = string(rune(0xE701)) // Wifi: the connection's picture quality
-	glyphSound      = string(rune(0xE767))
-	glyphMic        = string(rune(0xE720))
 	glyphPin        = string(rune(0xE718))
 	glyphPinned     = string(rune(0xE840))
 	glyphMinimize   = string(rune(0xE921))
@@ -231,41 +220,18 @@ func (b *bar) layout() {
 		add("pin", pin, b.pinned, tip)
 	}
 	if c != nil {
-		if c.Can["microphone"] {
-			add("microphone", glyphMic, c.On["microphone"], onOff(c.On["microphone"], "Your microphone is the worker's"))
-		}
-		if c.Can["sound"] {
-			add("sound", glyphSound, c.On["sound"], onOff(c.On["sound"], "The worker's sound plays here"))
-		}
-		if c.Can["quality"] && c.SetQuality != nil {
-			add("quality", glyphQuality, false, "Picture quality: "+qualityTip(c))
-		}
-		if c.Can["sessions"] && len(c.Sessions) > 1 {
-			add("session", glyphSession, false, "Windows sessions: show another (Remote Desktop sign-ins, disconnected ones)")
-		}
-		if len(c.Displays) > 1 || c.Can["virtual_display"] {
-			add("display", glyphDisplay, false, fmt.Sprintf("Display %d of %d: choose another, or add a virtual display", c.Display+1, len(c.Displays)))
-		}
-		if c.Can["lock_on_leave"] {
-			add("lock_on_leave", glyphLock, c.On["lock_on_leave"], onOff(c.On["lock_on_leave"], "Lock the worker when you disconnect"))
-		}
-		if c.Can["privacy"] {
-			add("privacy", glyphPrivacy, c.On["privacy"], onOff(c.On["privacy"], "Privacy mode: the worker's own screen shows black"))
-		}
+		add("actions", glyphMore, panelOpen(), "Actions: the picture, screens, security, sound, shortcuts")
 	}
 	x := r.Right
 	for i := range btns {
-		btns[i].r = rect{x - bw, 0, x, h}
-		x -= bw
+		w := bw
+		if btns[i].id == "actions" {
+			w = int32(barActionsW * b.scale())
+		}
+		btns[i].r = rect{x - w, 0, x, h}
+		x -= w
 	}
 	b.buttons = btns
-}
-
-func onOff(on bool, s string) string {
-	if on {
-		return s + " (on)"
-	}
-	return s + " (off)"
 }
 
 func (b *bar) fonts() {
@@ -317,12 +283,20 @@ func (b *bar) paint() {
 		switch {
 		case btn.id == b.hover && btn.id == "close":
 			fill(btn.r, 0x2311E8) // red (BGR)
+		case btn.on && btn.id == "actions": // open: a quiet mark, the panel says the rest
+			fill(btn.r, 0x3C3C3C)
 		case btn.on:
 			fill(btn.r, accent)
 		case btn.id == b.hover:
 			fill(btn.r, 0x3C3C3C)
 		}
-		text(btn.glyph, btn.r, b.icons, 0xF0F0F0, dtCenter|dtVCenter|dtSingle)
+		if btn.id == "actions" { // a word with it: what the button is
+			g := int32(30 * b.scale())
+			text(btn.glyph, rect{btn.r.Left + int32(6*b.scale()), 0, btn.r.Left + g, btn.r.Bottom}, b.icons, 0xF0F0F0, dtCenter|dtVCenter|dtSingle)
+			text("Actions", rect{btn.r.Left + g, 0, btn.r.Right, btn.r.Bottom}, b.font, 0xF0F0F0, dtVCenter|dtSingle)
+		} else {
+			text(btn.glyph, btn.r, b.icons, 0xF0F0F0, dtCenter|dtVCenter|dtSingle)
+		}
 		if btn.id == b.hover {
 			tip = btn.tip
 		}
@@ -352,7 +326,6 @@ func (b *bar) hit(x, y int32) string {
 }
 
 func (b *bar) click(id string) {
-	c := b.owner.Chrome
 	switch id {
 	case "close":
 		b.owner.Close()
@@ -364,154 +337,11 @@ func (b *bar) click(id string) {
 	case "pin":
 		b.pinned = !b.pinned
 		b.lastInside = time.Now()
-	case "privacy", "lock_on_leave", "sound", "microphone":
-		if c != nil && c.SetOption != nil {
-			c.SetOption(id, !c.On[id]) // the worker answers with what is in force (Refresh)
-		}
-	case "session":
-		b.sessionMenu()
-	case "display":
-		b.displayMenu()
-	case "quality":
-		b.qualityMenu()
+	case "actions":
+		newPanel(b.owner).toggle()
 	}
 	b.layout()
 	procInvalidateRect.Call(b.hwnd, 0, 0)
-}
-
-// displayMenu offers the worker's displays under the pointer.
-func (b *bar) displayMenu() {
-	c := b.owner.Chrome
-	if c == nil || c.SwitchDisplay == nil {
-		return
-	}
-	m, _, _ := procCreatePopupMenu.Call()
-	defer procDestroyMenu.Call(m)
-	for i, d := range c.Displays {
-		flags := uintptr(0)
-		if i == c.Display {
-			flags = 0x8 // MF_CHECKED
-		}
-		label, _ := windows.UTF16PtrFromString(fmt.Sprintf("Display %d  (%d×%d)", i+1, d.W, d.H))
-		procAppendMenuW.Call(m, flags, uintptr(i+1), uintptr(unsafe.Pointer(label)))
-	}
-	// A virtual display of this screen's size (the worker's
-	// internal/vdisplay): on until this viewer leaves.
-	const addVirtual, removeVirtual = 1000, 1001
-	w, h := b.screenSize()
-	if c.Can["virtual_display"] && c.SetVirtualDisplay != nil {
-		procAppendMenuW.Call(m, 0x0800 /* MF_SEPARATOR */, 0, 0)
-		label, id := fmt.Sprintf("Add a virtual display  (%d×%d, this screen's size)", w, h), uintptr(addVirtual)
-		if c.On["virtual_display"] {
-			label, id = "Remove the virtual display", removeVirtual
-		}
-		l, _ := windows.UTF16PtrFromString(label)
-		procAppendMenuW.Call(m, 0, id, uintptr(unsafe.Pointer(l)))
-	}
-	var p point
-	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
-	const tpmReturnCmd, tpmNonotify = 0x0100, 0x0080
-	sel, _, _ := procTrackPopupMenu.Call(m, tpmReturnCmd|tpmNonotify, uintptr(p.X), uintptr(p.Y), 0, b.hwnd, 0)
-	switch {
-	case sel == addVirtual:
-		c.SetVirtualDisplay(true, w, h)
-	case sel == removeVirtual:
-		c.SetVirtualDisplay(false, 0, 0)
-	case sel > 0 && int(sel)-1 != c.Display:
-		c.SwitchDisplay(int(sel) - 1)
-	}
-}
-
-// qualityTip: the quality in force ("Auto, now Low bandwidth (720p, ...)").
-func qualityTip(c *Chrome) string {
-	switch {
-	case c.Quality == "":
-		return "the worker's default (full size)"
-	case c.Quality == quality.Auto && c.QualityLevel != "":
-		return "auto, now " + quality.Label(c.QualityLevel)
-	}
-	return quality.Label(c.Quality)
-}
-
-// qualityMenu offers the quality presets (internal/rdesk/quality): fewer
-// pixels, frames and bits for a slow connection.
-func (b *bar) qualityMenu() {
-	c := b.owner.Chrome
-	if c == nil || c.SetQuality == nil {
-		return
-	}
-	m, _, _ := procCreatePopupMenu.Call()
-	defer procDestroyMenu.Call(m)
-	presets := quality.Presets()
-	for i, p := range presets {
-		flags := uintptr(0)
-		if p == c.Quality {
-			flags = 0x8 // MF_CHECKED
-		}
-		label := quality.Label(p)
-		if p == quality.Auto && c.Quality == quality.Auto && c.QualityLevel != "" {
-			label += "  - now " + c.QualityLevel
-		}
-		l, _ := windows.UTF16PtrFromString(label)
-		procAppendMenuW.Call(m, flags, uintptr(i+1), uintptr(unsafe.Pointer(l)))
-	}
-	var p point
-	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
-	const tpmReturnCmd, tpmNonotify = 0x0100, 0x0080
-	sel, _, _ := procTrackPopupMenu.Call(m, tpmReturnCmd|tpmNonotify, uintptr(p.X), uintptr(p.Y), 0, b.hwnd, 0)
-	if sel > 0 && int(sel) <= len(presets) && presets[sel-1] != c.Quality {
-		c.SetQuality(presets[sel-1])
-	}
-}
-
-// screenSize: the monitor the viewer is on, in physical pixels (what a
-// virtual display should be to fill it in full screen).
-func (b *bar) screenSize() (int, int) {
-	mon, _, _ := procMonitorFromWindow.Call(uintptr(b.owner.HWND), 2 /* MONITOR_DEFAULTTONEAREST */)
-	mi := monitorInfo{}
-	mi.Size = uint32(unsafe.Sizeof(mi))
-	procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi)))
-	return int(mi.Monitor.Right - mi.Monitor.Left), int(mi.Monitor.Bottom - mi.Monitor.Top)
-}
-
-// sessionMenu offers the worker's Windows sessions: the one shown (the
-// console's) checked; choosing another moves it to the console. One in
-// use over Remote Desktop would lose that connection: asked first.
-func (b *bar) sessionMenu() {
-	c := b.owner.Chrome
-	if c == nil || c.SwitchSession == nil {
-		return
-	}
-	m, _, _ := procCreatePopupMenu.Call()
-	defer procDestroyMenu.Call(m)
-	for i, s := range c.Sessions {
-		flags := uintptr(0)
-		if s.Console {
-			flags = 0x8 // MF_CHECKED
-		}
-		label, _ := windows.UTF16PtrFromString(sessionLabel(s))
-		procAppendMenuW.Call(m, flags, uintptr(i+1), uintptr(unsafe.Pointer(label)))
-	}
-	var p point
-	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
-	const tpmReturnCmd, tpmNonotify = 0x0100, 0x0080
-	sel, _, _ := procTrackPopupMenu.Call(m, tpmReturnCmd|tpmNonotify, uintptr(p.X), uintptr(p.Y), 0, b.hwnd, 0)
-	if sel == 0 || int(sel) > len(c.Sessions) {
-		return
-	}
-	s := c.Sessions[sel-1]
-	if s.Console {
-		return
-	}
-	if s.State == "active" { // somebody is connected to it over Remote Desktop
-		text, _ := windows.UTF16PtrFromString(fmt.Sprintf("%s is in use over Remote Desktop (%s): showing it here disconnects that window. Show it?", s.User, s.Station))
-		title, _ := windows.UTF16PtrFromString("Longarm")
-		const mbYesNo, mbIconQuestion, idYes = 0x4, 0x20, 6
-		if r, _, _ := procMessageBoxW.Call(uintptr(b.owner.HWND), uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), mbYesNo|mbIconQuestion); r != idYes {
-			return
-		}
-	}
-	c.SwitchSession(s.ID)
 }
 
 // sessionLabel: "CPC\alice - disconnected", "the sign-in screen", ...
@@ -537,6 +367,10 @@ func (w *Window) Refresh() {
 		theBar.layout()
 		procInvalidateRect.Call(theBar.hwnd, 0, 0)
 	}
+	if panelOpen() {
+		thePanel.layout()
+		procInvalidateRect.Call(thePanel.hwnd, 0, 0)
+	}
 }
 
 // TopInset is how much of the client area the title bar covers (the video
@@ -552,6 +386,13 @@ func barProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	b := theBar
 	if b != nil && hwnd == b.hwnd {
 		switch message {
+		case wmNCHitTest:
+			// its top few pixels: the window's frame (ncHitTest), under it
+			if !b.owner.fullscreen {
+				if _, ok := ncHitTest(uintptr(b.owner.HWND), lParam); ok {
+					return htTransp
+				}
+			}
 		case wmPaint:
 			b.paint()
 			return 0
