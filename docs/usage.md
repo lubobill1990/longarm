@@ -1046,6 +1046,13 @@ opens in a tab:
   transcript) in a Longarm session on a worker, with your agent
   credentials forwarded as `session start` does.
 
+On Windows the window has one bar across the top, as Windows Terminal
+does: the tabs sit in it, it moves the window (double-click: maximise or
+restore), and its minimise, maximise and close buttons are at the right;
+close hides the window (the tray opens it again at once). Opened in a
+browser (`longarm ui open sessions --browser`) it has the browser's bar
+instead.
+
 **Terminals.** Above the agent sessions the window lists every online
 machine with its terminals (Longarm sessions that aren't an agent's: the
 name you gave it, else the session's name; the program; since when); **+**

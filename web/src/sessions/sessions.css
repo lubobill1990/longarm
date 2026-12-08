@@ -12,6 +12,136 @@
     color: var(--text);
   }
 
+  /* ---------------------------------------------- the window's title bar */
+
+  /* the tray's window (frameless on Windows, TitleBar.tsx): one bar across
+     the top - the column's head, the tabs, the window's buttons */
+  & .sessions.framed {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  & .sessions-titlebar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: stretch;
+    height: 38px;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border);
+    user-select: none;
+    cursor: default;
+  }
+  & .sessions-titlebar .sessions-head {
+    width: 300px;
+    height: auto;
+    border-right: 1px solid var(--border);
+  }
+  & .sessions-titlebar .stabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    align-items: flex-end;
+    padding: 7px var(--sp-2) 0;
+    border-bottom: 0;
+    scrollbar-width: none;
+  }
+  & .titlebar-fill {
+    flex: 1;
+    min-width: 40px;
+  }
+  & .wincaps {
+    display: flex;
+    flex: none;
+  }
+  & button.wincap {
+    width: 46px;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    transition: none;
+  }
+  & .wincap svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+  }
+  & button.wincap:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  & button.wincap:active:not(:disabled) {
+    background: var(--active);
+  }
+  /* close: red, as Windows' own */
+  & button.wincap.close:hover:not(:disabled) {
+    background: #c42b1c;
+    color: #fff;
+  }
+  & button.wincap.close:active:not(:disabled) {
+    background: #c42b1ce6;
+    color: #fff;
+  }
+  & button.wincap:focus-visible {
+    outline-offset: -2px;
+  }
+  /* the edges and corners that resize the window */
+  & .win-edge {
+    position: fixed;
+    z-index: 1000;
+  }
+  & .win-edge.n,
+  & .win-edge.s {
+    left: 0;
+    right: 0;
+    height: 5px;
+    cursor: ns-resize;
+  }
+  & .win-edge.e,
+  & .win-edge.w {
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    cursor: ew-resize;
+  }
+  & .win-edge.n {
+    top: 0;
+  }
+  & .win-edge.s {
+    bottom: 0;
+  }
+  & .win-edge.e {
+    right: 0;
+  }
+  & .win-edge.w {
+    left: 0;
+  }
+  & .win-edge.ne,
+  & .win-edge.nw,
+  & .win-edge.se,
+  & .win-edge.sw {
+    width: 12px;
+    height: 12px;
+  }
+  & .win-edge.nw {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+  }
+  & .win-edge.se {
+    bottom: 0;
+    right: 0;
+    cursor: nwse-resize;
+  }
+  & .win-edge.ne {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+  }
+  & .win-edge.sw {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
+  }
+
   /* ------------------------------------------------------------ the list */
 
   & .sessions-side {

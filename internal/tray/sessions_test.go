@@ -88,3 +88,76 @@ func TestSessionsOpen(t *testing.T) {
 		t.Fatalf("fresh URL: %s", u)
 	}
 }
+
+// TestSessionsWindow: the Sessions window's own title bar - its buttons
+// reach the shell's window (valid actions only), GET and POST answer
+// whether it is maximised, and there is none without the window.
+func TestSessionsWindow(t *testing.T) {
+	s, err := NewServer(Options{LongarmConfigDir: t.TempDir(), LongarmdDataDir: t.TempDir(), Roles: "client"}, &fakeDesk{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go s.Serve()
+	defer s.Close()
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	resp, err := c.Get(s.URL(SessionsPath))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("the page: %v %v", err, resp)
+	}
+	resp.Body.Close()
+	call := func(method, body string) (int, string) {
+		req, _ := http.NewRequest(method, "http://"+s.Addr()+"/trayapi/sessions/window", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, strings.TrimSpace(string(b))
+	}
+
+	// no window (--browser): the browser has its own bar
+	if code, body := call("GET", ""); code != 404 {
+		t.Fatalf("no window: %d %s", code, body)
+	}
+
+	var asked []string
+	maximised := false
+	s.SessionsWindow = func(action string) bool {
+		asked = append(asked, action)
+		if action == "toggle-maximise" {
+			maximised = !maximised
+		}
+		return maximised
+	}
+	for _, bad := range []string{`{}`, `{"action":"maximise"}`, `{"action":"Close"}`, `{"action":"quit"}`, `{"action":`} {
+		if code, body := call("POST", bad); code != 400 {
+			t.Errorf("%s: %d %s", bad, code, body)
+		}
+	}
+	if len(asked) != 0 {
+		t.Fatalf("asked on bad input: %q", asked)
+	}
+	if code, body := call("GET", ""); code != 200 || body != `{"maximised":false}` {
+		t.Fatalf("state: %d %s", code, body)
+	}
+	if code, body := call("POST", `{"action":"toggle-maximise"}`); code != 200 || body != `{"maximised":true}` {
+		t.Fatalf("maximise: %d %s", code, body)
+	}
+	call("POST", `{"action":"minimise"}`)
+	call("POST", `{"action":"close"}`)
+	if strings.Join(asked, ",") != ",toggle-maximise,minimise,close" {
+		t.Fatalf("actions: %q", asked)
+	}
+
+	// a page without the session cookie can't press them
+	req, _ := http.NewRequest("POST", "http://"+s.Addr()+"/trayapi/sessions/window", strings.NewReader(`{"action":"close"}`))
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode == 200 {
+		t.Fatalf("without the cookie: %v %v", err, resp)
+	}
+	if len(asked) != 4 {
+		t.Fatalf("asked without the cookie: %q", asked)
+	}
+}

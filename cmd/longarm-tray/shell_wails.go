@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -283,12 +284,17 @@ func popupOptions(url string, bg tray.RGB) application.WebviewWindowOptions {
 }
 
 // sessionsOptions: the Sessions window (docs/agent-sessions-ui.md section
-// 5) - a normal, resizable app window (no zoom, no file drops, no default
-// context menu, like the popup).
+// 5) - a resizable app window (no zoom, no file drops, no default context
+// menu, like the popup). On Windows it is frameless: the page draws the
+// title bar (WebView2's), as Windows Terminal does - it drags the window
+// ("wails:drag"), resizes it from its edges ("wails:resize:<edge>": the
+// webview covers the whole window, so they are the page's) and has the
+// buttons (/trayapi/sessions/window). Wails keeps a frameless window's
+// shadow and Windows 11's rounded corners (DWM frame decorations).
 func sessionsOptions(url string, bg tray.RGB) application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
 		Name: "sessions", Title: "Longarm Sessions", Width: 1200, Height: 760, MinWidth: 640, MinHeight: 400,
-		URL: url, BackgroundColour: rgba(bg),
+		URL: url, BackgroundColour: rgba(bg), Frameless: runtime.GOOS == "windows",
 		DefaultContextMenuDisabled: true,
 		ZoomControlEnabled:         false,
 		EnableFileDrop:             false,
@@ -324,6 +330,27 @@ func (s *sessionsWindow) open(hash string) {
 		s.win.Restore()
 	}
 	s.win.Show().Focus()
+}
+
+// control is the page's title bar (tray.Server.SessionsWindow): minimise,
+// toggle-maximise, close (hides it, as the native close did) or "" (only
+// the state); whether it is maximised.
+func (s *sessionsWindow) control(action string) bool {
+	s.mu.Lock()
+	w := s.win
+	s.mu.Unlock()
+	if w == nil {
+		return false
+	}
+	switch action {
+	case "minimise":
+		w.Minimise()
+	case "toggle-maximise":
+		w.ToggleMaximise()
+	case "close":
+		w.Hide()
+	}
+	return w.IsMaximised()
 }
 
 // hideOnClose: the close button hides the window, unless the tray quits.
@@ -371,6 +398,7 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	d.app = app
 	sessions := &sessionsWindow{app: app, srv: srv, prefsDir: o.LongarmConfigDir}
 	srv.OpenSessions = sessions.open
+	srv.SessionsWindow = sessions.control
 	// `longarm ui open`: the popup at a page (a fresh code: the page loads
 	// anew at its tab)
 	srv.ShowPopup = func(path string) {

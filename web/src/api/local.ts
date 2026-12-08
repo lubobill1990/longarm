@@ -159,6 +159,9 @@ export const trayApi = {
   openPanel: (path = '/') => post('/trayapi/panel', { path }),
   /** opens (or focuses) the Sessions window, filtered to a worker and agent, or at a session; session: a worker's terminal (create: a shell of that name if missing) */
   openSessions: (to: { worker?: string; agent?: string; key?: string; session?: string; create?: boolean } = {}) => post('/trayapi/sessions/open', to),
+  /** the Sessions window's own title bar: whether it is maximised; its buttons (close hides it) */
+  sessionsWindow: () => get<{ maximised: boolean }>('/trayapi/sessions/window'),
+  sessionsWindowAction: (action: 'minimise' | 'toggle-maximise' | 'close') => post<{ maximised: boolean }>('/trayapi/sessions/window', { action }),
   pin: (pinned: boolean) => post<{ pinned: boolean }>('/trayapi/pin', { pinned }),
   hide: () => post('/trayapi/hide'),
   startDaemon: () => post('/trayapi/daemon/start'),

@@ -342,6 +342,74 @@ describe('SessionsApp', () => {
   })
 })
 
+describe("the window's title bar", () => {
+  const w = window as unknown as { chrome?: { webview?: { postMessage(m: string): void } } }
+  afterEach(() => {
+    delete w.chrome
+  })
+
+  it('is not drawn in a browser (it has its own): the brand stays in the column', async () => {
+    location.hash = ''
+    mockFetch({ '/local/longarm/v1/agent-sessions': () => [200, { items: [item({})] }] })
+    render(<SessionsApp />)
+    await screen.findByText('agent1', { exact: false }).catch(() => undefined)
+    expect(screen.queryByTestId('titlebar')).toBeNull()
+    expect(screen.queryByLabelText('Close')).toBeNull()
+    expect(screen.getByText('Sessions').closest('aside')).toBeTruthy()
+  })
+
+  it("in the tray's window: drags it, resizes it from the edges, its buttons ask the tray", async () => {
+    const posted: string[] = []
+    w.chrome = { webview: { postMessage: (m: string) => posted.push(m) } }
+    location.hash = '#key=cpc-a/claude/abc'
+    let maximised = false
+    const calls = mockFetch({
+      '/trayapi/sessions/window': (init) => {
+        const a = init?.method === 'POST' ? JSON.parse(String(init.body)).action : ''
+        if (a === 'toggle-maximise') maximised = !maximised
+        return [200, { maximised }]
+      },
+      '/local/longarm/v1/agent-sessions': () => [200, { items: [item({})] }],
+    })
+    render(<SessionsApp />)
+    const bar = screen.getByTestId('titlebar')
+    // the brand and the tabs are in the bar
+    expect(within(bar).getByText('Sessions')).toBeTruthy()
+    await waitFor(() => expect(within(bar).getByTestId('session-tabs')).toBeTruthy())
+    await waitFor(() => expect(calls.some((c) => c.url === '/trayapi/sessions/window' && c.init?.method !== 'POST')).toBe(true))
+
+    // a press on the bar and a move: Wails moves the window; not from a control or a tab
+    const fill = bar.querySelector('.titlebar-fill')!
+    fireEvent.mouseDown(fill, { button: 0 })
+    fireEvent.mouseMove(fill, { buttons: 1 })
+    fireEvent.mouseMove(fill, { buttons: 1 })
+    expect(posted.filter((m) => m === 'wails:drag')).toHaveLength(1)
+    fireEvent.mouseUp(fill)
+    fireEvent.mouseDown(screen.getByLabelText('Minimize'), { button: 0 })
+    fireEvent.mouseMove(bar, { buttons: 1 })
+    fireEvent.mouseDown(screen.getByTestId('tab-cpc-a/claude/abc'), { button: 0 })
+    fireEvent.mouseMove(bar, { buttons: 1 })
+    expect(posted.filter((m) => m === 'wails:drag')).toHaveLength(1)
+    // an edge: Wails sizes the window from there
+    fireEvent.mouseDown(screen.getByTestId('edge-se'), { button: 0 })
+    fireEvent.mouseDown(screen.getByTestId('edge-n'), { button: 0 })
+    expect(posted.filter((m) => m.startsWith('wails:resize:'))).toEqual(['wails:resize:se-resize', 'wails:resize:n-resize'])
+
+    const actions = () => calls.filter((c) => c.url === '/trayapi/sessions/window' && c.init?.method === 'POST').map((c) => body(c).action)
+    fireEvent.click(screen.getByLabelText('Minimize'))
+    fireEvent.click(screen.getByLabelText('Maximize'))
+    // maximised: Restore, and no edges
+    await screen.findByLabelText('Restore')
+    expect(screen.queryByTestId('edge-se')).toBeNull()
+    // a double click on the bar restores it
+    fireEvent.doubleClick(fill)
+    await screen.findByLabelText('Maximize')
+    fireEvent.doubleClick(screen.getByLabelText('Minimize')) // a button's double click: not the bar's
+    fireEvent.click(screen.getByLabelText('Close'))
+    await waitFor(() => expect(actions()).toEqual(['minimise', 'toggle-maximise', 'toggle-maximise', 'close']))
+  })
+})
+
 describe('TerminalView', () => {
   it('writes the output, sends the keys and the size, shows the end', () => {
     const onExit = vi.fn()

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,6 +25,19 @@ func TestPopupIsAnApp(t *testing.T) {
 	}
 	if !o.AlwaysOnTop || !o.Frameless || !o.Hidden {
 		t.Fatalf("popup window %+v", o)
+	}
+}
+
+// TestSessionsWindowOptions: the Sessions window is an app like the popup,
+// but a window of its own - resizable, not always on top, not hidden; on
+// Windows frameless (its page draws the title bar), elsewhere framed.
+func TestSessionsWindowOptions(t *testing.T) {
+	o := sessionsOptions("http://127.0.0.1:1/sessions", tray.PopupLight)
+	if !o.DefaultContextMenuDisabled || o.ZoomControlEnabled || o.EnableFileDrop || o.DevToolsEnabled == releaseBuild {
+		t.Fatalf("sessions options %+v", o)
+	}
+	if o.AlwaysOnTop || o.Hidden || o.DisableResize || o.Frameless != (runtime.GOOS == "windows") || o.Windows.DisableFramelessWindowDecorations {
+		t.Fatalf("sessions window %+v", o)
 	}
 }
 
