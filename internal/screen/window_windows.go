@@ -431,11 +431,13 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 			if panelOpen() {
 				thePanel.close()
 				w.swallowUp = true
+				procSetCapture.Call(hwnd) // its release comes here, wherever it happens
 				return 0
 			}
 		case wmLButtonUp, wmRButtonUp, wmMButtonUp:
 			if w.swallowUp {
 				w.swallowUp = false
+				procReleaseCapture.Call()
 				return 0
 			}
 		}

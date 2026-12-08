@@ -275,6 +275,7 @@ export function HubSwitch({ count, onSwitched }: { count?: number; onSwitched: (
           if (v === ADD_HUB) return go('addhub')
           try {
             await mobileApi.selectHub(v)
+            sessionsSeen.clear() // another hub: its machines are others, even of the same name
             onSwitched()
           } catch (err) {
             setError(err instanceof Error ? err.message : String(err))
@@ -500,6 +501,7 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
                   : 'Sign this phone out? It forgets its certificate; sign in again to come back.'
                 if (!confirm(q)) return
                 await mobileApi.signOut()
+                sessionsSeen.clear()
                 onSignedOut()
               }}
             >

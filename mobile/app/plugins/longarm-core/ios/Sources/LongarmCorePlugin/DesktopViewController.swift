@@ -117,6 +117,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         let config = WKWebViewConfiguration()
         config.userContentController.add(DeskBridge(self), name: "longarmDesk")
         bar = WKWebView(frame: .zero, configuration: config)
+        bar.uiDelegate = self // the bar's confirm() (Lock, Sign out...): without it, always false
         bar.isOpaque = false
         bar.backgroundColor = .clear
         bar.scrollView.backgroundColor = .clear
@@ -916,5 +917,22 @@ extension DesktopViewController {
             return
         }
         pip.start()
+    }
+}
+
+// The bar's JavaScript dialogs: a WKWebView shows none of its own (confirm()
+// answered false - what asks first never happened).
+extension DesktopViewController: WKUIDelegate {
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(a, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(a, animated: true)
     }
 }

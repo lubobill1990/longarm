@@ -186,7 +186,12 @@ func (p *panel) layout() {
 	if c == nil {
 		c = &Chrome{}
 	}
+	// as wide as it is (a narrow viewer clamps it): nothing laid out past its edge
 	pad, W := p.px(panelPad), p.px(panelW)
+	var cr rect
+	if procGetClientRect.Call(uintptr(w.HWND), uintptr(unsafe.Pointer(&cr))); cr.Right > 0 {
+		W = min(W, cr.Right)
+	}
 	y := pad
 	var items []panelItem
 	add := func(it panelItem, x0, x1, h int32) {

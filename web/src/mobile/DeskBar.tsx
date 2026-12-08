@@ -486,9 +486,17 @@ export function DeskBar({ worker }: { worker: string }) {
               () => {
                 // what closes or locks something asks first: the list is under a thumb
                 if (s.danger && !confirm(`${s.label}? (${s.keys} on the computer)`)) return
-                if (s.cad) post({ t: 'cad' })
                 // Win+L as pressed keys does nothing (Windows refuses it): the worker locks
-                else if (s.lock && can('lock')) mobileApi.lockDesktop(worker).catch((e) => post({ t: 'note', text: e instanceof Error ? e.message : String(e) }))
+                // itself - an older one can't, which is said rather than pretending
+                if (s.lock) {
+                  if (!can('lock')) return post({ t: 'note', text: 'This computer needs a newer Longarm to lock from here' })
+                  mobileApi
+                    .lockDesktop(worker)
+                    .then(() => post({ t: 'note', text: 'Locked' }))
+                    .catch((e) => post({ t: 'note', text: e instanceof Error ? e.message : String(e) }))
+                  return
+                }
+                if (s.cad) post({ t: 'cad' })
                 else post({ t: 'key', key: s.key, mods: s.mods })
                 post({ t: 'note', text: s.label })
               },
