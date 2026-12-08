@@ -60,4 +60,11 @@ describe('HubSwitch', () => {
     fireEvent.change(sel, { target: { value: add.value } })
     expect(location.hash).toBe('#/addhub')
   })
+
+  it('a build with one hub offers no "Add a hub…"', async () => {
+    mockFetch({ '/mapi/hubs': () => [200, { hubs }] })
+    render(<HubSwitch count={2} canAdd={false} onSwitched={() => {}} />)
+    const sel = (await screen.findByLabelText('Hub', { selector: 'select' })) as HTMLSelectElement
+    expect(Array.from(sel.options).map((o) => o.text)).not.toContain('Add a hub…')
+  })
 })

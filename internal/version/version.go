@@ -3,6 +3,11 @@
 // and the built-in default hub.
 package version
 
+import (
+	"errors"
+	"strings"
+)
+
 // Version of longarmd / longarm.
 var Version = "dev"
 
@@ -28,3 +33,25 @@ var DefaultHubCA = ""
 //
 //	-ldflags "-X longarm/internal/version.RepoURL=https://github.com/OWNER/REPO"
 var RepoURL = ""
+
+// MultiHub turns several hubs on one machine (docs/multi-hub.md) off when
+// "0", "off" or "false": no hub besides default is created (longarm hub
+// add, login/join --hub NEW, the tray's and the phone's "Add a hub") and
+// no worker instance (longarmd --instance). Anything else, empty too: on.
+// Set at release time from the repository variable LONGARM_MULTI_HUB:
+//
+//	-ldflags "-X longarm/internal/version.MultiHub=off"
+var MultiHub = ""
+
+// MultiHubOn reports whether this build allows several hubs (MultiHub).
+func MultiHubOn() bool {
+	switch strings.ToLower(strings.TrimSpace(MultiHub)) {
+	case "0", "off", "false", "no":
+		return false
+	}
+	return true
+}
+
+// ErrSingleHub is what creating a second hub or a worker instance says
+// in a build with MultiHub off.
+var ErrSingleHub = errors.New("this build of Longarm works with one hub: several hubs and worker instances are turned off (LONGARM_MULTI_HUB, docs/multi-hub.md)")

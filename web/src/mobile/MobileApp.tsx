@@ -251,8 +251,11 @@ function Header({
 
 const ADD_HUB = '\u0000add'
 
-/** HubSwitch: the phone's hubs, the selected one shown; "Add a hub…" signs in to another. Only with two or more. */
-export function HubSwitch({ count, onSwitched }: { count?: number; onSwitched: () => void }) {
+/**
+ * HubSwitch: the phone's hubs, the selected one shown; "Add a hub…" signs in to another (not in a build
+ * with one hub: canAdd false). Only with two or more.
+ */
+export function HubSwitch({ count, canAdd = true, onSwitched }: { count?: number; canAdd?: boolean; onSwitched: () => void }) {
   const [hubs, setHubs] = useState<MobileHub[]>()
   const [error, setError] = useState<string>()
   useEffect(() => {
@@ -289,7 +292,7 @@ export function HubSwitch({ count, onSwitched }: { count?: number; onSwitched: (
             {h.signedIn ? '' : ' (not signed in)'}
           </option>
         ))}
-        <option value={ADD_HUB}>Add a hub…</option>
+        {canAdd && <option value={ADD_HUB}>Add a hub…</option>}
       </select>
     </label>
   )
@@ -336,7 +339,7 @@ function SignIn({ status, onDone, newHub }: { status: MobileStatus; onDone: () =
       <div className="m-body">
         <img className="m-logo" src="/favicon.png" alt="" width={64} height={64} />
         <ErrorBox error={error} />
-        {!newHub && <HubSwitch count={status.hubs} onSwitched={onDone} />}
+        {!newHub && <HubSwitch count={status.hubs} canAdd={status.multiHub !== false} onSwitched={onDone} />}
         {newHub && (
           <label className="m-field">
             <span>Name on this phone</span>
@@ -459,7 +462,7 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
     <>
       <Header title="Machines" sub={`${status.user} · ${hubHost(status.hub)}`} right={<ThemeButton theme={theme} />} />
       <div className="m-body">
-        <HubSwitch count={status.hubs} onSwitched={onSwitched} />
+        <HubSwitch count={status.hubs} canAdd={status.multiHub !== false} onSwitched={onSwitched} />
         <Reconnecting since={failing} error={ms.error} to="the hub" />
         {!seen && !ms.error && <CardSkeletons label="asking the hub…" />}
         {seen && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
@@ -484,7 +487,7 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
         {seen && (
           <p className="muted small m-foot">
             Longarm {status.version}
-            {(status.hubs ?? 1) < 2 && (
+            {(status.hubs ?? 1) < 2 && status.multiHub !== false && (
               <>
                 {' · '}
                 <button className="m-link small" onClick={() => go('addhub')}>

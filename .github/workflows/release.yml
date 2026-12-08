@@ -105,6 +105,8 @@ on:
 # project links, the packages' homepage; each repository's builds name their own)
 env:
   LONGARM_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+  # off: the builds have one hub per machine (version.MultiHub, docs/multi-hub.md)
+  LONGARM_MULTI_HUB: ${{ vars.LONGARM_MULTI_HUB }}
 
 permissions:
   contents: read

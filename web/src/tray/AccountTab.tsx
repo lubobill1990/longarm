@@ -79,7 +79,8 @@ export function AccountTab({ info, onChange }: { info: TrayInfo; onChange?: () =
           ) : (
             <>
               <AccountCard acct={acct} info={info} onChange={onChange} onStarted={setSt} />
-              {info.hub && (
+              {/* a build with one hub (multi_hub false): no hub list, nothing to add */}
+              {info.hub && info.multi_hub !== false && (
                 <HubsCard
                   info={info}
                   onChange={onChange}

@@ -11,6 +11,7 @@ import (
 
 	"longarm/internal/hubclient"
 	"longarm/internal/platform"
+	"longarm/internal/version"
 )
 
 // Several hubs (docs/multi-hub.md): every hub this machine is signed in to
@@ -141,8 +142,12 @@ func SetCurrentHub(base, name string) error {
 	return nil
 }
 
-// AddHub creates the config dir of a new hub named name.
+// AddHub creates the config dir of a new hub named name (never in a build
+// with several hubs turned off: version.MultiHub).
 func AddHub(base, name string) (string, error) {
+	if !version.MultiHubOn() {
+		return "", version.ErrSingleHub
+	}
 	if !ValidHubName(name) {
 		return "", fmt.Errorf("%q is not a hub name (lower-case letters, digits and dashes, up to 32)", name)
 	}

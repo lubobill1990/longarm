@@ -2,6 +2,7 @@ package longarmd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"longarm/internal/version"
 )
 
 func TestInstanceNames(t *testing.T) {
@@ -38,6 +41,19 @@ func TestInstanceNames(t *testing.T) {
 	}
 	if InstanceAccountPrefix("") != "la-" || InstanceAccountPrefix("work") != "lawork-" || InstanceAccountPrefix("home-lab") != "lahome-" {
 		t.Fatalf("prefixes: %q %q", InstanceAccountPrefix("work"), InstanceAccountPrefix("home-lab"))
+	}
+}
+
+// A build with several hubs off (version.MultiHub) has the primary only.
+func TestSetInstanceSingleHubBuild(t *testing.T) {
+	defer func(v string) { version.MultiHub = v }(version.MultiHub)
+	defer SetInstance("")
+	version.MultiHub = "off"
+	if err := SetInstance("work"); !errors.Is(err, version.ErrSingleHub) || Instance() != "" {
+		t.Fatalf("SetInstance(work) with several hubs off: %v, instance %q", err, Instance())
+	}
+	if err := SetInstance(""); err != nil {
+		t.Fatalf("the primary: %v", err)
 	}
 }
 

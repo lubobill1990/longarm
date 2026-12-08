@@ -1,10 +1,13 @@
 package client
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"longarm/internal/version"
 )
 
 func TestHubs(t *testing.T) {
@@ -53,6 +56,23 @@ func TestHubs(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(base, CurrentHubFile)); !os.IsNotExist(err) {
 		t.Fatal("default as the current hub keeps current-hub")
+	}
+}
+
+// A build with several hubs off (version.MultiHub) creates no hub besides
+// default; the default hub works as before.
+func TestAddHubSingleHubBuild(t *testing.T) {
+	defer func(v string) { version.MultiHub = v }(version.MultiHub)
+	version.MultiHub = "off"
+	base := t.TempDir()
+	if _, err := AddHub(base, "work"); !errors.Is(err, version.ErrSingleHub) {
+		t.Fatalf("AddHub with several hubs off: %v", err)
+	}
+	if HubExists(base, "work") {
+		t.Fatal("the refused hub's dir was created")
+	}
+	if got := HubNames(base); !reflect.DeepEqual(got, []string{"default"}) {
+		t.Fatalf("HubNames = %v", got)
 	}
 }
 

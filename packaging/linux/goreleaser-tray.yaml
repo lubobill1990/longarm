@@ -28,6 +28,7 @@ builds:
       - -X longarm/internal/version.DefaultHub={{ envOrDefault "LONGARM_DEFAULT_HUB" "" }}
       - -X longarm/internal/version.DefaultHubCA={{ envOrDefault "LONGARM_DEFAULT_HUB_CA" "" }}
       - -X longarm/internal/version.RepoURL={{ envOrDefault "LONGARM_REPO_URL" "" }}
+      - -X longarm/internal/version.MultiHub={{ envOrDefault "LONGARM_MULTI_HUB" "" }}
 
 archives:
   - id: longarm-tray

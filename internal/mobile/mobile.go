@@ -259,10 +259,12 @@ func (c *Core) session(ctx context.Context, name string) (*hubclient.Conn, error
 var errNotSignedIn = errors.New("not signed in")
 
 // status is GET /mapi/status: the selected hub's sign-in (hubName: its
-// name, hubs: how many there are).
+// name, hubs: how many there are, multiHub: whether another can be added -
+// false in a build with several hubs turned off, version.MultiHub).
 func (c *Core) status(w http.ResponseWriter, r *http.Request) {
 	name := c.selected()
-	st := map[string]any{"version": version.Version, "hubName": name, "hubs": len(client.ListHubs(c.dir))}
+	st := map[string]any{"version": version.Version, "hubName": name, "hubs": len(client.ListHubs(c.dir)),
+		"multiHub": version.MultiHubOn()}
 	hub := ""
 	if name == client.DefaultHubName {
 		hub, _ = signin.DefaultHub()

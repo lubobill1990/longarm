@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc/codes"
@@ -178,6 +179,21 @@ var cliFeatures = []string{
 	"multi-hub-transfer",        // cp / handoff between two hubs (through this machine), MCP <worker>@<hub> and fleet_hubs
 }
 
+// features is cliFeatures as this build has them: without multi-hub* in a
+// build with several hubs turned off (version.MultiHub).
+func features() []string {
+	if version.MultiHubOn() {
+		return cliFeatures
+	}
+	var out []string
+	for _, f := range cliFeatures {
+		if !strings.HasPrefix(f, "multi-hub") {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func versionCmd() *cobra.Command {
 	var asJSON bool
 	c := &cobra.Command{
@@ -194,7 +210,7 @@ func versionCmd() *cobra.Command {
 				Features []string `json:"features"`
 				// the hub built into this release (login without a hub)
 				DefaultHub string `json:"default_hub,omitempty"`
-			}{version.Version, cliFeatures, version.DefaultHub}, "", "  ")
+			}{version.Version, features(), version.DefaultHub}, "", "  ")
 			fmt.Println(string(b))
 			return nil
 		},
