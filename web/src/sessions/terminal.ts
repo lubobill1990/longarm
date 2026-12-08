@@ -600,23 +600,26 @@ function desktopMouseAndIme(el: HTMLElement, term: Terminal) {
   ta.addEventListener('input', settle)
   const view = el.querySelector<HTMLElement>('.composition-view')
   const screen = el.querySelector<HTMLElement>('.xterm-screen')
-  if (view && screen) keepInside(view, () => screen.clientWidth)
+  if (view && screen) keepInside(view, screen)
 }
 
 /**
  * keepInside: xterm draws what an IME is composing (the pinyin typed so
  * far) at the cursor and leaves it there - near the right edge all but its
- * first letters were cut off (width: the screen's - the view's parent has
- * none). Each time xterm places it, a composition
- * that would end past the edge moves left to end at it (never past the
- * left edge).
+ * first letters were cut off. Each time xterm places it, a composition
+ * that would end past the screen's right edge moves left by as much (never
+ * past its left edge). Measured on the page, not from style.left and
+ * widths: the view and the screen sit in different boxes (plumb's version
+ * compared with its host's width and still lost the last letters).
  */
-export function keepInside(view: HTMLElement, width: () => number) {
+export function keepInside(view: HTMLElement, screen: HTMLElement) {
   const fit = () => {
     if (!view.classList.contains('active')) return // shown only while composing
-    const left = parseFloat(view.style.left) || 0
-    const want = Math.max(0, Math.min(left, width() - view.offsetWidth))
-    if (want !== left) view.style.left = `${want}px` // the change comes back here: equal then
+    const v = view.getBoundingClientRect()
+    const sc = screen.getBoundingClientRect()
+    const over = Math.min(v.right - sc.right, v.left - sc.left) // past the right edge; no further than the left
+    if (over <= 0.5) return // inside (the change below comes back here: inside then)
+    view.style.left = `${(parseFloat(view.style.left) || 0) - over}px`
   }
   new MutationObserver(fit).observe(view, { attributes: true, attributeFilter: ['style', 'class'], childList: true, characterData: true, subtree: true })
 }
