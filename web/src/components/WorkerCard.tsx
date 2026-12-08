@@ -342,7 +342,7 @@ export function WorkerCard({ w, m, actions, now = Date.now() }: { w?: PoolWorker
           {session && actions?.attach && (
             <button
               className="act"
-              title={`a terminal on ${session.name} in a session that keeps running when you close it - attach again to go on (longarm attach ${session.name}; ssh: in the … menu)`}
+              title={`a terminal on ${session.name} in the Sessions window, in a session that keeps running when you close it - open it again to go on (longarm attach ${session.name}; ssh: in the … menu)`}
               onClick={() => actions.attach!(session.name)}
             >
               <IconTerminal size={14} aria-hidden="true" />

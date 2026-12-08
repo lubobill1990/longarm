@@ -68,6 +68,19 @@ func TestSessionsOpen(t *testing.T) {
 	if len(hashes) != 2 || hashes[0] != "agent=copilot&worker=w1" || hashes[1] != "" || len(opened) != 1 {
 		t.Fatalf("window: %q (browser %v)", hashes, opened)
 	}
+	// a terminal (the card's Attach): a Longarm session of a worker, started when missing
+	post(`{"worker":"w1","session":"default","create":true}`)
+	post(`{"worker":"w1","session":"dev"}`)
+	post(`{"worker":"w1","session":"default","create":true}`)
+	// (a nonce n=: asked twice, the window hears it again)
+	if len(hashes) != 5 || !strings.HasPrefix(hashes[2], "create=1&session=default&worker=w1&n=") || !strings.HasPrefix(hashes[3], "session=dev&worker=w1&n=") || hashes[4] == hashes[2] {
+		t.Fatalf("terminal: %q", hashes)
+	}
+	for _, bad := range []string{`{"session":"dev"}`, `{"worker":"w1","session":"a b"}`, `{"worker":"w1","session":"-x"}`} {
+		if code, body := post(bad); code != 400 {
+			t.Errorf("%s: %d %s", bad, code, body)
+		}
+	}
 	if u := s.SessionsURL("worker=w1", false); u != "http://"+s.Addr()+"/sessions#worker=w1" {
 		t.Fatalf("URL for an open window: %s", u)
 	}

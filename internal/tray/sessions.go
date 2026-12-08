@@ -4,14 +4,17 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
+	"sync/atomic"
+	"time"
 
 	"longarm/internal/uipage"
 )
 
 // The Sessions window (docs/agent-sessions-ui.md section 5): the web UI's
 // /sessions page, told what to show by its location hash
-// (worker=..&agent=..&key=..; `longarm ui open sessions` also job=.. and
-// session=..).
+// (worker=..&agent=..&key=..&session=..&create=1; `longarm ui open
+// sessions` also job=..).
 
 // SessionsPath is the Sessions window's page.
 const SessionsPath = uipage.SessionsPath
@@ -19,32 +22,53 @@ const SessionsPath = uipage.SessionsPath
 // validKey: a session key (<worker>/<agent>/<id>, <worker>/session/<name>).
 var validKey = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
 
-// sessionsHash is the page's location hash (without "#") for the target;
-// false when a value is not valid.
-func sessionsHash(worker, agent, key string) (string, bool) {
-	if worker != "" && !validWorker(worker) || agent != "" && agent != "claude" && agent != "copilot" || key != "" && !validKey.MatchString(key) {
+// sessionsTarget is what the Sessions window opens at (all optional): a
+// worker and agent to filter by, a session's key, or a Longarm session of
+// the worker - its terminal (create: a shell of that name when there is
+// none, as longarm attach starts one).
+type sessionsTarget struct {
+	Worker, Agent, Key, Session string
+	Create                      bool
+}
+
+// hash is the page's location hash (without "#") for the target; false
+// when a value is not valid.
+func (t sessionsTarget) hash() (string, bool) {
+	if t.Worker != "" && !validWorker(t.Worker) || t.Agent != "" && t.Agent != "claude" && t.Agent != "copilot" ||
+		t.Key != "" && !validKey.MatchString(t.Key) || t.Session != "" && (t.Worker == "" || !validWorker(t.Session)) {
 		return "", false
 	}
 	q := url.Values{}
-	for _, kv := range [][2]string{{"worker", worker}, {"agent", agent}, {"key", key}} {
+	for _, kv := range [][2]string{{"worker", t.Worker}, {"agent", t.Agent}, {"key", t.Key}, {"session", t.Session}} {
 		if kv[1] != "" {
 			q.Set(kv[0], kv[1])
 		}
 	}
+	if t.Create && t.Session != "" {
+		q.Set("create", "1")
+	}
 	return q.Encode(), true
 }
 
-// sessionsOpen opens the Sessions window at the target (all optional):
-// the shell's window (OpenSessions), else the default browser.
+// openSeq numbers the opens (the hash's nonce).
+var openSeq atomic.Int64
+
+// sessionsOpen opens the Sessions window at the target: the shell's window
+// (OpenSessions), else the default browser.
 func (s *Server) sessionsOpen(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Worker, Agent, Key string }
+	var body sessionsTarget
 	if !readBody(w, r, &body) {
 		return
 	}
-	hash, ok := sessionsHash(body.Worker, body.Agent, body.Key)
+	hash, ok := body.hash()
 	if !ok {
-		httpError(w, http.StatusBadRequest, "bad worker, agent or key")
+		httpError(w, http.StatusBadRequest, "bad worker, agent, key or session")
 		return
+	}
+	if body.Session != "" {
+		// a nonce: the same terminal asked for again (Attach twice) is a new
+		// hash, so the open window hears it (hashchange) and shows it
+		hash += "&n=" + strconv.FormatInt(time.Now().Unix(), 36) + strconv.FormatInt(openSeq.Add(1), 36)
 	}
 	if s.OpenSessions != nil {
 		s.OpenSessions(hash)

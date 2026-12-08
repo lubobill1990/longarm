@@ -155,8 +155,8 @@ export const trayApi = {
   desktop: (worker: string, rdp?: boolean) => post('/trayapi/desktop', { worker, rdp: !!rdp }),
   open: (url: string) => post('/trayapi/open', { url }),
   openPanel: (path = '/') => post('/trayapi/panel', { path }),
-  /** opens (or focuses) the Sessions window, filtered to a worker and agent, or at a session */
-  openSessions: (to: { worker?: string; agent?: string; key?: string } = {}) => post('/trayapi/sessions/open', to),
+  /** opens (or focuses) the Sessions window, filtered to a worker and agent, or at a session; session: a worker's terminal (create: a shell of that name if missing) */
+  openSessions: (to: { worker?: string; agent?: string; key?: string; session?: string; create?: boolean } = {}) => post('/trayapi/sessions/open', to),
   pin: (pinned: boolean) => post<{ pinned: boolean }>('/trayapi/pin', { pinned }),
   hide: () => post('/trayapi/hide'),
   startDaemon: () => post('/trayapi/daemon/start'),
