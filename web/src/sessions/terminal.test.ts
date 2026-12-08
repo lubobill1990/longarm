@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clipboardKey, inputModes, keptModes, MODES_MARK, scrollBy, tapClick, type ClipboardTerm } from './terminal'
+import { clipboardKey, desktopKey, imeDouble, inputModes, keptModes, MODES_MARK, oscCwd, pasteMenu, scrollBy, tapClick, type ClipboardTerm } from './terminal'
 
 function setup(selection = '') {
   const term: ClipboardTerm & { pasted: string[] } = {
@@ -107,6 +107,51 @@ describe('tapClick (a tap on the phone)', () => {
     const sent: string[] = []
     expect(tapClick(term('none'), r, 50, 50, (s) => sent.push(s))).toBe(false)
     expect(sent).toEqual([])
+  })
+})
+
+describe('the computer keys', () => {
+  it('Shift+Enter types Meta+Enter (a new line in Claude Code); a printable key waits for keypress (IMEs)', () => {
+    const sent: string[] = []
+    const ev = (type: string, k: string, shift = false) => new KeyboardEvent(type, { key: k, shiftKey: shift })
+    expect(desktopKey(ev('keydown', 'Enter', true), (s) => sent.push(s))).toBe(false)
+    expect(sent).toEqual(['\x1b\r'])
+    expect(desktopKey(ev('keydown', 'Enter'), (s) => sent.push(s))).toBe(true)
+    expect(desktopKey(ev('keydown', 'x'), (s) => sent.push(s))).toBe(false)
+    expect(desktopKey(ev('keypress', 'x'), (s) => sent.push(s))).toBe(true)
+    expect(desktopKey(ev('keydown', 'ArrowUp'), (s) => sent.push(s))).toBe(true)
+    expect(sent).toHaveLength(1)
+  })
+
+  it("drops an IME's double commit, not a held key's repeats", () => {
+    const last = { s: '，', at: 1000 }
+    expect(imeDouble(last, '，', 1010, 995)).toBe(true) // right after a key the IME took
+    expect(imeDouble(last, '，', 1010, -Infinity)).toBe(false) // no IME: a repeat
+    expect(imeDouble(last, '，', 1040, 995)).toBe(false) // too late for a double
+    expect(imeDouble({ s: 'a', at: 1000 }, 'a', 1010, 995)).toBe(false) // ASCII
+  })
+
+  it('a right click without a selection offers Paste, never pastes at once', () => {
+    const paste = vi.fn()
+    pasteMenu(10, 20, paste)
+    const menu = document.querySelector('[data-testid="paste-menu"]')!
+    expect(paste).not.toHaveBeenCalled()
+    ;(menu.querySelector('button') as HTMLButtonElement).click()
+    expect(paste).toHaveBeenCalledOnce()
+    expect(document.querySelector('[data-testid="paste-menu"]')).toBeNull()
+    pasteMenu(10, 20, paste)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(document.querySelector('[data-testid="paste-menu"]')).toBeNull()
+    expect(paste).toHaveBeenCalledOnce()
+  })
+
+  it('reads the directory a shell says (OSC 9;9, OSC 7)', () => {
+    expect(oscCwd(9, '9;"C:\\src\\app"')).toBe('C:\\src\\app')
+    expect(oscCwd(9, '9;C:\\src')).toBe('C:\\src')
+    expect(oscCwd(9, '4;1;50')).toBe('') // progress, not a directory
+    expect(oscCwd(7, 'file://box/home/me/my%20app')).toBe('/home/me/my app')
+    expect(oscCwd(7, 'file://box/C:/src/app')).toBe('C:\\src\\app')
+    expect(oscCwd(7, 'not a url')).toBe('')
   })
 })
 

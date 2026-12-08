@@ -418,6 +418,13 @@ func TestServer(t *testing.T) {
 	if code, _ := post("/trayapi/open", "application/json", `{"url":"http://127.0.0.1:3131/"}`); code != 200 || opened[0] != "http://127.0.0.1:3131/" {
 		t.Fatalf("open: %d %v", code, opened)
 	}
+	// the card's Attach: the Sessions window's terminal (a window of the
+	// tray's own), no terminal window; /trayapi/attach stays for "Open in
+	// Windows Terminal"
+	if code, _ := post("/trayapi/sessions/open", "application/json", `{"worker":"w1","session":"default","create":true}`); code != 200 ||
+		len(term) != 2 || len(opened) != 2 || !strings.Contains(opened[1], "#create=1&session=default&worker=w1&n=") {
+		t.Fatalf("attach in the Sessions window: %d, terminals %v, opened %v", code, term, opened)
+	}
 	if code, _ := post("/trayapi/join", "application/json", `{"hub":"h:7443","code":"K7P-Q2M","fingerprint":"ab12","name":"--evil"}`); code != 400 {
 		t.Fatalf("bad join name: %d", code)
 	}

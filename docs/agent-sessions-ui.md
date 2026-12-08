@@ -203,6 +203,15 @@ changes. Ends when the client goes.
 - `POST /v1/workers/{worker}/sessions/{name}/stop` - `{"grace_ms": 10000}`
   → the session.
 - `GET /v1/workers/{worker}/sessions/{name}` → the session.
+- `GET /v1/workers/{worker}/sessions?all=1` → `{"sessions": [...]}`: the
+  caller's own (an admin's list has every user's; the page's attach,
+  rename and stop act on the caller's, so another user's `default` must
+  not be listed as theirs); `all`: ended ones too (the Sessions window's
+  Terminals, 6.1).
+- `POST /v1/workers/{worker}/sessions/{name}/title` `{"title": "..."}` →
+  the session: a name to show, kept by the worker (`Sessions.SetTitle`;
+  the session's name stays its address). An older worker answers
+  unimplemented (400): the page says it needs a newer Longarm.
 
 ### 3.4 Terminal (WebSocket)
 
@@ -274,13 +283,20 @@ Rules:
 
 ## 5. Tray (package B)
 
-- `POST /trayapi/sessions/open` `{"worker": "...", "agent": "...", "key": "..."}`
-  (all optional) opens the **Sessions window** at
-  `/sessions#worker=..&agent=..&key=..` or, when it is open, focuses it
-  and sets `location.hash` (Wails `ExecJS`); the page reacts to
-  `hashchange`. `--browser` / no-webview builds: open the URL in the
-  default browser. Validate values like `validWorker` (names, agent
-  claude|copilot, key: `[A-Za-z0-9._/-]{1,200}`).
+- `POST /trayapi/sessions/open` `{"worker": "...", "agent": "...", "key": "...", "session": "...", "create": true}`
+  (all optional; session needs worker) opens the **Sessions window** at
+  `/sessions#worker=..&agent=..&key=..&session=..&create=1` or, when it
+  is open, focuses it and sets `location.hash` (Wails `ExecJS`); the page
+  reacts to `hashchange`. `--browser` / no-webview builds: open the URL
+  in the default browser. Validate values like `validWorker` (names and
+  session names, agent claude|copilot, key: `[A-Za-z0-9._/-]{1,200}`).
+- A worker card's **Attach** opens the Sessions window at
+  `worker=W&session=default&create=1`: the terminal `longarm attach W`
+  would show, in a tab (started, a shell, when the worker has no session
+  of that name) - no Windows Terminal (CLAUDE.md "The tray: no terminals
+  people don't need"). `POST /trayapi/attach` `{"worker", "session"}`
+  stays: a terminal tab's **Open in Windows Terminal** runs `longarm
+  attach W --session S` there, as before.
 - The window: Wails v3 `app.Window.NewWithOptions`, name `sessions`,
   title "Longarm Sessions", 1200×760, resizable, normal frame, not
   always-on-top, not hidden on focus loss, remembers size/position like
@@ -322,6 +338,78 @@ Rules:
   terminal module.
 - Look: reuse `tokens.css` variables (light/dark), monospace for the
   terminal, the existing `Section`/button styles.
+
+### 6.1 Terminals (several, on any machine)
+
+The desktop's terminals work as the phone app's (docs/mobile.md):
+several at once, on any machines, switched quickly.
+
+- **Left column, Terminals** (`Terminals.tsx`): every online machine of
+  the pool (`/v1/pool`, the tray's machines; admin workers left out) with
+  its running Longarm sessions that aren't an agent's - the title its
+  users gave it, else the name; the program; since when - listed per
+  machine (`GET .../sessions`, every 8 s while seen) and cached
+  (`localStorage`: a reopened window shows them at once while it asks
+  again; by hub); "Ended too" lists ended ones as well. A daemon without
+  the list (older: 405) shows the agent list's plain-shell rows instead.
+  A slower answer than one already shown is dropped. `+` beside a machine starts a terminal there (`POST
+  .../sessions` without agent or argv: the worker user's shell). A
+  machine's name folds it (kept). The filter box above filters both
+  parts. **Agent sessions** below are as before, without plain shells
+  (`where: longarm` and no agent): those are Terminals now, so a session
+  appears once - an agent's in the agent list (its tab has Terminal |
+  Conversation), a shell's in Terminals.
+- **Hubs**: a tab remembers the hub it was opened on (`/v1/status`,
+  asked every 5 s); when the tray switches hubs, /local/longarm reaches the
+  other one, so those tabs close (their re-attach, rename or stop would
+  reach a same-named session there), and Rename / Stop / Open in Windows
+  Terminal check the hub first.
+- **A session started again** under the same name (another
+  `created_at`, from the list or a start) attaches anew in its tab instead
+  of staying "session ended".
+- **Tabs**: a plain terminal opens as a tab beside the agent tabs (`Tab`
+  is an agent session `item` or a terminal `term`, id
+  `<worker>/session/<name>`); the tab shows the directory the shell says
+  (OSC 9;9 as Windows Terminal, OSC 7 as bash/fish). Tabs are dragged to
+  reorder; middle click closes; right click: Rename, Copy all text,
+  Close, Close others, Close to the right. Ctrl+Tab / Ctrl+1..9 as
+  before; **Ctrl+Shift+T** a new terminal on the open tab's machine,
+  **Ctrl+Shift+W** closes the tab (detaches). At most 6 tabs stay
+  connected, as before.
+- **A terminal's bar**: its name (a click renames it in place: `POST
+  .../title`), the machine, the session's name when retitled, the
+  directory; **⋯**: font size, the connection (time, ↓/↑ totals and
+  rates, counted at TerminalView's data path), Rename, Copy all text,
+  **Open in Windows Terminal** (`POST /trayapi/attach`), Stop (asks).
+- **Keys and mouse in a computer's terminal** (agent tabs too; after
+  Windows Terminal and the owner's plumb): Ctrl+C copies when there is a
+  selection (else it's an interrupt), Ctrl+Shift+C / Ctrl+V /
+  Ctrl+Shift+V; a right click copies the selection, else offers Paste in
+  a small menu - never pastes at once (a stray click would run a
+  clipboard ending in a newline); not when the program asked for the
+  mouse, as Claude Code does (Shift+right click then); Ctrl+= / Ctrl+- / Ctrl+0 and Ctrl+wheel the font size (one for
+  the window, kept); **Shift+Enter** types Meta+Enter (a new line in
+  Claude Code's prompt); Ctrl+Shift+R draws the screen again (the
+  program gets a size a column narrower, then back).
+- **Alignment and IMEs**: a Windows worker's terminal tells xterm.js
+  it is behind ConPTY (`windowsPty`: rows a resize adds come from below,
+  as ConPTY's own redraw expects). With an IME: a printable key is sent
+  from keypress, not keydown (Microsoft Pinyin in WebView2 sometimes
+  starts a composition with a plain keydown, which was sent as well);
+  xterm's textarea is emptied once input settles (its composition helper
+  re-sent what was typed before); a key xterm reports twice within 30 ms
+  (non-ASCII, right after a key the IME took: its punctuation) is sent
+  once - a held key's repeats all go; a long composition at
+  the right edge doesn't scroll the terminal sideways. The phone's
+  terminal (touch) keeps its own input: none of this applies there.
+- **The tray's Attach** opens the window at that worker's `default`
+  session (5) - again when asked twice (the hash carries a nonce `n`, so
+  the open window hears a hashchange); `longarm ui open sessions --worker
+  W --session S` opens a plain terminal as a terminal tab, an agent's as
+  its agent tab (from that worker's own list: the default list leaves out
+  workers of other owners), else as a plain terminal. A worker too old
+  for Sessions.Get / Start ("does not support it"): the Attach and `+`
+  open `longarm attach` in Windows Terminal, as before.
 
 ## 7. Security
 

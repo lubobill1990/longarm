@@ -42,3 +42,38 @@ test`) never shows up, so the window opens without a selection and says
 nothing. Either say "job X has no session; see My jobs" when the list has
 loaded without it, or have `ui open sessions --job` fall back to the `jobs`
 page (it would need to know the job's kind: `longarm jobs --id`).
+
+## Unicode 11 widths in the terminals
+
+Claude Code and other TUIs draw emoji, CJK and their own symbols at
+Unicode 11 widths; xterm.js defaults to Unicode 6, so a line with such a
+character can come out shifted. `@xterm/addon-unicode11@0.9.0` (the one
+for xterm 6) fixes it - plumb loads it - but adding the dependency waited
+for the owner (the desktop-terminals change). Add it to `web/package.json`,
+then in `createTerminal` (`web/src/sessions/terminal.ts`):
+`term.loadAddon(new Unicode11Addon()); term.unicode.activeVersion = '11'`
+(with `allowProposedApi: true`). It changes the phone's terminal too: a
+clear improvement there as well.
+
+## Find in a terminal's scrollback
+
+plumb has Ctrl+Shift+F: a find bar over the terminal (`@xterm/addon-search`,
+next / previous, the count). Another dependency; the Sessions window's
+terminals have Copy all text meanwhile. Start in `TermPanel`
+(`web/src/sessions/Terminals.tsx`) and `createTerminal`.
+
+## The worker's Windows build for windowsPty
+
+A Windows worker's terminal tells xterm.js it is behind ConPTY
+(`windowsPty: { backend: 'conpty' }`) without the build number - the hub
+doesn't know it (`NodeInfo` has `os` only). With the build xterm.js also
+turns on its wrapping heuristics for ConPTY before build 21376 (Windows
+10). Report the build in the worker's hello (`Node.Info`), pass it through
+`useMachines` (`web/src/sessions/Terminals.tsx`) to `TerminalView`.
+
+## Tear a tab out into a window of its own
+
+plumb drags a tab out into a new window and onto another window's tabs.
+The Sessions window is one Wails window (`cmd/longarm-tray/shell_wails.go`);
+several would need the shell to open more `/sessions` windows and the page
+to hand a tab's target (`worker=..&session=..`) to the other one.

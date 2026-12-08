@@ -23,6 +23,8 @@ export interface Term {
   scrollToBottom?(): void
   /** the text: what the screen shows, and all of it (the scrollback too), lines trimmed at their ends */
   text?(): { screen: string; all: string }
+  /** draws the screen again (garbled glyphs) */
+  refresh?(): void
   dispose(): void
 }
 
@@ -248,6 +250,48 @@ export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'
   send((lines > 0 ? (app ? '\x1bOA' : '\x1b[A') : app ? '\x1bOB' : '\x1b[B').repeat(n))
 }
 
+/** What createTerminal takes besides the element. */
+export interface TermOptions {
+  touch?: boolean
+  fontSize?: number
+  pinch?: Pinch
+  /** the worker is Windows: its sessions run behind ConPTY, which redraws the screen itself on a resize */
+  windowsPty?: boolean
+  /** a key for the page first (false: handled, xterm doesn't send it) */
+  keys?: (e: KeyboardEvent) => boolean
+  /** the shell said its directory (OSC 9;9 as Windows Terminal, OSC 7 as bash / fish) */
+  onCwd?: (dir: string) => void
+}
+
+/**
+ * The computer's keys beyond the clipboard (as Windows Terminal and plumb):
+ * Shift+Enter types Meta+Enter - a new line in Claude Code's prompt, not a
+ * send; a printable key goes from keypress, not keydown - with Microsoft
+ * Pinyin in WebView2 the key that starts a composition sometimes comes as a
+ * plain keydown and was sent as well as composed ("现在x需要"); a key the
+ * IME takes never gets a keypress. False: handled (or left to keypress).
+ */
+export function desktopKey(e: KeyboardEvent, input: (s: string) => void): boolean {
+  if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Enter') {
+    if (e.type === 'keydown') input('\x1b\r')
+    e.preventDefault()
+    return false
+  }
+  if (e.type === 'keydown' && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) return false
+  return true
+}
+
+/** The directory an OSC 9;9 ("9;C:\path", quoted or not) or OSC 7 (file://host/path) names; "" for another OSC 9. */
+export function oscCwd(ident: 7 | 9, data: string): string {
+  if (ident === 9) return data.startsWith('9;') ? data.slice(2).replace(/^"(.*)"$/, '$1') : ''
+  try {
+    const p = decodeURIComponent(new URL(data).pathname)
+    return /^\/[a-z]:/i.test(p) ? p.slice(1).replace(/\//g, '\\') : p
+  } catch {
+    return ''
+  }
+}
+
 const MOUSE_MODES = { none: 0, x10: 9, vt200: 1000, drag: 1002, any: 1003 }
 const MOUSE_ENCODINGS: Record<string, number> = { SGR: 1006, SGR_PIXELS: 1016 }
 
@@ -280,6 +324,15 @@ export function keptModes(write: (d: Uint8Array | string) => void) {
 }
 
 /**
+ * Whether s (now, ms) is an IME's double commit of the last input: the
+ * same non-ASCII text within 30 ms, right after a key the IME took (imeAt:
+ * its keydown, keyCode 229).
+ */
+export function imeDouble(last: { s: string; at: number }, s: string, now: number, imeAt: number): boolean {
+  return s === last.s && now - last.at < 30 && now - imeAt < 100 && /[^\x00-\x7f]/.test(s)
+}
+
+/**
  * inputModes: what puts a terminal just reset back into the program's input
  * modes - its mouse reporting (and the reports' encoding), bracketed paste,
  * focus reports, application cursor keys and keypad. A reconnect resets the
@@ -308,7 +361,7 @@ export function inputModes(
   return s
 }
 
-export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSize?: number; pinch?: Pinch } = {}): Term {
+export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
   const term = new Terminal({
     fontFamily: token(el, '--mono', 'monospace'),
     fontSize: opts.fontSize ?? (opts.touch ? 12 : 13),
@@ -323,6 +376,10 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
     // that isn't typed into
     cursorInactiveStyle: opts.touch ? 'block' : 'outline',
     theme: termTheme(el),
+    // behind ConPTY (a Windows worker): rows a resize adds come from below,
+    // as ConPTY's own redraw expects - not the scrollback pulled down, which
+    // put lines on the screen twice
+    windowsPty: opts.windowsPty ? { backend: 'conpty' } : undefined,
   })
   // the colours follow the theme (Settings > Appearance, the phone app's switch)
   const themed = new MutationObserver(() => (term.options.theme = termTheme(el)))
@@ -334,10 +391,31 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
   // terminal never has either (the key bar types): shown from the start
   const showCursor = () => (term as unknown as { _core?: { _showCursor?: () => void } })._core?._showCursor?.()
   if (opts.touch) showCursor()
-  term.attachCustomKeyEventHandler((e) => clipboardKey(term, e))
   const kept = keptModes((d) => term.write(d))
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
+  term.attachCustomKeyEventHandler(
+    (e) => clipboardKey(term, e) && (opts.keys?.(e) ?? true) && (!!opts.touch || desktopKey(e, (s) => term.input(s, true))),
+  )
+  const onCwd = opts.onCwd
+  if (onCwd) {
+    term.parser.registerOscHandler(9, (d) => {
+      const dir = oscCwd(9, d)
+      if (dir) onCwd(dir)
+      return !!dir
+    })
+    term.parser.registerOscHandler(7, (d) => {
+      const dir = oscCwd(7, d)
+      if (dir) onCwd(dir)
+      return true
+    })
+  }
+  // when a key last went to the IME (keyCode 229): its double commit follows
+  let imeAt = -Infinity
+  if (!opts.touch) {
+    desktopMouseAndIme(el, term)
+    term.textarea?.addEventListener('keydown', (e) => e.keyCode === 229 && (imeAt = performance.now()), true)
+  }
   if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))), opts.pinch)
   if (opts.touch) {
     // xterm focuses its hidden textarea on a tap: on a phone that brings up
@@ -361,7 +439,17 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
     },
     onInput: (fn) => {
       inputs.push(fn)
-      term.onData((s) => fn(utf8.encode(s)))
+      // with an IME a punctuation key (keyCode 229, no composition) comes
+      // twice, from the textarea and from the input event, ms apart (plumb):
+      // the second one goes - only right after such a key, so a held key's
+      // repeats (no IME) all go through
+      let last = { s: '', at: 0 }
+      term.onData((s) => {
+        const now = performance.now()
+        if (!opts.touch && imeDouble(last, s, now, imeAt)) return // last stays: a third one is a new key
+        last = { s, at: now }
+        fn(utf8.encode(s))
+      })
       // onBinary: one byte per char (mouse reports in X10 mode)
       term.onBinary((s) => fn(Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff)))
     },
@@ -386,6 +474,7 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
       term.onWriteParsed(check)
     },
     scrollToBottom: () => term.scrollToBottom(),
+    refresh: () => term.refresh(0, term.rows - 1),
     text: () => {
       const b = term.buffer.active
       const lines = (from: number, to: number) => {
@@ -406,4 +495,100 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
       term.dispose()
     },
   }
+}
+
+/** A small menu at x, y with Paste (the tray's .ctx-menu); a click elsewhere, Escape or the window's blur closes it. */
+export function pasteMenu(x: number, y: number, paste: () => void) {
+  const back = document.createElement('div')
+  back.className = 'ctx-backdrop'
+  back.dataset.testid = 'paste-menu'
+  const ul = document.createElement('ul')
+  ul.className = 'ctx-menu'
+  ul.setAttribute('role', 'menu')
+  ul.style.left = `${x}px`
+  ul.style.top = `${y}px`
+  const li = document.createElement('li')
+  li.setAttribute('role', 'menuitem')
+  const b = document.createElement('button')
+  b.textContent = 'Paste'
+  li.append(b)
+  ul.append(li)
+  back.append(ul)
+  const close = () => {
+    back.remove()
+    document.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('blur', close)
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    close()
+  }
+  back.addEventListener('mousedown', (e) => e.target === back && close())
+  back.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    close()
+  })
+  b.addEventListener('click', () => {
+    close()
+    paste()
+  })
+  document.addEventListener('keydown', onKey, true)
+  window.addEventListener('blur', close)
+  document.body.append(back)
+  b.focus()
+}
+
+/**
+ * A computer's terminal (as Windows Terminal): a right click copies the
+ * selection, else offers Paste - unless the program asked for the mouse (Claude
+ * Code does: the click is its; Shift+right click offers Paste anyway). And two
+ * IME fixes from plumb: xterm's hidden textarea keeps what an IME
+ * committed until Enter, and its composition helper re-sends slices of it
+ * ("typed two characters, a paragraph appeared") - emptied once input
+ * settles; a long composition near the right edge scrolled the terminal
+ * sideways.
+ */
+function desktopMouseAndIme(el: HTMLElement, term: Terminal) {
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const clip = navigator.clipboard
+    if (term.hasSelection()) {
+      void clip?.writeText(term.getSelection())
+      term.clearSelection()
+      term.focus()
+    } else if (term.modes.mouseTrackingMode === 'none' || e.shiftKey) {
+      // never pasted at once (a stray right click or the Menu key would run
+      // a clipboard ending in a newline): a menu with Paste, through xterm's
+      // paste (bracketed when the program asked for it)
+      pasteMenu(e.clientX, e.clientY, () => {
+        void clip
+          ?.readText()
+          .then((t) => t && term.paste(t))
+          .catch(() => {})
+        term.focus()
+      })
+    } else term.focus()
+  })
+  // (the sideways scroll: .term's overflow: clip, sessions.css)
+  const ta = term.textarea
+  if (!ta) return
+  // these listeners come after xterm's (term.open): their setTimeout(0)
+  // runs after the ones its composition helper queued for the same event
+  let composing = false
+  let pending = 0
+  const settle = () => {
+    pending++
+    setTimeout(() => {
+      if (--pending === 0 && !composing && ta.value) ta.value = ''
+    }, 0)
+  }
+  ta.addEventListener('compositionstart', () => (composing = true))
+  ta.addEventListener('compositionend', () => {
+    composing = false
+    settle()
+  })
+  ta.addEventListener('keydown', settle)
+  ta.addEventListener('input', settle)
 }
