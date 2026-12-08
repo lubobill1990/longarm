@@ -230,9 +230,11 @@ local API is user-only; the tray checks the browser's origin).
   and its encoding, bracketed paste, focus reports, application cursor
   keys / keypad, alternate screen, cursor shown, autowrap;
   internal/shim/modes.go): a program sets them once, and the terminal is
-  reset before the replay. The UI also keeps the input modes its xterm
-  was in over a reconnect (sessions/terminal.ts `inputModes`: sessions
-  an older worker started).
+  reset before the replay. Those come after a mark (`attach.ModesMark`,
+  an APC string terminals ignore), sent with every replay; before a
+  replay without it (a session an older worker started) the UI puts its
+  xterm back into the input modes it was in (sessions/terminal.ts
+  `inputModes`, `keptModes`).
 
 ## 4. internal/agentlog (package B)
 

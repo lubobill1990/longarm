@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clipboardKey, inputModes, scrollBy, tapClick, type ClipboardTerm } from './terminal'
+import { clipboardKey, inputModes, keptModes, MODES_MARK, scrollBy, tapClick, type ClipboardTerm } from './terminal'
 
 function setup(selection = '') {
   const term: ClipboardTerm & { pasted: string[] } = {
@@ -116,7 +116,21 @@ describe('inputModes (kept over a reconnect)', () => {
     expect(inputModes({ ...off, mouseTrackingMode: 'drag', sendFocusMode: true, bracketedPasteMode: true }, 'SGR')).toBe('\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?2004h')
     expect(inputModes({ ...off, mouseTrackingMode: 'any', applicationCursorKeysMode: true, applicationKeypadMode: true }, 'DEFAULT')).toBe('\x1b[?1h\x1b=\x1b[?1003h')
   })
-  it('is nothing for a terminal in none of them', () => {
-    expect(inputModes(off, 'SGR')).toBe('')
+  it('keeps the encoding without the mouse; nothing for a terminal in none of them', () => {
+    expect(inputModes(off, 'SGR')).toBe('\x1b[?1006h')
+    expect(inputModes(off, 'DEFAULT')).toBe('')
+  })
+  it("go before a replay only when the worker's doesn't start with its own (MODES_MARK)", () => {
+    const out: (string | Uint8Array)[] = []
+    const k = keptModes((d) => out.push(d))
+    k.reset('\x1b[?1002h')
+    k.write(new TextEncoder().encode(MODES_MARK + 'screen')) // an updated worker: its modes are right
+    k.write('live')
+    expect(out.map((d) => (typeof d === 'string' ? d : new TextDecoder().decode(d)))).toEqual([MODES_MARK + 'screen', 'live'])
+    out.length = 0
+    k.reset('\x1b[?1002h')
+    k.write('screen') // an older worker
+    k.write('live')
+    expect(out).toEqual(['\x1b[?1002h', 'screen', 'live'])
   })
 })

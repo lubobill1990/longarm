@@ -57,6 +57,14 @@ const (
 	FlagControl byte = 2 // a control connection: no output, Info / Query / Send
 )
 
+// ModesMark starts a replay (FlagReplay) of a shim that restores the
+// terminal modes the program had set: the sequences doing that follow it
+// (none: the modes are a reset terminal's), then the scrollback. A client
+// that keeps its own idea of the modes over a reconnect (the web UI) uses
+// it only for a replay without the mark (an older shim). An APC string:
+// terminals ignore it.
+const ModesMark = "\x1b_longarm-modes\x1b\\"
+
 // Input sources (InfoState.LastInputSource).
 const (
 	SourceAttach = "attach" // an attached client's keystrokes (Input frames)

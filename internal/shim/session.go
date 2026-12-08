@@ -333,28 +333,22 @@ func (h *hub) output(p []byte) {
 }
 
 // maxSettle bounds the bytes of a cut sequence dropped with it.
-const maxSettle = 4096
-
 // keep appends p to the ring. The bytes leaving its start go into h.start
 // (the modes the replay starts in), and so does the rest of a sequence
-// they cut: the ring starts outside of one. h.mu is held.
+// they cut (a long OSC 52 too): the ring starts outside of one. h.mu is
+// held.
 func (h *hub) keep(p []byte) {
-	over := len(h.ring) + len(p) - Scrollback
-	if over <= 0 {
-		h.ring = append(h.ring, p...)
-		return
-	}
-	if n := min(over, len(h.ring)); n > 0 {
+	if over := len(h.ring) + len(p) - Scrollback; over > 0 {
+		n := min(over, len(h.ring))
 		h.start.write(h.ring[:n])
 		rest := h.ring[n:]
-		rest = rest[h.start.settle(rest, maxSettle):]
+		rest = rest[h.start.settle(rest):]
 		h.ring = append(h.ring[:0], rest...)
-		over -= n
+		h.start.write(p[:over-n])
+		p = p[over-n:]
 	}
-	h.start.write(p[:over])
-	p = p[over:]
-	if len(h.ring) == 0 {
-		p = p[h.start.settle(p, maxSettle):]
+	if len(h.ring) == 0 { // all of it left, in a sequence maybe
+		p = p[h.start.settle(p):]
 	}
 	h.ring = append(h.ring, p...)
 }
@@ -362,11 +356,12 @@ func (h *hub) keep(p []byte) {
 // add registers a client, queueing the replay first so no output is lost
 // or duplicated between replay and live data. The replay begins with the
 // modes the program had set when the ring's output started (a terminal is
-// reset before it: Claude Code's mouse reporting, set once, would be lost).
+// reset before it: Claude Code's mouse reporting, set once, would be lost),
+// after attach.ModesMark - always, the client then knows they are set.
 func (h *hub) add(c *client, replay bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if replay && len(h.ring) > 0 {
+	if replay {
 		c.out <- frame{attach.Output, append(h.start.prefix(), h.ring...)}
 	}
 	if h.done {
