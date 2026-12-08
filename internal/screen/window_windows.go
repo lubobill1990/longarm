@@ -163,6 +163,7 @@ type Window struct {
 	fullscreen bool
 	saved      rect
 	down       map[uint16]bool // keys held on the other side
+	swallowUp  bool            // the click that closed Actions: its release isn't the worker's either
 	ctrl, alt  bool
 }
 
@@ -195,6 +196,7 @@ func NewWindow(title string, w, h int, takeKeys bool) (*Window, error) {
 		return nil, err
 	}
 	win.HWND = windows.HWND(hwnd)
+	darkFrame(hwnd)
 	// The window menu (Alt+Space, the title bar's icon) offers full screen too.
 	if m, _, _ := procGetSystemMenu.Call(hwnd, 0); m != 0 {
 		label, _ := windows.UTF16PtrFromString("Full screen	Ctrl+Alt+Enter")
@@ -260,11 +262,13 @@ func (w *Window) ToggleFullscreen() {
 		r := mi.Monitor
 		procSetWindowPos.Call(h, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpFrameChange|swpNoOwnerZ)
 		newBar(w).show()
+		newPanel(w).place()
 	} else {
 		procSetWindowLongPtrW.Call(h, gwlStyle, wsWindowed|wsVisible)
 		r := w.saved
 		procSetWindowPos.Call(h, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpFrameChange|swpNoOwnerZ)
 		newBar(w).place()
+		newPanel(w).place()
 	}
 }
 
@@ -387,14 +391,30 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		}
 	case wmEraseBkgnd:
 		return 1
+	case wmNCCalcSize:
+		if wParam != 0 && !w.fullscreen {
+			return ncCalcSize(hwnd, wParam, lParam)
+		}
+	case wmNCHitTest:
+		if !w.fullscreen {
+			if ht, ok := ncHitTest(hwnd, lParam); ok {
+				return ht
+			}
+		}
 	case wmMove:
 		if theBar != nil && !w.fullscreen {
 			theBar.place() // the title bar goes with the window
+		}
+		if thePanel != nil {
+			thePanel.place()
 		}
 		return 0
 	case wmSize:
 		if theBar != nil && !w.fullscreen && wParam != 1 /* SIZE_MINIMIZED */ {
 			theBar.place()
+		}
+		if thePanel != nil && wParam != 1 {
+			thePanel.place()
 		}
 		if w.OnResize != nil {
 			w.OnResize()
@@ -405,6 +425,22 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmMouseMove, wmLButtonDown, wmLButtonUp, wmRButtonDown, wmRButtonUp, wmMButtonDown, wmMButtonUp:
 		x, y := lparamXY(lParam)
 		kind, button := MouseMoved, 0
+		// Actions open: a click on the picture closes it (as on the phone)
+		switch message {
+		case wmLButtonDown, wmRButtonDown, wmMButtonDown:
+			if panelOpen() {
+				thePanel.close()
+				w.swallowUp = true
+				procSetCapture.Call(hwnd) // its release comes here, wherever it happens
+				return 0
+			}
+		case wmLButtonUp, wmRButtonUp, wmMButtonUp:
+			if w.swallowUp {
+				w.swallowUp = false
+				procReleaseCapture.Call()
+				return 0
+			}
+		}
 		// Full screen: the pointer at the top edge brings the bar back.
 		if w.fullscreen && message == wmMouseMove && y <= 1 {
 			newBar(w).show()
@@ -431,6 +467,11 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmMouseWheel, wmMouseHWheel:
 		d := int(int16(wParam >> 16))
+		// over Actions (the window in front gets the wheel): Actions scrolls
+		if px, py := lparamXY(lParam); message == wmMouseWheel && panelOpen() && thePanel.over(int32(px), int32(py)) {
+			thePanel.wheel(d)
+			return 0
+		}
 		dx, dy := 0, d
 		if message == wmMouseHWheel {
 			dx, dy = d, 0

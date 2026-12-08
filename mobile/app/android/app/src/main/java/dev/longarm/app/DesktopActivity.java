@@ -562,8 +562,8 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         cursor.setScaleY(k);
         cursor.setPivotX(0);
         cursor.setPivotY(0);
-        cursor.setTranslationX(panX + cx * s - hotX);
-        cursor.setTranslationY(panY + cy * s - hotY);
+        cursor.setTranslationX(panX + cx * s - hotX * k); // scaled from its top left: the hotspot too
+        cursor.setTranslationY(panY + cy * s - hotY * k);
     }
 
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -617,11 +617,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         hint();
     }
 
-    /** what the fingers do, for a few seconds */
+    /** the mode, in a line (the gestures: Actions → Gestures, when wanted) */
     private void hint() {
-        note(direct
-                ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
-                : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop");
+        note(direct ? "Touch: a tap clicks there · Actions → Gestures for the rest" : "Mouse pointer: drag moves it, a tap clicks · Actions → Gestures for the rest");
     }
 
     private void gestures(View root) {
@@ -755,10 +753,9 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
                 bar.evaluateJavascript("window.longarmDesk && window.longarmDesk(" + js + ")", null);
             }
 
-            /** scrolling in direct touch: the pointer goes under the fingers first (Windows scrolls what is under it) */
+            /** scrolling: the pointer stays where it is (the last tap: what one works in), Windows scrolls what is under it */
             void scrollStart(float x, float y) {
                 wheelX = wheelY = 0;
-                if (direct) moveTo(x, y);
             }
 
             /** scroll by the fingers' way, both axes, as content follows a finger on a phone (a notch every 24 dp) */

@@ -57,6 +57,28 @@ export interface DeskInfo {
   maxKbps?: number
 }
 
+/** What the fingers do (Actions → Gestures): in each mode, then in both. */
+const TOUCH_GESTURES: [string, string][] = [
+  ['Tap', 'click there'],
+  ['Drag', 'select, or drag what is under the finger'],
+  ['Hold', 'right-click'],
+]
+const POINTER_GESTURES: [string, string][] = [
+  ['Drag', 'move the pointer'],
+  ['Tap', 'click where the pointer is'],
+  ['Two-finger tap', 'right-click'],
+  ['Hold, then drag', 'select, or drag'],
+]
+const COMMON_GESTURES: [string, string][] = [
+  ['Pinch', 'zoom in and out'],
+  ['Two fingers, zoomed in', 'move the view'],
+  ['Two fingers side by side, up / down', 'scroll what is under the pointer (it stays)'],
+  ['Three fingers', 'scroll, the same'],
+  ['Four fingers sideways', 'switch screens or workspaces (Screen)'],
+  ['Four fingers up', 'all windows'],
+  ['Four fingers down', 'the desktop'],
+]
+
 /** The picture page's limits: the picture's lines at most, the stream's kbit/s at most (0: none). */
 const HEIGHTS: [number, string][] = [[0, 'Full'], [1440, '1440p'], [1080, '1080p'], [720, '720p'], [540, '540p']]
 const KBPS: [number, string][] = [[0, 'No limit'], [8000, '8 Mbit/s'], [4000, '4 Mbit/s'], [2000, '2 Mbit/s'], [1000, '1 Mbit/s'], [500, '500 kbit/s']]
@@ -286,6 +308,7 @@ export function DeskBar({ worker }: { worker: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.landscape])
   const touch = state.mode === 'touch'
+  const [gestures, setGestures] = useState(false)
   const keyboardOn = kb !== 'none'
   const displays = info.displays ?? []
   const nameOf = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -349,6 +372,20 @@ export function DeskBar({ worker }: { worker: string }) {
           </button>
         </div>
         <div className="m-hint">{touch ? 'A tap clicks where you tap; drag to drag.' : 'Move the pointer as on a touchpad; a tap clicks where it is.'}</div>
+        {/* what the fingers do: here, opened when wanted (not a long note over the picture) */}
+        <div className="m-list">
+          {row('Gestures', <IconTouch size={18} />, () => setGestures(!gestures), gestures ? 'hide' : touch ? 'Touch' : 'Mouse pointer', false)}
+          {gestures && (
+            <div className="m-gestures">
+              {[...(touch ? TOUCH_GESTURES : POINTER_GESTURES), ...COMMON_GESTURES].map(([g, d]) => (
+                <div key={g}>
+                  <b>{g}</b>
+                  <span>{d}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="m-list">
           {row('Picture', <IconImage size={18} />, () => setPage('picture'), quality || (can('limits') ? undefined : 'update Longarm there'))}
           {row('Screen', <IconDesktop size={18} />, () => setPage('screen'), displays.length > 1 ? `${(displays.findIndex((d) => d.index === info.display) + 1) || 1} of ${displays.length}` : undefined)}
@@ -449,6 +486,16 @@ export function DeskBar({ worker }: { worker: string }) {
               () => {
                 // what closes or locks something asks first: the list is under a thumb
                 if (s.danger && !confirm(`${s.label}? (${s.keys} on the computer)`)) return
+                // Win+L as pressed keys does nothing (Windows refuses it): the worker locks
+                // itself - an older one can't, which is said rather than pretending
+                if (s.lock) {
+                  if (!can('lock')) return post({ t: 'note', text: 'This computer needs a newer Longarm to lock from here' })
+                  mobileApi
+                    .lockDesktop(worker)
+                    .then(() => post({ t: 'note', text: 'Locked' }))
+                    .catch((e) => post({ t: 'note', text: e instanceof Error ? e.message : String(e) }))
+                  return
+                }
                 if (s.cad) post({ t: 'cad' })
                 else post({ t: 'key', key: s.key, mods: s.mods })
                 post({ t: 'note', text: s.label })
@@ -568,6 +615,8 @@ interface SysShortcut {
   cad?: boolean
   /** it closes or locks something: asked first */
   danger?: boolean
+  /** the session's lock: the worker's (can "lock"), the keys where it can't */
+  lock?: boolean
 }
 
 /**
@@ -604,7 +653,7 @@ export function shortcutsFor(os?: string): SysShortcut[] {
     k('Explorer', 'Win E', 'e', 'win'),
     k('Run', 'Win R', 'r', 'win'),
     k('Screenshot', 'Win ⇧ S', 's', 'shift,win'),
-    k('Lock', 'Win L', 'l', 'win', true),
+    { ...k('Lock', 'Win L', 'l', 'win', true), lock: true },
     k('Settings', 'Win I', 'i', 'win'),
   ]
 }

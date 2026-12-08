@@ -117,6 +117,7 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         let config = WKWebViewConfiguration()
         config.userContentController.add(DeskBridge(self), name: "longarmDesk")
         bar = WKWebView(frame: .zero, configuration: config)
+        bar.uiDelegate = self // the bar's confirm() (Lock, Sign out...): without it, always false
         bar.isOpaque = false
         bar.backgroundColor = .clear
         bar.scrollView.backgroundColor = .clear
@@ -345,7 +346,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
             if let image {
                 self.cursor.image = image
                 self.cursor.frame.size = image.size
-                self.hot = CGPoint(x: hotX, y: hotY)
+                // the image is in pixels at the screen's scale: the hotspot too (an I-beam's, in
+                // its middle, put it above where the click goes)
+                self.hot = CGPoint(x: CGFloat(hotX) / image.scale, y: CGFloat(hotY) / image.scale)
             }
             self.cursor.isHidden = !visible
             self.placeCursor()
@@ -580,10 +583,9 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
     }
 
     /// what the fingers do, for a few seconds
+    /// the mode, in a line (the gestures: Actions → Gestures, when wanted)
     private func hint() {
-        note(direct
-            ? "Touch: tap clicks there · drag selects / drags · hold: right-click · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop"
-            : "Trackpad: drag moves the pointer · tap clicks · two-finger tap: right-click · hold, then drag: select / drag · three fingers, or two side by side up / down: scroll · pinch: zoom · zoomed in, two fingers move the view · four fingers: sideways screens / workspaces, up all windows, down the desktop")
+        note(direct ? "Touch: a tap clicks there · Actions → Gestures for the rest" : "Mouse pointer: drag moves it, a tap clicks · Actions → Gestures for the rest")
     }
 
     private var move: UIPanGestureRecognizer!, press: UILongPressGestureRecognizer!
@@ -655,10 +657,10 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
         desktop?.wheel(dx, dy: dy)
     }
 
-    /// scrolling with the fingers in direct touch: the pointer goes under them first
+    /// scrolling: the pointer stays where it is (the last tap: what one works
+    /// in), Windows scrolls what is under it
     private func scrollStart(_ g: UIGestureRecognizer) {
         wheelAcc = .zero
-        if direct { moveTo(g.location(in: view)) }
     }
 
     /// two fingers: put down side by side (within 30° of level) they are
@@ -915,5 +917,22 @@ extension DesktopViewController {
             return
         }
         pip.start()
+    }
+}
+
+// The bar's JavaScript dialogs: a WKWebView shows none of its own (confirm()
+// answered false - what asks first never happened).
+extension DesktopViewController: WKUIDelegate {
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(a, animated: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(a, animated: true)
     }
 }

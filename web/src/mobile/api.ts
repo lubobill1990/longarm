@@ -58,6 +58,8 @@ export const mobileApi = {
     return r.json()
   },
   /** the open desktop of the worker: a virtual display of w×h (physical pixels) shown, or (on false) taken away */
+  /** the open desktop of the worker: locked (Windows refuses Win+L as pressed keys; the worker can "lock") */
+  lockDesktop: (worker: string) => post(`/mapi/desktop/lock?worker=${enc(worker)}`, {}),
   virtualDisplay: (worker: string, on: boolean, width = 0, height = 0) => post(`/mapi/desktop/vdisplay?worker=${enc(worker)}`, { on, width, height }),
   machines: () => get<{ nodes?: NodeInfo[] }>('/mapi/machines').then((r) => r.nodes ?? []),
   sessions: (w: string) => get<{ sessions?: LongarmSession[] }>(sessions(w)).then((r) => r.sessions ?? []),

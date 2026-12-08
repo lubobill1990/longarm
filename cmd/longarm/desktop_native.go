@@ -367,6 +367,9 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 			optMu.Unlock()
 			send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Quality{Quality: &pb.DesktopQuality{Preset: p}}})
 		},
+		Lock: func() {
+			send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Input{Input: &pb.DesktopInput{Event: &pb.DesktopInput_Lock{Lock: true}}}})
+		},
 	}
 	if !o.viewOnly {
 		vo.Input = input

@@ -97,11 +97,13 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   terminal left stays connected, hidden, 5 minutes (4 at most, the one
   left longest ago goes first) - back at once, scrolled where it was; a
   green dot in Terminals. The connection's time and data are in the ⋯
-  menu only (numbers moving under the title were a distraction).
+  menu only (numbers moving under the title were a distraction). A
+  machine's sessions are kept on the page once loaded: shown at once
+  the next time while they refresh.
   The terminal's ⋯: its name (a title the worker keeps - Sessions.SetTitle,
   a file in the session's directory; shown on the phone, in the tray's
   sessions list; the session's name stays its address), the font size,
-  the connection (time, data in and out, rate), how long a terminal left
+  the connection (time; down and up, each its total and rate), how long a terminal left
   stays connected (Off / 1 / 5 / 15 min; prefs termKeep), Copy text (the
   screen and scrollback as selectable text - the phone's own handles and
   Copy - or Copy screen / Copy all at once), Stop.
@@ -147,8 +149,8 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   right-clicks, hold then drag drags (selects), a zoomed view follows the
   pointer near its edges - and direct touch - tap clicks where you touch,
   drag drags (selects), hold right-clicks; both: three fingers scroll (up /
-  down and sideways, at the pointer - in direct touch it goes under the
-  fingers first), and so do two fingers put down side by side (within 30°
+  down and sideways, at the pointer, which stays: where one tapped last,
+  what one works in), and so do two fingers put down side by side (within 30°
   of level) and moved up or down together - spread apart or pinched, they
   zoom; two fingers otherwise: pinch zooms around them, and zoomed in
   they move the view (not zoomed: they scroll). Four fingers, as on a
@@ -190,7 +192,10 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   leaving (what the worker can); System shortcuts by the worker's OS
   (Windows Ctrl+Alt+Del, Task Manager...; a Mac's Spotlight, Mission
   Control... - Win is Command there; what closes or locks something asks
-  first). A tap on the picture closes the panel; notes show over it, in
+  first; Windows refuses Win+L as injected keys, so Lock asks the worker
+  to lock the session, `DesktopInput.lock`, POST `/mapi/desktop/lock`,
+  when it can `lock`). Gestures, folded in Actions, lists what touch and
+  the mouse pointer do; the viewer's note at the start is one line. A tap on the picture closes the panel; notes show over it, in
   the part of the picture that shows; Android's Back takes a page back,
   closes the panel or the keyboard, then asks before leaving. Messages go both ways: the page
   posts (WKScriptMessageHandler `longarmDesk`, the Android `LongarmDesk`
