@@ -686,6 +686,11 @@ func TestSessionControlHTTP(t *testing.T) {
 	if c := call(t, "GET", hs.URL+"/v1/workers/w1/sessions/nope", "", &e); c != 404 || e["error"] != "no session nope" {
 		t.Fatalf("get missing: %d %v", c, e)
 	}
+	// the list (the Sessions window's terminals)
+	var list struct{ Sessions []map[string]any }
+	if c := call(t, "GET", hs.URL+"/v1/workers/w1/sessions", "", &list); c != 200 || len(list.Sessions) == 0 || list.Sessions[0]["name"] != "s1" {
+		t.Fatalf("list: %d %v", c, list)
+	}
 }
 
 // ---------------------------------------------------------------- terminal

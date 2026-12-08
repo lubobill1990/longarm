@@ -188,6 +188,10 @@ export const sessionsApi = {
     ),
   start: (worker: string, req: StartSession) => post<LongarmSession>(`${BASE}/workers/${enc(worker)}/sessions`, req),
   get: (worker: string, name: string) => get<LongarmSession>(sessionPath(worker, name)),
+  /** the worker's Longarm sessions (its terminals; ended ones too) */
+  sessions: (worker: string) => get<{ sessions?: LongarmSession[] }>(`${BASE}/workers/${enc(worker)}/sessions`).then((r) => r.sessions ?? []),
+  /** a name to show ("" clears it); older workers answer unimplemented */
+  setTitle: (worker: string, name: string, title: string) => post<LongarmSession>(`${sessionPath(worker, name)}/title`, { title }),
   send: (worker: string, name: string, input: SendInput, job = false) => post<{ input_seq: number }>(`${termPath(worker, name, job)}/send`, input),
   stop: (worker: string, name: string, graceMs = 10000) => post<LongarmSession>(`${sessionPath(worker, name)}/stop`, { grace_ms: graceMs }),
 }

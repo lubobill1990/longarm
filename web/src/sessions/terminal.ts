@@ -23,6 +23,8 @@ export interface Term {
   scrollToBottom?(): void
   /** the text: what the screen shows, and all of it (the scrollback too), lines trimmed at their ends */
   text?(): { screen: string; all: string }
+  /** draws the screen again (garbled glyphs) */
+  refresh?(): void
   dispose(): void
 }
 
@@ -248,7 +250,49 @@ export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'
   send((lines > 0 ? (app ? '\x1bOA' : '\x1b[A') : app ? '\x1bOB' : '\x1b[B').repeat(n))
 }
 
-export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSize?: number; pinch?: Pinch } = {}): Term {
+/** What createTerminal takes besides the element. */
+export interface TermOptions {
+  touch?: boolean
+  fontSize?: number
+  pinch?: Pinch
+  /** the worker is Windows: its sessions run behind ConPTY, which redraws the screen itself on a resize */
+  windowsPty?: boolean
+  /** a key for the page first (false: handled, xterm doesn't send it) */
+  keys?: (e: KeyboardEvent) => boolean
+  /** the shell said its directory (OSC 9;9 as Windows Terminal, OSC 7 as bash / fish) */
+  onCwd?: (dir: string) => void
+}
+
+/**
+ * The computer's keys beyond the clipboard (as Windows Terminal and plumb):
+ * Shift+Enter types Meta+Enter - a new line in Claude Code's prompt, not a
+ * send; a printable key goes from keypress, not keydown - with Microsoft
+ * Pinyin in WebView2 the key that starts a composition sometimes comes as a
+ * plain keydown and was sent as well as composed ("现在x需要"); a key the
+ * IME takes never gets a keypress. False: handled (or left to keypress).
+ */
+export function desktopKey(e: KeyboardEvent, input: (s: string) => void): boolean {
+  if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Enter') {
+    if (e.type === 'keydown') input('\x1b\r')
+    e.preventDefault()
+    return false
+  }
+  if (e.type === 'keydown' && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) return false
+  return true
+}
+
+/** The directory an OSC 9;9 ("9;C:\path", quoted or not) or OSC 7 (file://host/path) names; "" for another OSC 9. */
+export function oscCwd(ident: 7 | 9, data: string): string {
+  if (ident === 9) return data.startsWith('9;') ? data.slice(2).replace(/^"(.*)"$/, '$1') : ''
+  try {
+    const p = decodeURIComponent(new URL(data).pathname)
+    return /^\/[a-z]:/i.test(p) ? p.slice(1).replace(/\//g, '\\') : p
+  } catch {
+    return ''
+  }
+}
+
+export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
   const term = new Terminal({
     fontFamily: token(el, '--mono', 'monospace'),
     fontSize: opts.fontSize ?? (opts.touch ? 12 : 13),
@@ -263,6 +307,10 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
     // that isn't typed into
     cursorInactiveStyle: opts.touch ? 'block' : 'outline',
     theme: termTheme(el),
+    // behind ConPTY (a Windows worker): rows a resize adds come from below,
+    // as ConPTY's own redraw expects - not the scrollback pulled down, which
+    // put lines on the screen twice
+    windowsPty: opts.windowsPty ? { backend: 'conpty' } : undefined,
   })
   // the colours follow the theme (Settings > Appearance, the phone app's switch)
   const themed = new MutationObserver(() => (term.options.theme = termTheme(el)))
@@ -274,9 +322,25 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
   // terminal never has either (the key bar types): shown from the start
   const showCursor = () => (term as unknown as { _core?: { _showCursor?: () => void } })._core?._showCursor?.()
   if (opts.touch) showCursor()
-  term.attachCustomKeyEventHandler((e) => clipboardKey(term, e))
   const utf8 = new TextEncoder()
   const inputs: ((b: Uint8Array<ArrayBuffer>) => void)[] = []
+  term.attachCustomKeyEventHandler(
+    (e) => clipboardKey(term, e) && (opts.keys?.(e) ?? true) && (!!opts.touch || desktopKey(e, (s) => term.input(s, true))),
+  )
+  const onCwd = opts.onCwd
+  if (onCwd) {
+    term.parser.registerOscHandler(9, (d) => {
+      const dir = oscCwd(9, d)
+      if (dir) onCwd(dir)
+      return !!dir
+    })
+    term.parser.registerOscHandler(7, (d) => {
+      const dir = oscCwd(7, d)
+      if (dir) onCwd(dir)
+      return true
+    })
+  }
+  if (!opts.touch) desktopMouseAndIme(el, term)
   if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))), opts.pinch)
   if (opts.touch) {
     // xterm focuses its hidden textarea on a tap: on a phone that brings up
@@ -298,7 +362,16 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
     },
     onInput: (fn) => {
       inputs.push(fn)
-      term.onData((s) => fn(utf8.encode(s)))
+      // with an IME a punctuation key (keyCode 229, no composition) comes
+      // twice, from the textarea and from the input event, ms apart - nobody
+      // types that fast (plumb)
+      let last = { s: '', at: 0 }
+      term.onData((s) => {
+        const now = performance.now()
+        const dup = !opts.touch && s === last.s && now - last.at < 30 && /[^\x00-\x7f]/.test(s)
+        last = { s, at: now }
+        if (!dup) fn(utf8.encode(s))
+      })
       // onBinary: one byte per char (mouse reports in X10 mode)
       term.onBinary((s) => fn(Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff)))
     },
@@ -323,6 +396,7 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
       term.onWriteParsed(check)
     },
     scrollToBottom: () => term.scrollToBottom(),
+    refresh: () => term.refresh(0, term.rows - 1),
     text: () => {
       const b = term.buffer.active
       const lines = (from: number, to: number) => {
@@ -343,4 +417,49 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
       term.dispose()
     },
   }
+}
+
+/**
+ * A computer's terminal (as Windows Terminal): a right click copies the
+ * selection, else pastes - unless the program asked for the mouse (Claude
+ * Code does: the click is its; Shift+right click pastes anyway). And two
+ * IME fixes from plumb: xterm's hidden textarea keeps what an IME
+ * committed until Enter, and its composition helper re-sends slices of it
+ * ("typed two characters, a paragraph appeared") - emptied once input
+ * settles; a long composition near the right edge scrolled the terminal
+ * sideways.
+ */
+function desktopMouseAndIme(el: HTMLElement, term: Terminal) {
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const clip = navigator.clipboard
+    if (term.hasSelection()) {
+      void clip?.writeText(term.getSelection())
+      term.clearSelection()
+    } else if (term.modes.mouseTrackingMode === 'none' || e.shiftKey) {
+      void clip?.readText().then((t) => t && term.paste(t)).catch(() => {})
+    }
+    term.focus()
+  })
+  // (the sideways scroll: .term's overflow: clip, sessions.css)
+  const ta = term.textarea
+  if (!ta) return
+  // these listeners come after xterm's (term.open): their setTimeout(0)
+  // runs after the ones its composition helper queued for the same event
+  let composing = false
+  let pending = 0
+  const settle = () => {
+    pending++
+    setTimeout(() => {
+      if (--pending === 0 && !composing && ta.value) ta.value = ''
+    }, 0)
+  }
+  ta.addEventListener('compositionstart', () => (composing = true))
+  ta.addEventListener('compositionend', () => {
+    composing = false
+    settle()
+  })
+  ta.addEventListener('keydown', settle)
+  ta.addEventListener('input', settle)
 }

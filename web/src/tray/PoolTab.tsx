@@ -158,7 +158,8 @@ export function PoolTab({
   const admin = isAdminClient(pool)
   const me = pool.user || info?.account?.user || ''
   const actions: CardActions = {
-    attach: (name) => run(() => trayApi.attach(name), `opening a terminal: longarm attach ${name}`),
+    // the terminal in the Sessions window (longarm attach's session: "default", started if missing)
+    attach: (name) => run(() => trayApi.openSessions({ worker: name, session: 'default', create: true })),
     ssh: (name) => run(() => trayApi.ssh(name), `opening longarm ssh ${name}`),
     desktop: (name, rdp) => run(() => trayApi.desktop(name, rdp), rdp ? `signing in to ${name} with Remote Desktop / Windows App` : `opening the desktop of ${name}`),
     // drain needs an admin certificate (the hub's Admin API)

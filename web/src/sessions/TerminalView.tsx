@@ -39,6 +39,10 @@ export function TerminalView({
   pinch,
   traffic,
   textOf,
+  windowsPty,
+  keys,
+  onCwd,
+  repaint,
 }: {
   worker: string
   session: string
@@ -62,7 +66,17 @@ export function TerminalView({
   traffic?: MutableRefObject<Traffic | undefined>
   /** set to a function reading the terminal's text (the phone's Copy text) */
   textOf?: MutableRefObject<(() => { screen: string; all: string }) | undefined>
+  /** the worker is Windows (ConPTY: the Sessions window's terminals) */
+  windowsPty?: boolean
+  /** a key for the page first (false: handled; the Sessions window's font size, repaint) */
+  keys?: (e: KeyboardEvent) => boolean
+  /** the shell said its directory (OSC 9;9, OSC 7) */
+  onCwd?: (dir: string) => void
+  /** set to a function that has the program draw its screen again (a size a column narrower, then back) */
+  repaint?: MutableRefObject<(() => void) | undefined>
 }) {
+  const more = useRef({ keys, onCwd })
+  more.current = { keys, onCwd }
   const el = useRef<HTMLDivElement>(null)
   const term = useRef<Term>(undefined)
   const conn = useRef<Attachment>(undefined)
@@ -81,7 +95,14 @@ export function TerminalView({
   }, [status.kind])
 
   useEffect(() => {
-    const t = createTerminal(el.current!, { touch, fontSize, pinch: (phase, scale) => pinchRef.current?.(phase, scale) })
+    const t = createTerminal(el.current!, {
+      touch,
+      fontSize,
+      pinch: (phase, scale) => pinchRef.current?.(phase, scale),
+      windowsPty,
+      keys: keys && ((e) => more.current.keys?.(e) ?? true),
+      onCwd: onCwd && ((d) => more.current.onCwd?.(d)),
+    })
     term.current = t
     let stopped = false
     let tries = 0
@@ -89,6 +110,14 @@ export function TerminalView({
     t.onScrolledUp?.(setUp)
     const tr: Traffic = { since: 0, rx: 0, tx: 0 }
     if (textOf) textOf.current = () => t.text?.() ?? { screen: '', all: '' }
+    if (repaint)
+      repaint.current = () => {
+        t.refresh?.()
+        const { cols, rows } = t.size()
+        if (!live || !conn.current) return
+        conn.current.resize(Math.max(cols - 1, 2), rows)
+        setTimeout(() => conn.current?.resize(cols, rows), 40)
+      }
     if (traffic) traffic.current = tr
     // keys while it reconnects: kept (a little), sent once it's back
     let live = false

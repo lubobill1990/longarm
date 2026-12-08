@@ -1039,6 +1039,25 @@ opens in a tab:
   transcript) in a Longarm session on a worker, with your agent
   credentials forwarded as `session start` does.
 
+**Terminals.** Above the agent sessions the window lists every online
+machine with its terminals (Longarm sessions that aren't an agent's: the
+name you gave it, else the session's name; the program; since when); **+**
+beside a machine starts a terminal there (your shell on it, as `longarm
+attach` starts one). They open as tabs beside the agent sessions, as on
+the phone: several at once, on any machines; Ctrl+Tab / Ctrl+1..9 switch,
+Ctrl+Shift+T opens a new one on the tab's machine, Ctrl+Shift+W closes
+the tab (the terminal keeps running), a tab is dragged elsewhere, its
+right-click menu closes others. A terminal's bar has its name (click to
+rename it - phones and computers show the new name; the session keeps its
+name for `longarm attach`) and **⋯**: font size, the connection, Copy all
+text, **Open in Windows Terminal** (`longarm attach` there, as before),
+Stop. In the terminal: select and Ctrl+C or right click copies, Ctrl+V or
+right click pastes, Ctrl+= / Ctrl+- / Ctrl+0 or Ctrl+wheel the font size,
+Shift+Enter a new line in Claude Code's prompt, Ctrl+Shift+R draws it
+again. The **Attach** button on a worker's card opens this window at the
+terminal `longarm attach <worker>` would show (session `default`, started
+when missing) instead of a Windows Terminal window.
+
 Agents Longarm started (`longarm attach -- claude`, `longarm session
 start`, the tray, `longarm handoff`) have all three views. An agent started
 in a terminal on the worker's desktop shows its conversation only - Longarm

@@ -172,7 +172,7 @@ describe('PoolTab', () => {
 
   it('attach / ssh go to the session worker; admin actions name the admin worker; remove confirms', async () => {
     const calls = mockFetch({
-      '/trayapi/attach': () => [200, { ok: true }],
+      '/trayapi/sessions/open': () => [200, { ok: true }],
       '/trayapi/desktop': () => [200, { ok: true }],
       '/local/longarm/v1/workers/': () => [200, { name: 'x', state: 'revoked' }],
     })
@@ -189,9 +189,13 @@ describe('PoolTab', () => {
     fireEvent.click(within(card).getByLabelText('more actions'))
     expect(within(card).getByText('SSH cpc-alice-x7k2q (a plain SSH login)')).toBeTruthy()
     fireEvent.click(within(card).getByText('Run as admin (attach cpc-alice-x7k2q-admin)'))
-    await waitFor(() => expect(calls.filter((c) => c.url === '/trayapi/attach')).toHaveLength(2))
-    const bodies = calls.filter((c) => c.url === '/trayapi/attach').map((c) => JSON.parse(String(c.init?.body)).worker)
-    expect(bodies).toEqual(['cpc-alice-x7k2q', 'cpc-alice-x7k2q-admin'])
+    await waitFor(() => expect(calls.filter((c) => c.url === '/trayapi/sessions/open')).toHaveLength(2))
+    const bodies = calls.filter((c) => c.url === '/trayapi/sessions/open').map((c) => JSON.parse(String(c.init?.body)))
+    // the Sessions window's terminal, longarm attach's session there (started if missing)
+    expect(bodies.map((b) => [b.worker, b.session, b.create])).toEqual([
+      ['cpc-alice-x7k2q', 'default', true],
+      ['cpc-alice-x7k2q-admin', 'default', true],
+    ])
     // desktop: the session worker (longarm desktop picks Windows App for a Dev Box)
     fireEvent.click(within(card).getByLabelText('more actions')) // desktop: in the menu
     fireEvent.click(within(card).getByText('Desktop'))

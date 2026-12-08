@@ -54,7 +54,8 @@ export function SessionList({
   items: AgentSession[]
   unreachable?: string[]
   filter: string
-  onFilter: (q: string) => void
+  /** the filter box (absent: the window has one of its own, above the terminals too) */
+  onFilter?: (q: string) => void
   selected?: string
   onOpen: (s: AgentSession) => void
   now?: number
@@ -64,7 +65,9 @@ export function SessionList({
   const groups = groupByWorker(items.filter((s) => matches(s, filter)))
   return (
     <div className="slist" data-testid="session-list">
-      <input className="slist-filter" type="search" placeholder="Filter sessions" aria-label="filter sessions" value={filter} onChange={(e) => onFilter(e.target.value)} />
+      {onFilter && (
+        <input className="slist-filter" type="search" placeholder="Filter sessions" aria-label="filter sessions" value={filter} onChange={(e) => onFilter(e.target.value)} />
+      )}
       <div className="slist-body">
         {groups.length === 0 && <div className="muted small slist-empty">{items.length ? 'Nothing matches the filter.' : 'No sessions.'}</div>}
         {groups.map(([worker, list]) => (

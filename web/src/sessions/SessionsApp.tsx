@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError } from '../api/http'
 import { sessionsApi, type Agent, type AgentSession, type AgentSessionList, type AgentState } from '../api/sessions'
-import { ErrorBox, Toasts, useAction } from '../components/common'
+import { ErrorBox, Toasts, useAction, useToast } from '../components/common'
 import { ConfirmHost } from '../components/confirm'
 import { installAppBehaviour } from '../tray/appShell'
 import { useTheme } from '../tray/theme'
@@ -8,8 +9,9 @@ import { useNow } from '../tray/PoolTab'
 import { ConversationView } from './ConversationView'
 import { NewSessionDialog, startedItem } from './NewSessionDialog'
 import { AGENT_LABEL, SessionList } from './SessionList'
-import { SessionTabs, type Tab } from './SessionTabs'
+import { SessionTabs, termTabId, type Tab, type TermRef } from './SessionTabs'
 import { SteerBox } from './SteerBox'
+import { agentOf, fontKey, plainTerminal, sessionEnded, TerminalList, TermPanel, useMachines, useMachineTerms, useTermFont, useWheelFont } from './Terminals'
 import { TerminalView } from './TerminalView'
 import '../tray/tokens.css'
 import '../tray/tray.css'
@@ -26,11 +28,13 @@ export interface HashTarget {
   key?: string
   /** a job (its id or a unique start or end of it; longarm ui open sessions --job) */
   job?: string
-  /** a Longarm session's name (longarm ui open sessions --session) */
+  /** a Longarm session's name (longarm ui open sessions --session; the tray's Attach: a terminal) */
   session?: string
+  /** start session (a shell) when the worker has none of that name - as longarm attach does (the tray's Attach) */
+  create?: boolean
 }
 
-/** #worker=..&agent=..&key=..&job=..&session=.. (the tray's /trayapi/sessions/open, longarm ui open sessions). */
+/** #worker=..&agent=..&key=..&job=..&session=..&create=1 (the tray's /trayapi/sessions/open, longarm ui open sessions). */
 export function parseHash(hash: string): HashTarget {
   const p = new URLSearchParams(hash.replace(/^#/, ''))
   const agent = p.get('agent')
@@ -40,6 +44,7 @@ export function parseHash(hash: string): HashTarget {
     key: p.get('key') || undefined,
     job: p.get('job') || undefined,
     session: p.get('session') || undefined,
+    create: p.get('create') === '1' || undefined,
   }
 }
 
@@ -105,10 +110,11 @@ function useHash(): HashTarget & { seq: number } {
 }
 
 /**
- * The Sessions window (/sessions): the Claude Code / Copilot CLI sessions
- * of the user's workers on the left, one tab per opened session on the
- * right - its terminal (live, in a Longarm session) or its conversation,
- * and a steer box.
+ * The Sessions window (/sessions): on the left the machines' plain
+ * terminals and the Claude Code / Copilot CLI sessions of the user's
+ * workers, on the right one tab per opened terminal or session - a
+ * terminal, or an agent's terminal (live, in a Longarm session) or its
+ * conversation, and a steer box.
  */
 export function SessionsApp() {
   useTheme()
@@ -124,7 +130,10 @@ export function SessionsApp() {
 function Sessions() {
   const target = useHash()
   const now = useNow()
-  const [scope, setScope] = useState<{ worker?: string; agent?: Agent }>({ worker: target.worker, agent: target.agent })
+  const toast = useToast()
+  // a hash naming a terminal (the tray's Attach) opens it among all the machines: no filter
+  const scopeOf = (t: HashTarget) => ({ worker: t.session && !t.agent ? undefined : t.worker, agent: t.agent })
+  const [scope, setScope] = useState<{ worker?: string; agent?: Agent }>(() => scopeOf(target))
   const [all, setAll] = useState(false)
   const [list, setList] = useState<AgentSessionList>()
   // older pages (transcripts before the first page's window) and the next one's cursor
@@ -138,15 +147,24 @@ function Sessions() {
   const [active, setActive] = useState<string>()
   const [recent, setRecent] = useState<string[]>([])
   const [dialog, setDialog] = useState(false)
+  const [renaming, setRenaming] = useState<string>()
+  const [font, setFont] = useTermFont()
   const pending = useRef<HashTarget | undefined>(target)
   const activeRef = useRef(active)
   activeRef.current = active
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
 
+  // the machines and their terminals: the online ones, and any a tab or the hash names (an admin worker)
+  const machines = useMachines()
+  const windows = new Set(machines.filter((m) => m.windows).map((m) => m.name))
+  const termWorkers = [...new Set([...machines.map((m) => m.name), ...(target.session && target.worker ? [target.worker] : [])])]
+  const shown = scope.worker ? termWorkers.filter((w) => w === scope.worker) : termWorkers
+  const [lists, reloadTerms] = useMachineTerms(termWorkers)
+
   // a new hash: its filter, and the session it names once the list has it
   useEffect(() => {
-    setScope({ worker: target.worker, agent: target.agent })
+    setScope(scopeOf(target))
     pending.current = target
   }, [target.seq]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -186,27 +204,93 @@ function Sessions() {
 
   const open = useCallback(
     (s: AgentSession) => {
-      const have = tabsRef.current.find((t) => sameSession(t.item, s))
+      const have = tabsRef.current.find((t) => t.item && sameSession(t.item, s))
       if (!have) setTabs((ts) => [...ts, { id: s.key, item: s }])
       select(have?.id ?? s.key)
     },
     [select],
   )
 
-  const close = (id: string) => {
+  // a plain terminal: its tab (one per session)
+  const openTerm = useCallback(
+    (term: TermRef) => {
+      const id = termTabId(term)
+      if (!tabsRef.current.some((t) => t.id === id)) setTabs((ts) => [...ts, { id, term }])
+      select(id)
+    },
+    [select],
+  )
+
+  const newTerm = useCallback(
+    async (worker: string, name?: string) => {
+      try {
+        // a size close to the window's: the terminal resizes it when it attaches
+        const s = await sessionsApi.start(worker, { name, cols: 120, rows: 32 })
+        openTerm({ worker, session: s.name, title: s.title })
+        reloadTerms(worker)
+      } catch (e) {
+        toast(`New terminal on ${worker}: ${e instanceof Error ? e.message : String(e)}`, true)
+      }
+    },
+    [openTerm, reloadTerms, toast],
+  )
+
+  const close = (ids: string[]) => {
     const ts = tabsRef.current
-    const i = ts.findIndex((t) => t.id === id)
-    const rest = ts.filter((t) => t.id !== id)
+    const gone = new Set(ids)
+    const i = ts.findIndex((t) => t.id === active)
+    const rest = ts.filter((t) => !gone.has(t.id))
     setTabs(rest)
-    setRecent((r) => r.filter((x) => x !== id))
-    if (id === active) setActive(rest[Math.min(i, rest.length - 1)]?.id)
+    setRecent((r) => r.filter((x) => !gone.has(x)))
+    if (active && gone.has(active)) {
+      const after = ts.slice(i + 1).find((t) => !gone.has(t.id)) ?? [...ts.slice(0, i)].reverse().find((t) => !gone.has(t.id))
+      setActive(after?.id)
+    }
   }
+  const closeRef = useRef(close)
+  closeRef.current = close
+
+  const patchTerm = useCallback((id: string, patch: Partial<TermRef>) => {
+    setTabs((ts) => ts.map((t) => (t.id === id && t.term ? { ...t, term: { ...t.term, ...patch } } : t)))
+  }, [])
+  // a terminal tab's Copy all text (the tab's right-click menu)
+  const copiers = useRef(new Map<string, () => void>())
+  const copyText = useCallback((id: string, fn: (() => void) | undefined) => {
+    if (fn) copiers.current.set(id, fn)
+    else copiers.current.delete(id)
+  }, [])
+
+  // Ctrl+Shift+T: a new terminal on the open tab's machine (else the hash's,
+  // the only one); Ctrl+Shift+W: the open tab closed
+  const keyState = useRef({ newTerm, termWorkers, active, worker: target.worker })
+  keyState.current = { newTerm, termWorkers, active, worker: target.worker }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return
+      const k = e.key.toLowerCase()
+      if (k !== 't' && k !== 'w') return
+      e.preventDefault()
+      e.stopPropagation()
+      const st = keyState.current
+      const tab = tabsRef.current.find((t) => t.id === st.active)
+      if (k === 'w') {
+        if (tab) closeRef.current([tab.id])
+        return
+      }
+      const w = tab ? (tab.term?.worker ?? tab.item?.worker) : (st.worker ?? (st.termWorkers.length === 1 ? st.termWorkers[0] : undefined))
+      if (w) void st.newTerm(w)
+      else toast('New terminal: pick a machine (+ beside it on the left)')
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [toast])
 
   // the list's rows refresh the open tabs; a session turning "waiting" in the background gets a badge
   useEffect(() => {
     const items = list?.items ?? []
     setTabs((ts) =>
       ts.map((t) => {
+        if (!t.item) return t
         const s = items.find((x) => sameSession(t.item, x))
         if (!s) return t
         const badge = t.badge || (t.id !== activeRef.current && s.state === 'waiting' && t.item.state !== 'waiting')
@@ -217,9 +301,42 @@ function Sessions() {
     const hit = want && findTarget(items, want)
     if (hit) {
       pending.current = undefined
-      open(hit)
+      if (plainTerminal(hit) && hit.session) openTerm({ worker: hit.worker, session: hit.session, title: hit.title === 'shell' ? undefined : hit.title })
+      else open(hit)
     }
-  }, [list, open])
+  }, [list, open, openTerm])
+
+  // a hash naming a worker's session: a plain terminal opens at once (an
+  // agent's waits for the agent list); create: started when missing (the
+  // tray's Attach, as longarm attach)
+  useEffect(() => {
+    const want = pending.current
+    if (!want?.session || !want.worker || want.key || want.job) return
+    const { worker, session: name } = want
+    let gone = false
+    sessionsApi
+      .get(worker, name)
+      .then((s) => {
+        if (gone || pending.current !== want) return
+        if (!agentOf(s.argv) && !sessionEnded(s)) {
+          pending.current = undefined
+          openTerm({ worker, session: name, title: s.title })
+        } else if (sessionEnded(s) && want.create) {
+          pending.current = undefined
+          void newTerm(worker, name)
+        }
+      })
+      .catch((e) => {
+        if (gone || pending.current !== want) return
+        if (e instanceof ApiError && e.status === 404 && want.create) {
+          pending.current = undefined
+          void newTerm(worker, name)
+        } else if (!(e instanceof ApiError && e.status === 404)) toast(`${name} on ${worker}: ${e instanceof Error ? e.message : String(e)}`, true)
+      })
+    return () => {
+      gone = true
+    }
+  }, [target.seq]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadOlder = useCallback(() => {
     if (!older || loadingOlder) return
@@ -240,6 +357,7 @@ function Sessions() {
     setTabs((ts) => {
       const t = ts.find((x) => x.id === id)
       if (!t) return ts
+      if (!t.item) return t.badge || !c.badge || id === activeRef.current ? ts : ts.map((x) => (x === t ? { ...t, badge: true } : x))
       const state = c.state ?? t.item.state
       const bg = id !== activeRef.current
       const badge = !!t.badge || (bg && (!!c.badge || (state === 'waiting' && t.item.state !== 'waiting')))
@@ -250,8 +368,10 @@ function Sessions() {
 
   const connected = connectedTabs(recent, active)
   const first = list?.items ?? []
-  const items = [...first, ...olderPages.filter((s) => !first.some((f) => f.key === s.key))]
-  const workers = [...new Set([...(scope.worker ? [scope.worker] : []), ...items.map((s) => s.worker)])].sort()
+  // plain terminals are in the Terminals part above, not here
+  const items = [...first, ...olderPages.filter((s) => !first.some((f) => f.key === s.key))].filter((s) => !plainTerminal(s))
+  const workers = [...new Set([...(scope.worker ? [scope.worker] : []), ...machines.map((m) => m.name), ...items.map((s) => s.worker)])].sort()
+  const activeTab = tabs.find((t) => t.id === active)
   return (
     <div className="sessions" data-testid="sessions">
       <aside className="sessions-side">
@@ -284,6 +404,17 @@ function Sessions() {
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Ended too
           </label>
         </div>
+        <input className="slist-filter" type="search" placeholder="Filter terminals and sessions" aria-label="filter sessions" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <TerminalList
+          machines={shown}
+          lists={lists}
+          filter={filter}
+          selected={activeTab?.term ? activeTab.id : undefined}
+          onOpen={openTerm}
+          onNew={(w) => newTerm(w)}
+          now={now}
+        />
+        <div className="sessions-part">Agent sessions</div>
         <ErrorBox error={error} />
         {!list && !error ? (
           <div className="muted small slist-empty">loading sessions…</div>
@@ -292,8 +423,7 @@ function Sessions() {
             items={items}
             unreachable={list?.unreachable}
             filter={filter}
-            onFilter={setFilter}
-            selected={tabs.find((t) => t.id === active)?.item.key}
+            selected={activeTab?.item?.key}
             onOpen={open}
             now={now}
             older={older ? { loading: loadingOlder, load: loadOlder } : undefined}
@@ -301,11 +431,56 @@ function Sessions() {
         )}
       </aside>
       <main className="sessions-main">
-        <SessionTabs tabs={tabs} active={active} onSelect={select} onClose={close} />
-        {tabs.length === 0 && <div className="sessions-empty muted">Pick a session on the left, or start a new one.</div>}
-        {tabs.map((t) => (
-          <TabPanel key={t.id} tab={t} visible={t.id === active} connected={connected.has(t.id)} onOpen={open} onMark={(c) => mark(t.id, c)} />
-        ))}
+        <SessionTabs
+          tabs={tabs}
+          active={active}
+          onSelect={select}
+          onClose={close}
+          onOrder={(ids) => setTabs((ts) => ids.map((id) => ts.find((t) => t.id === id)!).filter(Boolean))}
+          onRename={(id) => {
+            select(id)
+            setRenaming(id)
+          }}
+          onCopyText={(id) => copiers.current.get(id)?.()}
+        />
+        {tabs.length === 0 && <div className="sessions-empty muted">Pick a terminal or a session on the left, or start a new one.</div>}
+        {tabs.map((t) =>
+          t.term ? (
+            <TermPanel
+              key={t.id}
+              id={t.id}
+              term={t.term}
+              windows={windows.has(t.term.worker)}
+              visible={t.id === active}
+              connected={connected.has(t.id)}
+              font={font}
+              setFont={setFont}
+              renaming={renaming === t.id}
+              onRenaming={(on) => setRenaming(on ? t.id : undefined)}
+              onRenamed={() => reloadTerms(t.term!.worker)}
+              onTerm={(patch) => patchTerm(t.id, patch)}
+              onBadge={() => mark(t.id, { badge: true })}
+              onClose={() => {
+                close([t.id])
+                reloadTerms(t.term!.worker)
+              }}
+              copyText={copyText}
+            />
+          ) : (
+            <TabPanel
+              key={t.id}
+              tab={t}
+              item={t.item}
+              visible={t.id === active}
+              connected={connected.has(t.id)}
+              windows={windows.has(t.item.worker)}
+              font={font}
+              setFont={setFont}
+              onOpen={open}
+              onMark={(c) => mark(t.id, c)}
+            />
+          ),
+        )}
       </main>
       {dialog && (
         <NewSessionDialog
@@ -343,19 +518,32 @@ export function continueBlocked(s: AgentSession): string {
  */
 function TabPanel({
   tab,
+  item: s,
   visible,
   connected,
+  windows,
+  font,
+  setFont,
   onOpen,
   onMark,
 }: {
   tab: Tab
+  item: AgentSession
   visible: boolean
   connected: boolean
+  /** the worker is Windows (ConPTY) */
+  windows: boolean
+  font: number
+  setFont: (n: number) => void
   onOpen: (s: AgentSession) => void
   onMark: (c: { badge?: boolean; state?: AgentState }) => void
 }) {
-  const s = tab.item
   const term = terminalOf(s)
+  const body = useRef<HTMLDivElement>(null)
+  useWheelFont(body, font, setFont)
+  const fontRef = useRef({ font, setFont })
+  fontRef.current = { font, setFont }
+  const keys = useCallback((e: KeyboardEvent) => fontKey(e, fontRef.current.font, fontRef.current.setFont), [])
   const inLongarm = !!term
   const [view, setView] = useState<'terminal' | 'conversation'>(inLongarm ? 'terminal' : 'conversation')
   const [ended, setEnded] = useState(false)
@@ -412,7 +600,7 @@ function TabPanel({
           </button>
         )}
       </div>
-      <div className="tabpanel-body">
+      <div className="tabpanel-body" ref={body}>
         {term && connected && (
           <div className="tabpanel-term" hidden={!showTerm}>
             <TerminalView
@@ -420,6 +608,9 @@ function TabPanel({
               session={term.name}
               job={term.job}
               visible={visible && showTerm}
+              windowsPty={windows}
+              fontSize={font}
+              keys={keys}
               onOutput={() => !visible && !tab.badge && onMark({ badge: true })}
               onExit={() => {
                 setEnded(true)

@@ -673,3 +673,99 @@ describe('steerable jobs', () => {
     expect(continueBlocked(later)).toContain('steer it here')
   })
 })
+
+describe('terminals', () => {
+  const pool = {
+    workers: [
+      { name: 'w1', state: 'online', node: { name: 'w1', os: 'windows' } },
+      { name: 'w2', state: 'online', node: { name: 'w2', os: 'linux' } },
+      { name: 'w1-admin', state: 'online', node: { name: 'w1-admin', admin_worker: true } },
+      { name: 'w3', state: 'offline', node: { name: 'w3' } },
+    ],
+  }
+  const shell = { name: 'pwsh-1a2b', argv: ['pwsh.exe'], created_at: '2026-12-08T08:00:00Z', title: 'build' }
+  const agentSession = { name: 'claude-9f9f', argv: ['claude'], created_at: '2026-12-08T09:00:00Z' }
+  const ended = { name: 'old', argv: ['bash'], ended_at: '2026-12-08T07:00:00Z' }
+  const plainRow = item({ key: 'w1/session/pwsh-1a2b', worker: 'w1', agent: '', id: '', title: 'build', session: 'pwsh-1a2b', state: 'running' })
+
+  beforeEach(() => localStorage.clear())
+
+  it('lists every online machine with its running terminals; New terminal starts a shell; tabs open beside agents', async () => {
+    location.hash = ''
+    const calls = mockFetch({
+      '/local/longarm/v1/pool': () => [200, pool],
+      '/local/longarm/v1/agent-sessions': () => [200, { items: [item({}), plainRow] }],
+      '/local/longarm/v1/workers/w1/sessions': (init) =>
+        init?.method === 'POST' ? [201, { name: 'session-77aa', argv: [] }] : [200, { sessions: [shell, agentSession, ended] }],
+      '/local/longarm/v1/workers/w2/sessions': () => [200, { sessions: [] }],
+    })
+    render(<SessionsApp />)
+    const w1 = await screen.findByTestId('machine-w1')
+    expect(screen.queryByTestId('machine-w1-admin')).toBeNull()
+    expect(screen.queryByTestId('machine-w3')).toBeNull()
+    // the shell, by its title; not the agent's session (the list below has it) nor the ended one
+    const row = await within(w1).findByTestId('term-w1/session/pwsh-1a2b')
+    expect(row.textContent).toContain('build')
+    expect(row.textContent).toContain('pwsh')
+    expect(within(w1).queryByTestId('term-w1/session/claude-9f9f')).toBeNull()
+    expect(within(w1).queryByTestId('term-w1/session/old')).toBeNull()
+    // the plain terminal isn't in the agent list too
+    await screen.findByTestId(`session-${item({}).key}`)
+    expect(screen.queryByTestId('session-w1/session/pwsh-1a2b')).toBeNull()
+
+    fireEvent.click(row)
+    const panel = await screen.findByTestId('panel-w1/session/pwsh-1a2b')
+    await waitFor(() => expect(FakeWebSocket.all.some((w) => w.url.includes('/v1/workers/w1/sessions/pwsh-1a2b/attach?'))).toBe(true))
+    expect(within(panel).getByText('build')).toBeTruthy()
+
+    fireEvent.click(within(w1).getByLabelText('New terminal on w1'))
+    await screen.findByTestId('tab-w1/session/session-77aa')
+    const start = calls.find((c) => c.url === '/local/longarm/v1/workers/w1/sessions' && c.init?.method === 'POST')!
+    expect(body(start)).toEqual({ cols: 120, rows: 32 }) // no agent: the worker user's shell
+
+    // the tab's menu: close the others
+    fireEvent.contextMenu(screen.getByTestId('tab-w1/session/session-77aa'))
+    fireEvent.click(within(screen.getByTestId('tab-menu')).getByText('Close others'))
+    expect(screen.queryByTestId('tab-w1/session/pwsh-1a2b')).toBeNull()
+    expect(screen.getByTestId('tab-w1/session/session-77aa')).toBeTruthy()
+  })
+
+  it("the tray's Attach: the hash names longarm attach's session, started when missing", async () => {
+    location.hash = '#worker=w1&session=default&create=1'
+    const calls = mockFetch({
+      '/local/longarm/v1/pool': () => [200, pool],
+      '/local/longarm/v1/agent-sessions': () => [200, { items: [] }],
+      '/local/longarm/v1/workers/w1/sessions': (init) => (init?.method === 'POST' ? [201, { name: 'default', argv: [] }] : [200, { sessions: [] }]),
+      '/local/longarm/v1/workers/w1/sessions/default': () => [404, { error: 'no session default' }],
+    })
+    render(<SessionsApp />)
+    await screen.findByTestId('panel-w1/session/default')
+    const start = calls.find((c) => c.url === '/local/longarm/v1/workers/w1/sessions' && c.init?.method === 'POST')!
+    expect(body(start)).toMatchObject({ name: 'default' })
+    expect(parseHash('#worker=w1&session=dev').create).toBeUndefined()
+  })
+
+  it('renames a terminal (a title the worker keeps); an older worker says it cannot', async () => {
+    location.hash = '#worker=w2&session=dev'
+    let titleOK = true
+    mockFetch({
+      '/local/longarm/v1/pool': () => [200, pool],
+      '/local/longarm/v1/agent-sessions': () => [200, { items: [] }],
+      '/local/longarm/v1/workers/w2/sessions/dev/title': (init) =>
+        titleOK ? [200, { name: 'dev', title: body({ init }).title }] : [501, { error: 'rpc error: code = Unimplemented desc = unknown method SetTitle' }],
+      '/local/longarm/v1/workers/w2/sessions/dev': () => [200, { name: 'dev', argv: ['bash'] }],
+      '/local/longarm/v1/workers/w2/sessions': () => [200, { sessions: [{ name: 'dev', argv: ['bash'] }] }],
+    })
+    render(<SessionsApp />)
+    const panel = await screen.findByTestId('panel-w2/session/dev')
+    fireEvent.click(within(panel).getByText('dev'))
+    fireEvent.change(within(panel).getByLabelText("the terminal's name"), { target: { value: 'logs' } })
+    fireEvent.click(within(panel).getByText('Save'))
+    await within(screen.getByTestId('tab-w2/session/dev')).findByText('logs')
+    titleOK = false
+    fireEvent.click(within(panel).getByText('logs'))
+    fireEvent.change(within(panel).getByLabelText("the terminal's name"), { target: { value: 'x' } })
+    fireEvent.click(within(panel).getByText('Save'))
+    await within(panel).findByText(/needs a newer Longarm/)
+  })
+})

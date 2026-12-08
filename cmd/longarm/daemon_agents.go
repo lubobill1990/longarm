@@ -11,6 +11,7 @@ package main
 //	GET  /v1/agent-sessions/{worker}/{agent}/{id}/messages?offset=&tail_bytes=&limit_bytes=
 //	GET  /v1/agent-sessions/{worker}/{agent}/{id}/messages/watch?offset=   (SSE: "messages", "state")
 //	POST /v1/workers/{worker}/sessions                {"name","agent","cwd","resume","fork","argv","cols","rows"}
+//	GET  /v1/workers/{worker}/sessions
 //	GET  /v1/workers/{worker}/sessions/{name}
 //	POST /v1/workers/{worker}/sessions/{name}/send    {"text","keys","if_idle_ms","raw"}
 //	POST /v1/workers/{worker}/sessions/{name}/stop    {"grace_ms"}
@@ -217,6 +218,26 @@ func (d *daemon) agentsGateway(mux *http.ServeMux) {
 			code = http.StatusCreated
 		}
 		sessionJSON(w, code, res.Session)
+	})
+	// the worker's sessions (the Sessions window's terminals; ended ones too)
+	mux.HandleFunc("GET /v1/workers/{worker}/sessions", func(w http.ResponseWriter, r *http.Request) {
+		conn, err := d.conn(r.PathValue("worker"))
+		if err != nil {
+			agentError(w, err)
+			return
+		}
+		res, err := conn.Sessions().List(r.Context(), &pb.ListSessionsRequest{})
+		if err != nil {
+			agentError(w, tooOld(err, conn, "session list"))
+			return
+		}
+		b, err := agentMO.Marshal(res)
+		if err != nil {
+			agentError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
 	})
 	mux.HandleFunc("GET /v1/workers/{worker}/sessions/{name}", func(w http.ResponseWriter, r *http.Request) {
 		ss, err := d.sessionCall(r, "session get", func(ctx context.Context, sc pb.SessionsClient, name string) (*pb.Session, error) {
