@@ -219,17 +219,23 @@ func (d *daemon) agentsGateway(mux *http.ServeMux) {
 		}
 		sessionJSON(w, code, res.Session)
 	})
-	// the worker's sessions (the Sessions window's terminals; ended ones too)
+	// the caller's sessions on the worker (the Sessions window's terminals;
+	// all=1: ended ones too). An admin's list has every user's: only the
+	// caller's own are kept - the page's attach, rename and stop act on the
+	// caller's (another user's "default" would be taken for theirs).
 	mux.HandleFunc("GET /v1/workers/{worker}/sessions", func(w http.ResponseWriter, r *http.Request) {
 		conn, err := d.conn(r.PathValue("worker"))
 		if err != nil {
 			agentError(w, err)
 			return
 		}
-		res, err := conn.Sessions().List(r.Context(), &pb.ListSessionsRequest{})
+		res, err := conn.Sessions().List(r.Context(), &pb.ListSessionsRequest{All: queryFlag(r.URL.Query(), "all")})
 		if err != nil {
 			agentError(w, tooOld(err, conn, "session list"))
 			return
+		}
+		if me := d.owner(); me != "" {
+			res.Sessions = ownSessions(res.Sessions, me)
 		}
 		b, err := agentMO.Marshal(res)
 		if err != nil {
@@ -321,6 +327,20 @@ func (d *daemon) agentsGateway(mux *http.ServeMux) {
 }
 
 // ---------------------------------------------------------------- list
+
+// ownSessions are the sessions of me (or of nobody: an older worker
+// doesn't say) - an admin's list has every user's.
+func ownSessions(ss []*pb.Session, me string) []*pb.Session {
+	return slices.DeleteFunc(ss, func(s *pb.Session) bool { return s.Owner != "" && s.Owner != me })
+}
+
+// owner is the user this client acts as ("" before it is signed in).
+func (d *daemon) owner() string {
+	if d.s == nil || d.s.dialer == nil {
+		return ""
+	}
+	return d.s.dialer.Identity().Owner()
+}
 
 // agentWorkers are the workers the list asks by default: those online in
 // the pool view that are this user's or nobody's (fleet workers).

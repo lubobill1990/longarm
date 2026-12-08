@@ -1051,8 +1051,8 @@ right-click menu closes others. A terminal's bar has its name (click to
 rename it - phones and computers show the new name; the session keeps its
 name for `longarm attach`) and **⋯**: font size, the connection, Copy all
 text, **Open in Windows Terminal** (`longarm attach` there, as before),
-Stop. In the terminal: select and Ctrl+C or right click copies, Ctrl+V or
-right click pastes, Ctrl+= / Ctrl+- / Ctrl+0 or Ctrl+wheel the font size,
+Stop. In the terminal: select and Ctrl+C or right click copies, Ctrl+V
+pastes (a right click without a selection offers Paste), Ctrl+= / Ctrl+- / Ctrl+0 or Ctrl+wheel the font size,
 Shift+Enter a new line in Claude Code's prompt, Ctrl+Shift+R draws it
 again. The **Attach** button on a worker's card opens this window at the
 terminal `longarm attach <worker>` would show (session `default`, started

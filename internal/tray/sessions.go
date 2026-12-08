@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
+	"sync/atomic"
+	"time"
 
 	"longarm/internal/uipage"
 )
@@ -47,6 +50,9 @@ func (t sessionsTarget) hash() (string, bool) {
 	return q.Encode(), true
 }
 
+// openSeq numbers the opens (the hash's nonce).
+var openSeq atomic.Int64
+
 // sessionsOpen opens the Sessions window at the target: the shell's window
 // (OpenSessions), else the default browser.
 func (s *Server) sessionsOpen(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +64,11 @@ func (s *Server) sessionsOpen(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		httpError(w, http.StatusBadRequest, "bad worker, agent, key or session")
 		return
+	}
+	if body.Session != "" {
+		// a nonce: the same terminal asked for again (Attach twice) is a new
+		// hash, so the open window hears it (hashchange) and shows it
+		hash += "&n=" + strconv.FormatInt(time.Now().Unix(), 36) + strconv.FormatInt(openSeq.Add(1), 36)
 	}
 	if s.OpenSessions != nil {
 		s.OpenSessions(hash)

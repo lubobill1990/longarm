@@ -691,6 +691,11 @@ func TestSessionControlHTTP(t *testing.T) {
 	if c := call(t, "GET", hs.URL+"/v1/workers/w1/sessions", "", &list); c != 200 || len(list.Sessions) == 0 || list.Sessions[0]["name"] != "s1" {
 		t.Fatalf("list: %d %v", c, list)
 	}
+	// an admin's list: only the caller's own (and those of no owner)
+	own := ownSessions([]*pb.Session{{Name: "default", Owner: "bob"}, {Name: "default", Owner: "alice"}, {Name: "old"}}, "alice")
+	if len(own) != 2 || own[0].Owner != "alice" || own[1].Name != "old" {
+		t.Fatalf("own sessions: %v", own)
+	}
 }
 
 // ---------------------------------------------------------------- terminal

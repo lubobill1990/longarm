@@ -12,6 +12,10 @@ export interface TermRef {
   title?: string
   /** the directory its shell said last (OSC 9;9 / OSC 7) */
   cwd?: string
+  /** when the session was created: one of the same name started again is another terminal (a new attach) */
+  created?: string
+  /** bumped when a session of the name was started again: its terminal attaches anew */
+  gen?: number
 }
 
 /** A tab: an agent session (item) or a plain terminal (term). */
@@ -20,6 +24,8 @@ export type Tab = {
   id: string
   /** new output or a waiting agent while in the background */
   badge?: boolean
+  /** the hub it was opened on (the client's; a tray hub switch closes the tab) */
+  hub?: string
 } & ({ item: AgentSession; term?: undefined } | { term: TermRef; item?: undefined })
 
 /** A terminal tab's id. */

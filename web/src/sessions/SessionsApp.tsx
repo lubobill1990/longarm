@@ -11,7 +11,23 @@ import { NewSessionDialog, startedItem } from './NewSessionDialog'
 import { AGENT_LABEL, SessionList } from './SessionList'
 import { SessionTabs, termTabId, type Tab, type TermRef } from './SessionTabs'
 import { SteerBox } from './SteerBox'
-import { agentOf, fontKey, plainTerminal, sessionEnded, TerminalList, TermPanel, useMachines, useMachineTerms, useTermFont, useWheelFont } from './Terminals'
+import { trayApi } from '../api/local'
+import {
+  agentOf,
+  fontKey,
+  olderWorker,
+  plainTerminal,
+  restarted,
+  rowsOf,
+  sessionEnded,
+  TerminalList,
+  TermPanel,
+  useHub,
+  useMachines,
+  useMachineTerms,
+  useTermFont,
+  useWheelFont,
+} from './Terminals'
 import { TerminalView } from './TerminalView'
 import '../tray/tokens.css'
 import '../tray/tray.css'
@@ -160,7 +176,21 @@ function Sessions() {
   const windows = new Set(machines.filter((m) => m.windows).map((m) => m.name))
   const termWorkers = [...new Set([...machines.map((m) => m.name), ...(target.session && target.worker ? [target.worker] : [])])]
   const shown = scope.worker ? termWorkers.filter((w) => w === scope.worker) : termWorkers
-  const [lists, reloadTerms] = useMachineTerms(termWorkers)
+  const hub = useHub()
+  const hubRef = useRef(hub)
+  hubRef.current = hub
+  const [lists, reloadTerms] = useMachineTerms(termWorkers, hub, all)
+
+  // the tray switched hubs: /local/longarm now reaches the other one - the
+  // tabs opened on the first close (their re-attach, rename or stop would
+  // reach a same-named session there)
+  useEffect(() => {
+    if (hub === undefined) return
+    const stale = tabsRef.current.filter((t) => t.hub !== undefined && t.hub !== hub)
+    if (!stale.length) return
+    closeRef.current(stale.map((t) => t.id))
+    toast(`The tray uses another hub now: ${stale.length} tab${stale.length > 1 ? 's' : ''} of the one before closed`)
+  }, [hub]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a new hash: its filter, and the session it names once the list has it
   useEffect(() => {
@@ -205,17 +235,20 @@ function Sessions() {
   const open = useCallback(
     (s: AgentSession) => {
       const have = tabsRef.current.find((t) => t.item && sameSession(t.item, s))
-      if (!have) setTabs((ts) => [...ts, { id: s.key, item: s }])
+      if (!have) setTabs((ts) => [...ts, { id: s.key, item: s, hub: hubRef.current }])
       select(have?.id ?? s.key)
     },
     [select],
   )
 
-  // a plain terminal: its tab (one per session)
+  // a plain terminal: its tab (one per session; a session of the name
+  // started again since - another created - is attached anew)
   const openTerm = useCallback(
     (term: TermRef) => {
       const id = termTabId(term)
-      if (!tabsRef.current.some((t) => t.id === id)) setTabs((ts) => [...ts, { id, term }])
+      const have = tabsRef.current.find((t) => t.id === id)
+      if (!have) setTabs((ts) => [...ts, { id, term, hub: hubRef.current }])
+      else if (have.term && term.created && term.created !== have.term.created) patchTerm(id, restarted(have.term, term.created, term.title))
       select(id)
     },
     [select],
@@ -226,14 +259,22 @@ function Sessions() {
       try {
         // a size close to the window's: the terminal resizes it when it attaches
         const s = await sessionsApi.start(worker, { name, cols: 120, rows: 32 })
-        openTerm({ worker, session: s.name, title: s.title })
+        openTerm({ worker, session: s.name, title: s.title, created: s.created_at })
         reloadTerms(worker)
       } catch (e) {
+        // a worker too old to start one from here: Windows Terminal, as before
+        if (olderWorker(e)) return attachOutside(worker, name)
         toast(`New terminal on ${worker}: ${e instanceof Error ? e.message : String(e)}`, true)
       }
     },
-    [openTerm, reloadTerms, toast],
+    [openTerm, reloadTerms, toast], // eslint-disable-line react-hooks/exhaustive-deps
   )
+  // longarm attach in Windows Terminal (an older worker)
+  const attachOutside = (worker: string, name?: string) =>
+    trayApi
+      .attach(worker, name)
+      .then(() => toast(`${worker} has an older Longarm: opened longarm attach in Windows Terminal`))
+      .catch((e) => toast(`${worker}: ${e instanceof Error ? e.message : String(e)}`, true))
 
   const close = (ids: string[]) => {
     const ts = tabsRef.current
@@ -316,27 +357,50 @@ function Sessions() {
     let gone = false
     sessionsApi
       .get(worker, name)
-      .then((s) => {
+      .then(async (s) => {
         if (gone || pending.current !== want) return
-        if (!agentOf(s.argv) && !sessionEnded(s)) {
+        if (sessionEnded(s)) {
+          if (!want.create) return
           pending.current = undefined
-          openTerm({ worker, session: name, title: s.title })
-        } else if (sessionEnded(s) && want.create) {
-          pending.current = undefined
-          void newTerm(worker, name)
+          return void newTerm(worker, name)
         }
+        if (agentOf(s.argv)) {
+          // an agent's: its agent tab, from this worker's list (the
+          // default list leaves out workers of other owners), else its
+          // terminal as a plain one
+          const l = await sessionsApi.list({ worker, all: true }).catch(() => undefined)
+          if (gone || pending.current !== want) return
+          pending.current = undefined
+          const hit = findTarget(l?.items ?? [], want)
+          if (hit) return open(hit)
+        } else pending.current = undefined
+        openTerm({ worker, session: name, title: s.title, created: s.created_at })
       })
       .catch((e) => {
         if (gone || pending.current !== want) return
-        if (e instanceof ApiError && e.status === 404 && want.create) {
+        if (e instanceof ApiError && e.status === 404) {
+          if (!want.create) return
           pending.current = undefined
-          void newTerm(worker, name)
-        } else if (!(e instanceof ApiError && e.status === 404)) toast(`${name} on ${worker}: ${e instanceof Error ? e.message : String(e)}`, true)
+          return void newTerm(worker, name)
+        }
+        pending.current = undefined
+        // a worker too old for these calls: longarm attach in Windows Terminal, as before
+        if (olderWorker(e) && want.create) return void attachOutside(worker, name)
+        toast(`${name} on ${worker}: ${e instanceof Error ? e.message : String(e)}`, true)
       })
     return () => {
       gone = true
     }
   }, [target.seq]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the terminals' lists: a tab whose session was started again since (another created) attaches anew
+  useEffect(() => {
+    for (const t of tabsRef.current) {
+      if (!t.term) continue
+      const s = lists[t.term.worker]?.sessions?.find((x) => x.name === t.term!.session)
+      if (s?.created_at && s.created_at !== t.term.created) patchTerm(t.id, restarted(t.term, s.created_at, s.title))
+    }
+  }, [lists, patchTerm])
 
   const loadOlder = useCallback(() => {
     if (!older || loadingOlder) return
@@ -408,6 +472,8 @@ function Sessions() {
         <TerminalList
           machines={shown}
           lists={lists}
+          all={all}
+          fallback={(w) => rowsOf(list?.items ?? [], w)}
           filter={filter}
           selected={activeTab?.term ? activeTab.id : undefined}
           onOpen={openTerm}
@@ -450,6 +516,7 @@ function Sessions() {
               key={t.id}
               id={t.id}
               term={t.term}
+              hub={t.hub}
               windows={windows.has(t.term.worker)}
               visible={t.id === active}
               connected={connected.has(t.id)}

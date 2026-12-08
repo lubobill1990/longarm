@@ -422,7 +422,7 @@ func TestServer(t *testing.T) {
 	// tray's own), no terminal window; /trayapi/attach stays for "Open in
 	// Windows Terminal"
 	if code, _ := post("/trayapi/sessions/open", "application/json", `{"worker":"w1","session":"default","create":true}`); code != 200 ||
-		len(term) != 2 || len(opened) != 2 || !strings.HasSuffix(opened[1], "#create=1&session=default&worker=w1") {
+		len(term) != 2 || len(opened) != 2 || !strings.Contains(opened[1], "#create=1&session=default&worker=w1&n=") {
 		t.Fatalf("attach in the Sessions window: %d, terminals %v, opened %v", code, term, opened)
 	}
 	if code, _ := post("/trayapi/join", "application/json", `{"hub":"h:7443","code":"K7P-Q2M","fingerprint":"ab12","name":"--evil"}`); code != 400 {

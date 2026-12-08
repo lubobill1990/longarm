@@ -75,6 +75,7 @@ async function serve(page: Page) {
     const p = new URL(r.request().url()).pathname
     if (p.startsWith('/trayapi/')) return json(r, { ok: true })
     if (p === '/local/longarm/v1/pool') return json(r, pool)
+    if (p === '/local/longarm/v1/status') return json(r, { hub: { address: 'longarm.dev:7443', connected: true } })
     if (p === '/local/longarm/v1/agent-sessions') return json(r, agents)
     const m = /^\/local\/longarm\/v1\/workers\/([^/]+)\/sessions(?:\/([^/]+))?$/.exec(p)
     if (m && !m[2]) return json(r, { sessions: terms[decodeURIComponent(m[1])] ?? [] })

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clipboardKey, desktopKey, oscCwd, scrollBy, tapClick, type ClipboardTerm } from './terminal'
+import { clipboardKey, desktopKey, imeDouble, oscCwd, pasteMenu, scrollBy, tapClick, type ClipboardTerm } from './terminal'
 
 function setup(selection = '') {
   const term: ClipboardTerm & { pasted: string[] } = {
@@ -121,6 +121,28 @@ describe('the computer keys', () => {
     expect(desktopKey(ev('keypress', 'x'), (s) => sent.push(s))).toBe(true)
     expect(desktopKey(ev('keydown', 'ArrowUp'), (s) => sent.push(s))).toBe(true)
     expect(sent).toHaveLength(1)
+  })
+
+  it("drops an IME's double commit, not a held key's repeats", () => {
+    const last = { s: '，', at: 1000 }
+    expect(imeDouble(last, '，', 1010, 995)).toBe(true) // right after a key the IME took
+    expect(imeDouble(last, '，', 1010, -Infinity)).toBe(false) // no IME: a repeat
+    expect(imeDouble(last, '，', 1040, 995)).toBe(false) // too late for a double
+    expect(imeDouble({ s: 'a', at: 1000 }, 'a', 1010, 995)).toBe(false) // ASCII
+  })
+
+  it('a right click without a selection offers Paste, never pastes at once', () => {
+    const paste = vi.fn()
+    pasteMenu(10, 20, paste)
+    const menu = document.querySelector('[data-testid="paste-menu"]')!
+    expect(paste).not.toHaveBeenCalled()
+    ;(menu.querySelector('button') as HTMLButtonElement).click()
+    expect(paste).toHaveBeenCalledOnce()
+    expect(document.querySelector('[data-testid="paste-menu"]')).toBeNull()
+    pasteMenu(10, 20, paste)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(document.querySelector('[data-testid="paste-menu"]')).toBeNull()
+    expect(paste).toHaveBeenCalledOnce()
   })
 
   it('reads the directory a shell says (OSC 9;9, OSC 7)', () => {

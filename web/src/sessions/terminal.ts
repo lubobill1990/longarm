@@ -292,6 +292,15 @@ export function oscCwd(ident: 7 | 9, data: string): string {
   }
 }
 
+/**
+ * Whether s (now, ms) is an IME's double commit of the last input: the
+ * same non-ASCII text within 30 ms, right after a key the IME took (imeAt:
+ * its keydown, keyCode 229).
+ */
+export function imeDouble(last: { s: string; at: number }, s: string, now: number, imeAt: number): boolean {
+  return s === last.s && now - last.at < 30 && now - imeAt < 100 && /[^\x00-\x7f]/.test(s)
+}
+
 export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
   const term = new Terminal({
     fontFamily: token(el, '--mono', 'monospace'),
@@ -340,7 +349,12 @@ export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
       return true
     })
   }
-  if (!opts.touch) desktopMouseAndIme(el, term)
+  // when a key last went to the IME (keyCode 229): its double commit follows
+  let imeAt = -Infinity
+  if (!opts.touch) {
+    desktopMouseAndIme(el, term)
+    term.textarea?.addEventListener('keydown', (e) => e.keyCode === 229 && (imeAt = performance.now()), true)
+  }
   if (opts.touch) touchScroll(el, term, (s) => inputs.forEach((fn) => fn(utf8.encode(s))), opts.pinch)
   if (opts.touch) {
     // xterm focuses its hidden textarea on a tap: on a phone that brings up
@@ -363,14 +377,15 @@ export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
     onInput: (fn) => {
       inputs.push(fn)
       // with an IME a punctuation key (keyCode 229, no composition) comes
-      // twice, from the textarea and from the input event, ms apart - nobody
-      // types that fast (plumb)
+      // twice, from the textarea and from the input event, ms apart (plumb):
+      // the second one goes - only right after such a key, so a held key's
+      // repeats (no IME) all go through
       let last = { s: '', at: 0 }
       term.onData((s) => {
         const now = performance.now()
-        const dup = !opts.touch && s === last.s && now - last.at < 30 && /[^\x00-\x7f]/.test(s)
+        if (!opts.touch && imeDouble(last, s, now, imeAt)) return // last stays: a third one is a new key
         last = { s, at: now }
-        if (!dup) fn(utf8.encode(s))
+        fn(utf8.encode(s))
       })
       // onBinary: one byte per char (mouse reports in X10 mode)
       term.onBinary((s) => fn(Uint8Array.from(s, (c) => c.charCodeAt(0) & 0xff)))
@@ -419,10 +434,52 @@ export function createTerminal(el: HTMLElement, opts: TermOptions = {}): Term {
   }
 }
 
+/** A small menu at x, y with Paste (the tray's .ctx-menu); a click elsewhere, Escape or the window's blur closes it. */
+export function pasteMenu(x: number, y: number, paste: () => void) {
+  const back = document.createElement('div')
+  back.className = 'ctx-backdrop'
+  back.dataset.testid = 'paste-menu'
+  const ul = document.createElement('ul')
+  ul.className = 'ctx-menu'
+  ul.setAttribute('role', 'menu')
+  ul.style.left = `${x}px`
+  ul.style.top = `${y}px`
+  const li = document.createElement('li')
+  li.setAttribute('role', 'menuitem')
+  const b = document.createElement('button')
+  b.textContent = 'Paste'
+  li.append(b)
+  ul.append(li)
+  back.append(ul)
+  const close = () => {
+    back.remove()
+    document.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('blur', close)
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    close()
+  }
+  back.addEventListener('mousedown', (e) => e.target === back && close())
+  back.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    close()
+  })
+  b.addEventListener('click', () => {
+    close()
+    paste()
+  })
+  document.addEventListener('keydown', onKey, true)
+  window.addEventListener('blur', close)
+  document.body.append(back)
+  b.focus()
+}
+
 /**
  * A computer's terminal (as Windows Terminal): a right click copies the
- * selection, else pastes - unless the program asked for the mouse (Claude
- * Code does: the click is its; Shift+right click pastes anyway). And two
+ * selection, else offers Paste - unless the program asked for the mouse (Claude
+ * Code does: the click is its; Shift+right click offers Paste anyway). And two
  * IME fixes from plumb: xterm's hidden textarea keeps what an IME
  * committed until Enter, and its composition helper re-sends slices of it
  * ("typed two characters, a paragraph appeared") - emptied once input
@@ -437,10 +494,19 @@ function desktopMouseAndIme(el: HTMLElement, term: Terminal) {
     if (term.hasSelection()) {
       void clip?.writeText(term.getSelection())
       term.clearSelection()
+      term.focus()
     } else if (term.modes.mouseTrackingMode === 'none' || e.shiftKey) {
-      void clip?.readText().then((t) => t && term.paste(t)).catch(() => {})
-    }
-    term.focus()
+      // never pasted at once (a stray right click or the Menu key would run
+      // a clipboard ending in a newline): a menu with Paste, through xterm's
+      // paste (bracketed when the program asked for it)
+      pasteMenu(e.clientX, e.clientY, () => {
+        void clip
+          ?.readText()
+          .then((t) => t && term.paste(t))
+          .catch(() => {})
+        term.focus()
+      })
+    } else term.focus()
   })
   // (the sideways scroll: .term's overflow: clip, sessions.css)
   const ta = term.textarea

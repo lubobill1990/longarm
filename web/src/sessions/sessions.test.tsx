@@ -9,6 +9,7 @@ import { ConversationView, entries } from './ConversationView'
 import { groupByWorker, matches, SessionList, stateMark } from './SessionList'
 import { connectedTabs, continueBlocked, findTarget, parseHash, sameSession, SessionsApp, terminalOf } from './SessionsApp'
 import { shortcutTarget } from './SessionTabs'
+import { olderWorker, plainSessions, restarted, rowsOf } from './Terminals'
 import { SteerBox } from './SteerBox'
 import { BACKOFF, TerminalView } from './TerminalView'
 
@@ -694,6 +695,7 @@ describe('terminals', () => {
     location.hash = ''
     const calls = mockFetch({
       '/local/longarm/v1/pool': () => [200, pool],
+      '/local/longarm/v1/status': () => [200, { hub: { address: 'hub.test:7443' } }],
       '/local/longarm/v1/agent-sessions': () => [200, { items: [item({}), plainRow] }],
       '/local/longarm/v1/workers/w1/sessions': (init) =>
         init?.method === 'POST' ? [201, { name: 'session-77aa', argv: [] }] : [200, { sessions: [shell, agentSession, ended] }],
@@ -734,6 +736,7 @@ describe('terminals', () => {
     location.hash = '#worker=w1&session=default&create=1'
     const calls = mockFetch({
       '/local/longarm/v1/pool': () => [200, pool],
+      '/local/longarm/v1/status': () => [200, { hub: { address: 'hub.test:7443' } }],
       '/local/longarm/v1/agent-sessions': () => [200, { items: [] }],
       '/local/longarm/v1/workers/w1/sessions': (init) => (init?.method === 'POST' ? [201, { name: 'default', argv: [] }] : [200, { sessions: [] }]),
       '/local/longarm/v1/workers/w1/sessions/default': () => [404, { error: 'no session default' }],
@@ -750,6 +753,7 @@ describe('terminals', () => {
     let titleOK = true
     mockFetch({
       '/local/longarm/v1/pool': () => [200, pool],
+      '/local/longarm/v1/status': () => [200, { hub: { address: 'hub.test:7443' } }],
       '/local/longarm/v1/agent-sessions': () => [200, { items: [] }],
       '/local/longarm/v1/workers/w2/sessions/dev/title': (init) =>
         titleOK ? [200, { name: 'dev', title: body({ init }).title }] : [501, { error: 'rpc error: code = Unimplemented desc = unknown method SetTitle' }],
@@ -767,5 +771,15 @@ describe('terminals', () => {
     fireEvent.change(within(panel).getByLabelText("the terminal's name"), { target: { value: 'x' } })
     fireEvent.click(within(panel).getByText('Save'))
     await within(panel).findByText(/needs a newer Longarm/)
+  })
+
+  it('lists ended ones with Ended too; an older daemon: the agent list rows; a session started again attaches anew', () => {
+    expect(plainSessions([shell, agentSession, ended]).map((s) => s.name)).toEqual(['pwsh-1a2b'])
+    expect(plainSessions([shell, agentSession, ended], true).map((s) => s.name)).toEqual(['pwsh-1a2b', 'old'])
+    expect(rowsOf([item({}), plainRow], 'w1')).toEqual([{ name: 'pwsh-1a2b', argv: ['build'], created_at: plainRow.last_activity, ended_at: undefined }])
+    const t = { worker: 'w1', session: 'default' }
+    expect(restarted(t, '2026-12-08T08:00:00Z')).toEqual({ created: '2026-12-08T08:00:00Z', title: undefined, gen: undefined }) // learnt: no re-attach
+    expect(restarted({ ...t, created: '2026-12-08T08:00:00Z' }, '2026-12-08T09:00:00Z').gen).toBe(1)
+    expect(olderWorker(new Error('session get: worker w1 does not support it; update longarmd'))).toBe(true)
   })
 })

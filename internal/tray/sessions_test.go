@@ -71,7 +71,9 @@ func TestSessionsOpen(t *testing.T) {
 	// a terminal (the card's Attach): a Longarm session of a worker, started when missing
 	post(`{"worker":"w1","session":"default","create":true}`)
 	post(`{"worker":"w1","session":"dev"}`)
-	if len(hashes) != 4 || hashes[2] != "create=1&session=default&worker=w1" || hashes[3] != "session=dev&worker=w1" {
+	post(`{"worker":"w1","session":"default","create":true}`)
+	// (a nonce n=: asked twice, the window hears it again)
+	if len(hashes) != 5 || !strings.HasPrefix(hashes[2], "create=1&session=default&worker=w1&n=") || !strings.HasPrefix(hashes[3], "session=dev&worker=w1&n=") || hashes[4] == hashes[2] {
 		t.Fatalf("terminal: %q", hashes)
 	}
 	for _, bad := range []string{`{"session":"dev"}`, `{"worker":"w1","session":"a b"}`, `{"worker":"w1","session":"-x"}`} {
