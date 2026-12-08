@@ -460,6 +460,16 @@ service Sessions {
   // Stop ends a session gracefully: Ctrl-C keystrokes to its terminal, then,
   // if it still runs after grace, Kill (InfoResponse feature "session-stop").
   rpc Stop(StopSessionRequest) returns (Session);
+  // SetTitle gives a session a name to show ("": none, the name again);
+  // kept with it until it is replaced or removed (InfoResponse feature
+  // "session-title").
+  rpc SetTitle(SetSessionTitleRequest) returns (Session);
+}
+
+message SetSessionTitleRequest {
+  string name = 1;
+  string title = 2; // at most 80 characters, one line
+  string owner = 3; // admins only: another user's session
 }
 
 message AttachInput {
@@ -548,6 +558,9 @@ message Session {
   // client's terminal sends by itself (device attributes, cursor position,
   // colours, focus).
   optional uint64 human_input_seq = 25;
+  // A name to show for it, set by its users (SetTitle; InfoResponse feature
+  // "session-title"); "": the name. The name stays its address.
+  string title = 26;
 }
 
 message StartSessionRequest {

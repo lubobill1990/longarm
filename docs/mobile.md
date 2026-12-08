@@ -96,6 +96,13 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   left longest ago goes first) - back at once, scrolled where it was; a
   green dot in Terminals. The header's line: the connection's time and
   what came in (a tap: the rate, what went out), counted in the page.
+  The terminal's ⋯: its name (a title the worker keeps - Sessions.SetTitle,
+  a file in the session's directory; shown on the phone, in the tray's
+  sessions list; the session's name stays its address), the font size,
+  the connection (time, data in and out, rate), how long a terminal left
+  stays connected (Off / 1 / 5 / 15 min; prefs termKeep), Copy text (the
+  screen and scrollback as selectable text - the phone's own handles and
+  Copy - or Copy screen / Copy all at once), Stop.
   The machine page: the start tiles (Desktop, New terminal, Claude Code,
   Copilot CLI), the agents running there, an offline machine said so.
   A theme switch (the phone's, light, dark) colours the terminal too; the

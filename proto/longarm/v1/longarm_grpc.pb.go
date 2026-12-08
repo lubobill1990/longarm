@@ -855,14 +855,15 @@ var Admin_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Sessions_Attach_FullMethodName = "/longarm.v1.Sessions/Attach"
-	Sessions_List_FullMethodName   = "/longarm.v1.Sessions/List"
-	Sessions_Kill_FullMethodName   = "/longarm.v1.Sessions/Kill"
-	Sessions_Logs_FullMethodName   = "/longarm.v1.Sessions/Logs"
-	Sessions_Start_FullMethodName  = "/longarm.v1.Sessions/Start"
-	Sessions_Get_FullMethodName    = "/longarm.v1.Sessions/Get"
-	Sessions_Send_FullMethodName   = "/longarm.v1.Sessions/Send"
-	Sessions_Stop_FullMethodName   = "/longarm.v1.Sessions/Stop"
+	Sessions_Attach_FullMethodName   = "/longarm.v1.Sessions/Attach"
+	Sessions_List_FullMethodName     = "/longarm.v1.Sessions/List"
+	Sessions_Kill_FullMethodName     = "/longarm.v1.Sessions/Kill"
+	Sessions_Logs_FullMethodName     = "/longarm.v1.Sessions/Logs"
+	Sessions_Start_FullMethodName    = "/longarm.v1.Sessions/Start"
+	Sessions_Get_FullMethodName      = "/longarm.v1.Sessions/Get"
+	Sessions_Send_FullMethodName     = "/longarm.v1.Sessions/Send"
+	Sessions_Stop_FullMethodName     = "/longarm.v1.Sessions/Stop"
+	Sessions_SetTitle_FullMethodName = "/longarm.v1.Sessions/SetTitle"
 )
 
 // SessionsClient is the client API for Sessions service.
@@ -904,6 +905,10 @@ type SessionsClient interface {
 	// Stop ends a session gracefully: Ctrl-C keystrokes to its terminal, then,
 	// if it still runs after grace, Kill (InfoResponse feature "session-stop").
 	Stop(ctx context.Context, in *StopSessionRequest, opts ...grpc.CallOption) (*Session, error)
+	// SetTitle gives a session a name to show ("": none, the name again);
+	// kept with it until it is replaced or removed (InfoResponse feature
+	// "session-title").
+	SetTitle(ctx context.Context, in *SetSessionTitleRequest, opts ...grpc.CallOption) (*Session, error)
 }
 
 type sessionsClient struct {
@@ -1006,6 +1011,16 @@ func (c *sessionsClient) Stop(ctx context.Context, in *StopSessionRequest, opts 
 	return out, nil
 }
 
+func (c *sessionsClient) SetTitle(ctx context.Context, in *SetSessionTitleRequest, opts ...grpc.CallOption) (*Session, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Session)
+	err := c.cc.Invoke(ctx, Sessions_SetTitle_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SessionsServer is the server API for Sessions service.
 // All implementations must embed UnimplementedSessionsServer
 // for forward compatibility.
@@ -1045,6 +1060,10 @@ type SessionsServer interface {
 	// Stop ends a session gracefully: Ctrl-C keystrokes to its terminal, then,
 	// if it still runs after grace, Kill (InfoResponse feature "session-stop").
 	Stop(context.Context, *StopSessionRequest) (*Session, error)
+	// SetTitle gives a session a name to show ("": none, the name again);
+	// kept with it until it is replaced or removed (InfoResponse feature
+	// "session-title").
+	SetTitle(context.Context, *SetSessionTitleRequest) (*Session, error)
 	mustEmbedUnimplementedSessionsServer()
 }
 
@@ -1078,6 +1097,9 @@ func (UnimplementedSessionsServer) Send(context.Context, *SendSessionRequest) (*
 }
 func (UnimplementedSessionsServer) Stop(context.Context, *StopSessionRequest) (*Session, error) {
 	return nil, status.Error(codes.Unimplemented, "method Stop not implemented")
+}
+func (UnimplementedSessionsServer) SetTitle(context.Context, *SetSessionTitleRequest) (*Session, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetTitle not implemented")
 }
 func (UnimplementedSessionsServer) mustEmbedUnimplementedSessionsServer() {}
 func (UnimplementedSessionsServer) testEmbeddedByValue()                  {}
@@ -1226,6 +1248,24 @@ func _Sessions_Stop_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Sessions_SetTitle_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetSessionTitleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessionsServer).SetTitle(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Sessions_SetTitle_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessionsServer).SetTitle(ctx, req.(*SetSessionTitleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Sessions_ServiceDesc is the grpc.ServiceDesc for Sessions service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1256,6 +1296,10 @@ var Sessions_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Stop",
 			Handler:    _Sessions_Stop_Handler,
+		},
+		{
+			MethodName: "SetTitle",
+			Handler:    _Sessions_SetTitle_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

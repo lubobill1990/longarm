@@ -1326,3 +1326,74 @@
     color: var(--accent);
   }
 }
+
+/* the terminal's ⋯ menu and Copy text (sheets as Terminals) */
+:root[data-app="tray"] {
+  & .m-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  & .m-app .m-menu-row input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    background: var(--m-raised);
+    color: var(--text);
+  }
+  & .m-menu-note {
+    margin: 6px 2px 0;
+  }
+  & .m-menu-stats {
+    display: grid;
+    gap: 4px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--m-raised);
+    font-variant-numeric: tabular-nums;
+  }
+  & .m-app .m-switch-sheet .m-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .m-app .m-switch-sheet .m-chip {
+    height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--m-raised);
+    color: var(--text);
+    font-size: 14px;
+  }
+  & .m-app .m-switch-sheet .m-chip.on {
+    background: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & .m-app .m-switch-row.m-danger {
+    color: var(--red-ink, var(--red));
+  }
+  /* Copy text: the terminal's lines, selectable (the phone's own handles and Copy) */
+  & .m-copy-sheet {
+    display: flex;
+    flex-direction: column;
+    height: 80vh;
+  }
+  & .m-copy-text {
+    flex: 1;
+    min-height: 0;
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    overflow: auto;
+    border-radius: 12px;
+    background: var(--log-bg);
+    color: var(--log-text);
+    font: 12px/1.4 var(--mono, monospace);
+    white-space: pre;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+}

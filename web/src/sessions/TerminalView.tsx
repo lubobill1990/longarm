@@ -38,6 +38,7 @@ export function TerminalView({
   fontSize,
   pinch,
   traffic,
+  textOf,
 }: {
   worker: string
   session: string
@@ -59,6 +60,8 @@ export function TerminalView({
   pinch?: Pinch
   /** set to the connection's counts: since (ms, the first attach), bytes received and sent (the phone's header) */
   traffic?: MutableRefObject<Traffic | undefined>
+  /** set to a function reading the terminal's text (the phone's Copy text) */
+  textOf?: MutableRefObject<(() => { screen: string; all: string }) | undefined>
 }) {
   const el = useRef<HTMLDivElement>(null)
   const term = useRef<Term>(undefined)
@@ -85,6 +88,7 @@ export function TerminalView({
     let timer: ReturnType<typeof setTimeout> | undefined
     t.onScrolledUp?.(setUp)
     const tr: Traffic = { since: 0, rx: 0, tx: 0 }
+    if (textOf) textOf.current = () => t.text?.() ?? { screen: '', all: '' }
     if (traffic) traffic.current = tr
     // keys while it reconnects: kept (a little), sent once it's back
     let live = false

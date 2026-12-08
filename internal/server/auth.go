@@ -44,6 +44,7 @@ var MethodRoles = map[string][]pki.Role{
 	pb.Sessions_Get_FullMethodName:          anyUser,
 	pb.Sessions_Send_FullMethodName:         anyUser,
 	pb.Sessions_Stop_FullMethodName:         anyUser,
+	pb.Sessions_SetTitle_FullMethodName:     anyUser,
 	pb.Forward_Open_FullMethodName:          anyUser,
 	pb.Forward_Ssh_FullMethodName:           anyUser,
 	pb.Files_Stat_FullMethodName:            anyUser,

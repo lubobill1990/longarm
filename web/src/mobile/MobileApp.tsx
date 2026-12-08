@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { LongarmSession } from '../api/sessions'
 import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
-import { IconBack, IconClose, IconDesktop, IconPlus, IconTerminal, IconTheme } from '../components/icons'
+import { IconBack, IconClose, IconDesktop, IconMore, IconPaste, IconPlus, IconTerminal, IconTheme } from '../components/icons'
 import { fmtLastSeen, poolMachines } from '../lib/machines'
 import { TerminalView, type Traffic } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
@@ -124,6 +125,14 @@ export function MobileApp() {
 /** The signed-in app: its pages, and the terminals kept connected under them (useKeptTerminals). */
 function Signed({ route, status, reload, theme }: { route: Route; status: MobileStatus; reload: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
   const kept = useKeptTerminals(route)
+  useEffect(() => {
+    mobileApi
+      .prefs()
+      .then((p) => {
+        if (p.termKeep) keepMs = Number(p.termKeep) * 60_000
+      })
+      .catch(() => {})
+  }, [])
   const st = { data: status, reload }
   return (
     <div className="m-app" data-route={route.kind}>
@@ -607,8 +616,9 @@ function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: Longar
     <div className="m-card m-session" data-stopping={stopping || undefined} onClick={() => !stopping && go('w', worker, 's', s.name)}>
       <IconTerminal size={16} />
       <div className="m-sinfo">
-        <div className="m-name">{s.name}</div>
+        <div className="m-name">{s.title || s.name}</div>
         <div className="muted small" title={cmd}>
+          {s.title && `${s.name} · `}
           {prog}
           {age && ` · ${age}`}
           {ended ? ` · ended${s.has_exit_code ? ` (${s.exit_code})` : ''}` : s.attached ? ` · ${s.attached} attached` : ''}
@@ -646,6 +656,8 @@ function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: Longar
 // anyway (iOS): they reconnect when the page is back.
 const KEEP_MS = 5 * 60_000
 const KEEP_MAX = 4
+/** how long a terminal left stays connected (the menu's setting, prefs termKeep in minutes; 0: not) */
+let keepMs = KEEP_MS
 
 interface Kept {
   worker: string
@@ -657,7 +669,7 @@ interface Kept {
 const termKey = (t: { worker: string; session: string }) => t.worker + '/' + t.session
 
 /** The terminals used lately, the latest first (the switcher's Recent): kept across pages. */
-let recentTerms: { worker: string; session: string }[] = []
+let recentTerms: { worker: string; session: string; title?: string }[] = []
 
 function useKeptTerminals(route: Route): Kept[] {
   const [kept, setKept] = useState<Kept[]>([])
@@ -666,6 +678,7 @@ function useKeptTerminals(route: Route): Kept[] {
     const now = Date.now()
     setKept((cur) => {
       let next = cur.map((k) => (termKey(k) === active ? { ...k, left: undefined } : k.left === undefined ? { ...k, left: now } : k))
+      if (keepMs <= 0) next = next.filter((k) => k.left === undefined) // kept: off
       if (route.kind === 'terminal' && !next.some((k) => termKey(k) === active)) next = [...next, { worker: route.worker, session: route.session }]
       // more than KEEP_MAX: the one left longest ago goes
       while (next.length > KEEP_MAX) {
@@ -687,7 +700,7 @@ function useKeptTerminals(route: Route): Kept[] {
       () =>
         setKept((cur) => {
           const now = Date.now()
-          const next = cur.filter((k) => k.left === undefined || now - k.left < KEEP_MS)
+          const next = cur.filter((k) => k.left === undefined || now - k.left < keepMs)
           return next.length === cur.length ? cur : next
         }),
       15_000,
@@ -761,7 +774,7 @@ function TermSwitcher({ worker, session, kept, onClose }: { worker: string; sess
               {recent.map((t) => (
                 <button key={termKey(t)} className="m-switch-row" onClick={() => to(t)}>
                   <IconTerminal size={16} />
-                  <span className="m-switch-name">{t.session}</span>
+                  <span className="m-switch-name">{t.title || t.session}</span>
                   <span className="muted small">{t.worker}</span>
                   {connected.has(termKey(t)) && <span className="m-switch-live" title="still connected: at once" />}
                 </button>
@@ -820,8 +833,8 @@ function MachineSessions(p: {
             return (
               <button key={s.name} className="m-switch-row" data-here={k === p.here || undefined} onClick={() => p.to({ worker: p.name, session: s.name })}>
                 <IconTerminal size={16} />
-                <span className="m-switch-name">{s.name}</span>
-                <span className="muted small">{prog}</span>
+                <span className="m-switch-name">{s.title || s.name}</span>
+                <span className="muted small">{s.title ? `${s.name} · ${prog}` : prog}</span>
                 {p.connected.has(k) && <span className="m-switch-live" title="still connected: at once" />}
               </button>
             )
@@ -833,6 +846,195 @@ function MachineSessions(p: {
         </div>
       )}
     </div>
+  )
+}
+
+/** A sheet from the bottom over the page (Terminals, the terminal's menu, Copy text): outside the terminal's page, so text in it can be selected. */
+function Sheet({ title, onClose, children, className }: { title: string; onClose: () => void; children: React.ReactNode; className?: string }) {
+  return createPortal(
+    <div className="m-app-sheet-root">
+      <div className="m-switch" role="dialog" aria-label={title} onClick={onClose}>
+        <div className={`m-switch-sheet${className ? ' ' + className : ''}`} onClick={(e) => e.stopPropagation()}>
+          <div className="m-switch-head">
+            <b>{title}</b>
+            <span className="m-spacer" />
+            <button className="m-icon small" aria-label="Close" onClick={onClose}>
+              <IconClose size={14} />
+            </button>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.querySelector('.m-app') ?? document.body,
+  )
+}
+
+/**
+ * TermMenu: the terminal's ⋯ - its name (a title the worker keeps; the
+ * session's name stays its address), the font size, the connection (time,
+ * data, rate), how long a terminal left stays connected, Copy text, Stop.
+ */
+function TermMenu(p: {
+  worker: string
+  session: string
+  title: string
+  setTitle: (t: string) => Promise<void>
+  font: number
+  setFont: (n: number) => void
+  traffic?: Traffic
+  rate: number
+  onCopy: () => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState(p.title)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const [keep, setKeep] = useState(Math.round(keepMs / 60_000))
+  const save = async () => {
+    setSaving(true)
+    setError(undefined)
+    try {
+      await p.setTitle(name.trim())
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e)
+      setError(/unimplemented|not implemented|unknown method/i.test(m) ? 'This computer needs a newer Longarm to rename its sessions.' : m)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const tr = p.traffic
+  return (
+    <Sheet title="Terminal" onClose={p.onClose}>
+      <div className="m-switch-label">Name</div>
+      <div className="m-menu-row">
+        <input value={name} maxLength={80} placeholder={p.session} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <button className="m-btn small primary" disabled={saving || name.trim() === p.title} onClick={save}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      <div className="muted small m-menu-note">Shown on the phone and the computer; the session stays {p.session} (longarm attach {p.session}).</div>
+      <ErrorBox error={error} />
+      <div className="m-switch-label">Font size</div>
+      <div className="m-menu-row">
+        <button className="m-key m-aa-step" aria-label="Smaller" disabled={p.font <= FONT.min} onClick={() => p.setFont(p.font - 1)}>
+          <span style={{ fontSize: 12 }}>A</span>
+        </button>
+        <span className="m-fontsize mono">{p.font}</span>
+        <button className="m-key m-aa-step" aria-label="Bigger" disabled={p.font >= FONT.max} onClick={() => p.setFont(p.font + 1)}>
+          <span style={{ fontSize: 18 }}>A</span>
+        </button>
+        <button className="m-link small" disabled={p.font === FONT.def} onClick={() => p.setFont(FONT.def)}>
+          Reset
+        </button>
+        <span className="muted small">or pinch the terminal</span>
+      </div>
+      <div className="m-switch-label">Connection</div>
+      <div className="m-menu-stats">
+        <span>
+          <b>{tr?.since ? clock(Date.now() - tr.since) : '–'}</b> connected
+        </span>
+        <span>
+          <b>↓ {bytes(tr?.rx ?? 0)}</b> in · {bytes(Math.round(p.rate))}/s
+        </span>
+        <span>
+          <b>↑ {bytes(tr?.tx ?? 0)}</b> out
+        </span>
+      </div>
+      <div className="m-switch-label">Kept connected after you leave it</div>
+      <div className="m-chips">
+        {[
+          [0, 'Off'],
+          [1, '1 min'],
+          [5, '5 min'],
+          [15, '15 min'],
+        ].map(([m, label]) => (
+          <button
+            key={m}
+            className={`m-chip${keep === m ? ' on' : ''}`}
+            onClick={() => {
+              setKeep(m as number)
+              keepMs = (m as number) * 60_000
+              mobileApi.setPrefs({ termKeep: m === 5 ? '' : String(m) }).catch(() => {})
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="m-switch-label">Text</div>
+      <div className="m-switch-list">
+        <button className="m-switch-row" onClick={p.onCopy}>
+          <IconPaste size={16} />
+          <span className="m-switch-name">Copy text…</span>
+        </button>
+      </div>
+      <div className="m-switch-label">Session</div>
+      <div className="m-switch-list">
+        <button
+          className="m-switch-row m-danger"
+          onClick={async () => {
+            if (!confirm(`Stop ${p.title || p.session}? Its program gets Ctrl-C, then is ended.`)) return
+            try {
+              await mobileApi.stop(p.worker, p.session)
+              p.onClose()
+              history.back()
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e))
+            }
+          }}
+        >
+          <IconClose size={16} />
+          <span className="m-switch-name">Stop this session</span>
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/**
+ * CopyText: the terminal's text, selectable (touch and hold: the phone's
+ * own handles and Copy) - the screen or all of it at once to the clipboard.
+ */
+function CopyText({ read, onClose }: { read: () => { screen: string; all: string }; onClose: () => void }) {
+  const [text] = useState(read)
+  const pre = useRef<HTMLPreElement>(null)
+  const [note, setNote] = useState('')
+  useLayoutEffect(() => {
+    if (pre.current) pre.current.scrollTop = pre.current.scrollHeight // the latest at the bottom, in view
+  }, [])
+  const copy = async (s: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(s)
+      setNote(`${what} copied`)
+    } catch {
+      // no clipboard access here: the text selected, for the phone's own Copy
+      const r = document.createRange()
+      if (pre.current) {
+        r.selectNodeContents(pre.current)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(r)
+      }
+      setNote('Selected: Copy from the menu')
+    }
+  }
+  return (
+    <Sheet title="Copy text" onClose={onClose} className="m-copy-sheet">
+      <div className="muted small m-menu-note">Touch and hold to select a part, or copy at once:</div>
+      <div className="m-menu-row">
+        <button className="m-btn small primary" onClick={() => copy(text.screen, 'The screen')}>
+          Copy screen
+        </button>
+        <button className="m-btn small" onClick={() => copy(text.all, 'All of it')}>
+          Copy all
+        </button>
+        <span className="muted small">{note}</span>
+      </div>
+      <pre className="m-copy-text" ref={pre}>
+        {text.all}
+      </pre>
+    </Sheet>
   )
 }
 
@@ -902,7 +1104,24 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
     const n = list[(Math.max(at, 0) + dir + list.length) % list.length]
     goInstead('w', n.worker, 's', n.session)
   }
-  const [fontPanel, setFontPanel] = useState(false)
+  // the ⋯ menu, Copy text; the title the worker keeps (the session's name: its address)
+  const [menu, setMenu] = useState(false)
+  const [copying, setCopying] = useState(false)
+  const textOf = useRef<() => { screen: string; all: string }>(undefined)
+  const [title, setTitleState] = useState('')
+  useEffect(() => {
+    mobileApi
+      .session(worker, session)
+      .then((s) => setTitleState(s.title ?? ''))
+      .catch(() => {})
+  }, [worker, session])
+  useEffect(() => {
+    recentTerms = recentTerms.map((t) => (t.worker === worker && t.session === session ? { ...t, title } : t))
+  }, [title, worker, session])
+  const setTitle = async (t: string) => {
+    const s = await mobileApi.setTitle(worker, session, t)
+    setTitleState(s.title ?? '')
+  }
   // two fingers: the size shows while they move (damped: a pinch is a
   // step or two, not the whole range), set when they go - one new size for
   // the session, not one per move (each re-wraps its lines)
@@ -964,7 +1183,7 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
         }}
       >
       <Header
-        title={session}
+        title={title || session}
         sub={stats ? `${worker} · ${stats}` : worker}
         onSub={() => setMore(!more)}
         onTitle={() => {
@@ -975,8 +1194,15 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
         center
         right={
           <>
-            <button className={`m-icon m-aa${fontPanel ? ' on' : ''}`} aria-label="Font size" title="Font size (or pinch the terminal)" onClick={() => setFontPanel(!fontPanel)}>
-              Aa
+            <button
+              className="m-icon"
+              aria-label="Terminal: name, font size, connection, copy text"
+              onClick={() => {
+                kb.current?.hide()
+                setMenu(true)
+              }}
+            >
+              <IconMore size={18} />
             </button>
             {hasNativeDesktop() && (
               <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
@@ -988,25 +1214,27 @@ function Terminal({ worker, session, active, kept }: { worker: string; session: 
       />
       </div>
       {switching && <TermSwitcher worker={worker} session={session} kept={kept} onClose={() => setSwitching(false)} />}
-      {fontPanel && (
-        <div className="m-fontpanel" role="dialog" aria-label="Font size">
-          <button className="m-key m-aa-step" aria-label="Smaller" disabled={font <= FONT.min} onClick={() => setFont(font - 1)}>
-            <span style={{ fontSize: 12 }}>A</span>
-          </button>
-          <span className="m-fontsize mono">{font}</span>
-          <button className="m-key m-aa-step" aria-label="Bigger" disabled={font >= FONT.max} onClick={() => setFont(font + 1)}>
-            <span style={{ fontSize: 18 }}>A</span>
-          </button>
-          <button className="m-link small" disabled={font === FONT.def} onClick={() => setFont(FONT.def)}>
-            Reset
-          </button>
-          <span className="muted small">or pinch</span>
-        </div>
+      {menu && (
+        <TermMenu
+          worker={worker}
+          session={session}
+          title={title}
+          setTitle={setTitle}
+          font={font}
+          setFont={setFont}
+          traffic={traffic.current}
+          rate={lastRx.current.rate}
+          onCopy={() => {
+            setMenu(false)
+            setCopying(true)
+          }}
+          onClose={() => setMenu(false)}
+        />
       )}
+      {copying && <CopyText read={() => textOf.current?.() ?? { screen: '', all: '' }} onClose={() => setCopying(false)} />}
       {/* a tap doesn't bring up the keyboard (the key bar's button does): it clicks for a program that asked for the mouse; a drag scrolls */}
-      {/* a tap on the terminal puts the size panel away */}
-      <div className="m-term" onPointerDown={() => fontPanel && setFontPanel(false)}>
-        <TerminalView worker={worker} session={session} visible={active} touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} onExit={setEnded} traffic={traffic} />
+      <div className="m-term">
+        <TerminalView worker={worker} session={session} visible={active} touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} onExit={setEnded} traffic={traffic} textOf={textOf} />
         {pinching !== undefined && <div className="m-pinchsize">{pinching} px</div>}
       </div>
       {ended !== undefined ? (

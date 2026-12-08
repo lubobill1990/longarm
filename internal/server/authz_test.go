@@ -387,6 +387,10 @@ func TestAuthzTable(t *testing.T) {
 			_, err := sess(c).Stop(ctx, &pb.StopSessionRequest{Name: "nosuch"})
 			return err
 		}, [4]codes.Code{nf, nf, nf, nf}},
+		pb.Sessions_SetTitle_FullMethodName: {func(ctx context.Context, c *grpc.ClientConn) error {
+			_, err := sess(c).SetTitle(ctx, &pb.SetSessionTitleRequest{Name: "nosuch"})
+			return err
+		}, [4]codes.Code{nf, nf, nf, nf}},
 		pb.Files_Tail_FullMethodName: {func(ctx context.Context, c *grpc.ClientConn) error {
 			return recvErr(files(c).Tail(ctx, &pb.FileTailRequest{Path: filepath.Join(e.srv.DataDir, "missing")}))
 		}, [4]codes.Code{nf, nf, nf, nf}},
