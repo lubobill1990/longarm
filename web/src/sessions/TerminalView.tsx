@@ -2,6 +2,13 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { attachSession, type AttachHandlers, type Attachment } from '../api/sessions'
 import { createTerminal, type Pinch, type Term } from './terminal'
 
+/** A terminal's connection counts: since when (ms; 0: not yet), bytes received and sent. */
+export interface Traffic {
+  since: number
+  rx: number
+  tx: number
+}
+
 /** Re-attach delays (ms) after a lost connection; the last one repeats. */
 export const BACKOFF = [500, 1000, 2000, 5000, 10000]
 
@@ -30,6 +37,7 @@ export function TerminalView({
   bracketed,
   fontSize,
   pinch,
+  traffic,
 }: {
   worker: string
   session: string
@@ -49,6 +57,8 @@ export function TerminalView({
   fontSize?: number
   /** two fingers on the terminal (the phone app: the font size) */
   pinch?: Pinch
+  /** set to the connection's counts: since (ms, the first attach), bytes received and sent (the phone's header) */
+  traffic?: MutableRefObject<Traffic | undefined>
 }) {
   const el = useRef<HTMLDivElement>(null)
   const term = useRef<Term>(undefined)
@@ -74,6 +84,8 @@ export function TerminalView({
     let tries = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     t.onScrolledUp?.(setUp)
+    const tr: Traffic = { since: 0, rx: 0, tx: 0 }
+    if (traffic) traffic.current = tr
     // keys while it reconnects: kept (a little), sent once it's back
     let live = false
     let queued: Uint8Array<ArrayBuffer>[] = []
@@ -89,6 +101,7 @@ export function TerminalView({
           conn.current.resize(sz.cols, sz.rows)
           asserted = Date.now()
         }
+        tr.tx += b.length
         return conn.current.input(b)
       }
       if (queued.reduce((n, q) => n + q.length, 0) < 4096) queued.push(b)
@@ -102,12 +115,14 @@ export function TerminalView({
       setStatus((s) => (s.kind === 'retry' ? s : { kind: 'connecting' }))
       const handlers: AttachHandlers = {
         onData: (b) => {
+          tr.rx += b.length
           t.write(b)
           cb.current.onOutput?.()
         },
         onControl: (c) => {
           if (c.type === 'started') {
             // the replay follows: start from a clean screen
+            if (!tr.since) tr.since = Date.now()
             t.reset()
             tries = 0
             // the size it was fitted to while connecting
