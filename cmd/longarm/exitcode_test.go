@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"longarm/internal/version"
 	pb "longarm/proto/longarm/v1"
 )
 
@@ -145,6 +147,19 @@ func TestCLIFeatures(t *testing.T) {
 		if !seen[f] {
 			t.Errorf("missing feature %s", f)
 		}
+	}
+}
+
+// A build with several hubs off (version.MultiHub) doesn't claim them.
+func TestCLIFeaturesSingleHubBuild(t *testing.T) {
+	defer func(v string) { version.MultiHub = v }(version.MultiHub)
+	if !slices.Contains(features(), "multi-hub") {
+		t.Fatal("multi-hub missing with several hubs on")
+	}
+	version.MultiHub = "off"
+	got := features()
+	if slices.Contains(got, "multi-hub") || slices.Contains(got, "multi-hub-transfer") || !slices.Contains(got, "cp") {
+		t.Fatalf("features with several hubs off: %v", got)
 	}
 }
 

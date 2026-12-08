@@ -19,6 +19,7 @@ import (
 
 	"longarm/internal/platform"
 	"longarm/internal/tenancy"
+	"longarm/internal/version"
 )
 
 // Worker instances (docs/multi-hub.md section 6): one machine runs several
@@ -65,8 +66,12 @@ func ValidInstanceName(name string) bool {
 var instance string
 
 // SetInstance selects the instance this process works with (before any
-// default dir or name is asked for).
+// default dir or name is asked for). A build with several hubs turned off
+// (version.MultiHub) has the primary only.
 func SetInstance(name string) error {
+	if name != "" && !version.MultiHubOn() {
+		return version.ErrSingleHub
+	}
 	if name != "" && !ValidInstanceName(name) {
 		return fmt.Errorf("instance %q: lower-case letters, digits and dashes, up to 16, not \"admin\"", name)
 	}

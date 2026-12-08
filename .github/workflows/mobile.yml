@@ -11,6 +11,10 @@ on:
     paths: ['mobile/**', 'internal/mobile/**', 'internal/termws/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
 
+# off: the app has one hub (version.MultiHub, docs/multi-hub.md)
+env:
+  LONGARM_MULTI_HUB: ${{ vars.LONGARM_MULTI_HUB }}
+
 permissions:
   contents: read
 
@@ -36,7 +40,7 @@ jobs:
           go install golang.org/x/mobile/cmd/gomobile@"$v" golang.org/x/mobile/cmd/gobind@"$v"
           export JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           mkdir -p app/android/app/libs
-          gomobile bind -target=android/arm64,android/amd64 -androidapi 24 -ldflags '-s -w' -o app/android/app/libs/longarm.aar ./core
+          gomobile bind -target=android/arm64,android/amd64 -androidapi 24 -ldflags "-s -w -X longarm/internal/version.MultiHub=$LONGARM_MULTI_HUB" -o app/android/app/libs/longarm.aar ./core
           ls -l app/android/app/libs
       - name: App
         working-directory: mobile/app
@@ -70,7 +74,7 @@ jobs:
         run: |
           v=$(go list -m -f "{{.Version}}" golang.org/x/mobile)
           go install golang.org/x/mobile/cmd/gomobile@"$v" golang.org/x/mobile/cmd/gobind@"$v"
-          gomobile bind -target=ios,iossimulator -ldflags '-s -w' -o app/plugins/longarm-core/ios/Longarm.xcframework ./core
+          gomobile bind -target=ios,iossimulator -ldflags "-s -w -X longarm/internal/version.MultiHub=$LONGARM_MULTI_HUB" -o app/plugins/longarm-core/ios/Longarm.xcframework ./core
           du -sh app/plugins/longarm-core/ios/Longarm.xcframework/*/*
       - name: App (simulator)
         working-directory: mobile/app
@@ -190,7 +194,7 @@ jobs:
         run: |
           v=$(go list -m -f "{{.Version}}" golang.org/x/mobile)
           go install golang.org/x/mobile/cmd/gomobile@"$v" golang.org/x/mobile/cmd/gobind@"$v"
-          gomobile bind -target=ios -ldflags '-s -w' -o app/plugins/longarm-core/ios/Longarm.xcframework ./core
+          gomobile bind -target=ios -ldflags "-s -w -X longarm/internal/version.MultiHub=$LONGARM_MULTI_HUB" -o app/plugins/longarm-core/ios/Longarm.xcframework ./core
       - name: Signing
         if: steps.cfg.outputs.ok
         run: |

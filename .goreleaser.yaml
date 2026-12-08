@@ -11,6 +11,8 @@
 #   LONGARM_DEFAULT_HUB     the hub built into longarm / longarmd / longarm-tray (login without a hub,
 #                           the MSI's "Default"), a domain; empty = none
 #   LONGARM_DEFAULT_HUB_CA  optional sha256 pin of that hub's CA
+#   LONGARM_MULTI_HUB       off / 0: one hub per machine - no second hub, no worker instance
+#                           (docs/multi-hub.md); empty = several hubs
 #   LONGARM_TRAY=1          also build cmd/longarm-tray (set by the wrappers when it exists)
 #   LONGARM_BUILD_SIDE      unix / windows: only that side's targets (release.yml; see builds); empty = all
 #   LONGARM_SIGN_PROFILE    set: Authenticode-sign the Windows binaries as they are built
@@ -56,6 +58,7 @@ builds:
       - -X longarm/internal/version.DefaultHub={{ envOrDefault "LONGARM_DEFAULT_HUB" "" }}
       - -X longarm/internal/version.DefaultHubCA={{ envOrDefault "LONGARM_DEFAULT_HUB_CA" "" }}
       - -X longarm/internal/version.RepoURL={{ envOrDefault "LONGARM_REPO_URL" "" }}
+      - -X longarm/internal/version.MultiHub={{ envOrDefault "LONGARM_MULTI_HUB" "" }}
   - id: longarm-windows
     main: ./cmd/longarm
     binary: longarm
@@ -141,6 +144,7 @@ builds:
       - -X longarm/internal/version.DefaultHub={{ envOrDefault "LONGARM_DEFAULT_HUB" "" }}
       - -X longarm/internal/version.DefaultHubCA={{ envOrDefault "LONGARM_DEFAULT_HUB_CA" "" }}
       - -X longarm/internal/version.RepoURL={{ envOrDefault "LONGARM_REPO_URL" "" }}
+      - -X longarm/internal/version.MultiHub={{ envOrDefault "LONGARM_MULTI_HUB" "" }}
       # the tray's "Update to X" verifies the MSI's signature with it
       - -X longarm/internal/update.PublicKey={{ envOrDefault "LONGARM_UPDATE_PUBKEY" "" }}
     hooks: *winsign

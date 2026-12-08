@@ -24,6 +24,8 @@ on:
 # project links, the packages' homepage; each repository's builds name their own)
 env:
   LONGARM_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+  # off: the builds have one hub per machine (version.MultiHub, docs/multi-hub.md)
+  LONGARM_MULTI_HUB: ${{ vars.LONGARM_MULTI_HUB }}
 
 permissions:
   contents: read
@@ -54,7 +56,7 @@ jobs:
           for a in amd64 arm64; do
             for t in longarm longarmd; do
               GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath \
-                -ldflags "-s -w -X longarm/internal/version.Version=$V -X longarm/internal/version.RepoURL=$LONGARM_REPO_URL" \
+                -ldflags "-s -w -X longarm/internal/version.Version=$V -X longarm/internal/version.RepoURL=$LONGARM_REPO_URL -X longarm/internal/version.MultiHub=$LONGARM_MULTI_HUB" \
                 -o "$d/hub/$t-darwin-$a" "./cmd/$t"
             done
             x=$(mktemp -d)

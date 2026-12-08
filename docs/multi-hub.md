@@ -2,7 +2,31 @@
 
 Status: the CLI (`longarm hub`, `--hub`, `<worker>@<hub>`, `ls
 --all-hubs`), the tray, the phone app and worker instances (section 6)
-are implemented. Follow-ups: todo/multi-hub.md.
+are implemented. Follow-ups: todo/multi-hub.md. A build can have them
+turned off (below).
+
+## Turned off in a build
+
+A distribution whose machines should only ever know their one hub builds
+with the repository variable `LONGARM_MULTI_HUB=off` (`version.MultiHub`,
+set by `-ldflags`; [ci-cd.md](ci-cd.md) 2.4). Then nothing creates a
+second hub or a worker instance - the two places everything else follows
+from:
+
+- `client.AddHub` refuses: `longarm hub add`, `login` / `join --hub NEW`,
+  the tray's `/trayapi/hubs/add` and the phone's `/mapi/hubs/add` and its
+  sign-in to a new hub name fail with "this build of Longarm works with
+  one hub".
+- `longarmd --instance NAME` (`LONGARM_INSTANCE`, `instance add`) refuses;
+  the primary worker is the only one.
+- The tray's Account tab has no Hubs card (`multi_hub` false in
+  `/trayapi/info`) and the phone app no "Add a hub" (`multiHub` false in
+  `/mapi/status`).
+
+With one hub, `--hub`, `<worker>@<hub>`, `ls --all-hubs` and the hub list
+have only `default` to name, so they need no switch of their own. Hubs or
+instances a machine already has (from a build with them on) are left as
+they are.
 
 ## 1. Goal
 

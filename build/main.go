@@ -13,7 +13,7 @@
 // built with the flags of the releases (.goreleaser.yaml: CGO_ENABLED=0,
 // -trimpath, -s -w, the tray with -tags production) and the same link-time
 // settings from the environment (LONGARM_UPDATE_PUBKEY, LONGARM_DEFAULT_HUB,
-// LONGARM_DEFAULT_HUB_CA, LONGARM_REPO_URL). Releases (GoReleaser) build the
+// LONGARM_DEFAULT_HUB_CA, LONGARM_REPO_URL, LONGARM_MULTI_HUB). Releases (GoReleaser) build the
 // binaries themselves; their before hook runs only `go run ./build
 // -check-web`: the web UI is built beforehand (in CI by a job without
 // secrets, release.yml "web"; locally `go run ./build web`).
@@ -69,6 +69,7 @@ var linked = []struct{ name, env string }{
 	{"longarm/internal/version.DefaultHub", "LONGARM_DEFAULT_HUB"},
 	{"longarm/internal/version.DefaultHubCA", "LONGARM_DEFAULT_HUB_CA"},
 	{"longarm/internal/version.RepoURL", "LONGARM_REPO_URL"},
+	{"longarm/internal/version.MultiHub", "LONGARM_MULTI_HUB"},
 }
 
 var verbose bool

@@ -273,6 +273,7 @@ Try it from your machine: `ssh -i hub-deploy deploy@hub.example.com status`.
 | `HUB_SSH` | `deploy@hub.example.com`; enables the `hub` job |
 | `LONGARM_DEFAULT_HUB` | the hub built into the release (a domain, e.g. `longarm.example.com`): `longarm login` / `longarmd login` / the tray without a hub, and the MSI's "Default" choice ([usage](usage.md#built-in-default-hub)); unset: no default (the release warns; the MSI offers Custom only) |
 | `LONGARM_DEFAULT_HUB_CA` | optional: that hub's CA fingerprint (`longarm-hub ca show`), pinned instead of trusting `https://<hub>/ca.crt` |
+| `LONGARM_MULTI_HUB` | optional: `off` builds clients, trays, workers and the phone app with one hub per machine - no second hub, no worker instance ([multi-hub.md](multi-hub.md#turned-off-in-a-build)); unset: several hubs |
 | `LONGARM_DEV_NUMBER_OFFSET` | optional: added to the run number of dev builds (`X.Y.Z-dev.<run + offset>`), for a repository whose hub already has higher dev numbers of that version (a moved repository: dev machines only move forward) |
 | `LONGARM_AFFECTED` | optional: `all` deploys the hub and rolls out every release, changed or not (job `affected`, [Release channels](#release-channels)) |
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | the Entra app that signs (GitHub OIDC, no secret; 2.7) |

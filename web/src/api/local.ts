@@ -33,6 +33,8 @@ export interface TrayInfo {
   firewall_fix?: boolean
   /** where the longarm.exe installed with the tray is */
   install_dir?: string
+  /** several hubs (docs/multi-hub.md); false: this build has one hub (older trays: absent = on) */
+  multi_hub?: boolean
 }
 
 /** One hub this machine knows ("default": the machine's own, with its worker). */

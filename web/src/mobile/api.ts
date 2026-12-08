@@ -14,6 +14,8 @@ export interface MobileStatus {
   hubName?: string
   /** how many hubs the phone has */
   hubs?: number
+  /** another hub can be added (docs/multi-hub.md); false: this build has one hub (older cores: absent = yes) */
+  multiHub?: boolean
   error?: string
 }
 

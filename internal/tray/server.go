@@ -27,6 +27,7 @@ import (
 	"longarm/internal/notices"
 	"longarm/internal/platform"
 	"longarm/internal/signin"
+	"longarm/internal/version"
 	"longarm/internal/webui"
 	pb "longarm/proto/longarm/v1"
 )
@@ -459,6 +460,9 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 		// the firewall card can fix it (an administrator prompt) and where
 		// the installed longarm.exe is (a daemon from elsewhere is a copy)
 		"firewall_fix": s.runElevatedWait != nil, "install_dir": s.installDir(),
+		// several hubs (docs/multi-hub.md): off in a build with
+		// version.MultiHub off - the Account tab offers no other hub
+		"multi_hub": version.MultiHubOn(),
 	})
 }
 
