@@ -17,13 +17,13 @@ const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 const pool = {
   workers: [
-    { name: 'lubo_home', state: 'online', node: { name: 'lubo_home', os: 'windows' } },
+    { name: 'studio', state: 'online', node: { name: 'studio', os: 'windows' } },
     { name: 'devbox-7', state: 'online', node: { name: 'devbox-7', os: 'linux' } },
     { name: 'mac-mini', state: 'online', node: { name: 'mac-mini', os: 'darwin' } },
   ],
 }
 const terms: Record<string, unknown[]> = {
-  lubo_home: [
+  studio: [
     { name: 'default', argv: [], created_at: ago(190), title: '' },
     { name: 'pwsh-3f2a', argv: ['pwsh.exe'], created_at: ago(25), title: 'web build' },
     { name: 'claude-91be', argv: ['claude'], created_at: ago(40) },
@@ -34,8 +34,8 @@ const terms: Record<string, unknown[]> = {
 const agents = {
   items: [
     {
-      key: 'lubo_home/claude/abc',
-      worker: 'lubo_home',
+      key: 'studio/claude/abc',
+      worker: 'studio',
       agent: 'claude',
       id: 'abc',
       title: 'desktop terminals like the phone',
@@ -93,10 +93,10 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('sessions window: terminals', async ({ page }) => {
       await serve(page)
-      await page.goto(`${ORIGIN}/sessions#worker=lubo_home&session=pwsh-3f2a`)
-      await expect(page.getByTestId('panel-lubo_home/session/pwsh-3f2a')).toBeVisible()
+      await page.goto(`${ORIGIN}/sessions#worker=studio&session=pwsh-3f2a`)
+      await expect(page.getByTestId('panel-studio/session/pwsh-3f2a')).toBeVisible()
       await page.getByTestId('term-devbox-7/session/bash-0c11').click()
-      await page.getByTestId('tab-lubo_home/session/pwsh-3f2a').click()
+      await page.getByTestId('tab-studio/session/pwsh-3f2a').click()
       await expect(page.getByTestId('terminal').first()).toHaveAttribute('data-status', 'live')
       await page.waitForTimeout(300)
       await page.screenshot({ path: join(out, `sessions-terminals-${scheme}.png`) })
