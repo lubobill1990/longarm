@@ -14,6 +14,7 @@ package main
 //	GET  /v1/workers/{worker}/sessions/{name}
 //	POST /v1/workers/{worker}/sessions/{name}/send    {"text","keys","if_idle_ms","raw"}
 //	POST /v1/workers/{worker}/sessions/{name}/stop    {"grace_ms"}
+//	POST /v1/workers/{worker}/sessions/{name}/title   {"title"}
 //	GET  /v1/workers/{worker}/sessions/{name}/attach?cols=&rows=   (WebSocket)
 
 import (
@@ -271,6 +272,23 @@ func (d *daemon) agentsGateway(mux *http.ServeMux) {
 			ctx, cancel := context.WithTimeout(ctx, grace+time.Minute)
 			defer cancel()
 			return sc.Stop(ctx, &pb.StopSessionRequest{Name: name, Grace: durationpb.New(grace)})
+		})
+		if err != nil {
+			agentError(w, err)
+			return
+		}
+		sessionJSON(w, http.StatusOK, ss)
+	})
+	mux.HandleFunc("POST /v1/workers/{worker}/sessions/{name}/title", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Title string `json:"title"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			agentError(w, err)
+			return
+		}
+		ss, err := d.sessionCall(r, "session title", func(ctx context.Context, sc pb.SessionsClient, name string) (*pb.Session, error) {
+			return sc.SetTitle(ctx, &pb.SetSessionTitleRequest{Name: name, Title: req.Title})
 		})
 		if err != nil {
 			agentError(w, err)
@@ -593,6 +611,9 @@ func sessionItem(worker string, ss *pb.Session, t *agentSession) *agentItem {
 		if la := pbTime(ss.LastActivity); la.After(it.LastActivity) {
 			it.LastActivity = la
 		}
+	}
+	if ss.Title != "" { // the name its users gave it (Sessions.SetTitle) wins
+		it.Title = ss.Title
 	}
 	if it.LastActivity.IsZero() {
 		it.LastActivity = pbTime(ss.CreatedAt)

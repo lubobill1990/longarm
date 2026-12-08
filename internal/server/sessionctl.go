@@ -123,6 +123,31 @@ func (ss *sessionsServer) Get(ctx context.Context, req *pb.GetSessionRequest) (*
 	return out, nil
 }
 
+// SetTitle gives a session a name to show ("": none): a file in its
+// directory, read by toPB.
+func (ss *sessionsServer) SetTitle(ctx context.Context, req *pb.SetSessionTitleRequest) (*pb.Session, error) {
+	sp, err := ss.lookup(ctx, req.Owner, req.Name)
+	if err != nil {
+		return nil, err
+	}
+	j, err := sp.Sessions.Get(req.Name)
+	if err != nil {
+		return nil, MgrErr(err)
+	}
+	d, err := sp.Sessions.Dir(req.Name)
+	if err != nil {
+		return nil, MgrErr(err)
+	}
+	if t := cleanTitle(req.Title); t == "" {
+		if err := os.Remove(d.Path(titleFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, status.Errorf(codes.Internal, "title: %v", err)
+		}
+	} else if err := d.WriteAtomic(titleFile, []byte(t)); err != nil {
+		return nil, status.Errorf(codes.Internal, "title: %v", err)
+	}
+	return ss.toPB(sp, j), nil
+}
+
 func (ss *sessionsServer) Send(ctx context.Context, req *pb.SendSessionRequest) (*pb.SendSessionResponse, error) {
 	if len(req.Data)+len(req.After) > attach.MaxSend {
 		return nil, status.Errorf(codes.InvalidArgument, "at most %d bytes per send", attach.MaxSend)

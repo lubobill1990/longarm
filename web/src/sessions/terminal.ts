@@ -21,6 +21,8 @@ export interface Term {
   /** the view is scrolled up from the latest output (the scrollback); fn: when that changes */
   onScrolledUp?(fn: (up: boolean) => void): void
   scrollToBottom?(): void
+  /** the text: what the screen shows, and all of it (the scrollback too), lines trimmed at their ends */
+  text?(): { screen: string; all: string }
   dispose(): void
 }
 
@@ -321,6 +323,21 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
       term.onWriteParsed(check)
     },
     scrollToBottom: () => term.scrollToBottom(),
+    text: () => {
+      const b = term.buffer.active
+      const lines = (from: number, to: number) => {
+        const out: string[] = []
+        for (let i = from; i < to; i++) {
+          const l = b.getLine(i)
+          if (!l) continue
+          // a wrapped line goes on the line before (one line as the program wrote it)
+          if (l.isWrapped && out.length) out[out.length - 1] += l.translateToString(true)
+          else out.push(l.translateToString(true))
+        }
+        return out.join('\n').replace(/\s+$/, '')
+      }
+      return { screen: lines(b.viewportY, b.viewportY + term.rows), all: lines(0, b.length) }
+    },
     dispose: () => {
       themed.disconnect()
       term.dispose()

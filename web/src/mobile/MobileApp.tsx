@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { LongarmSession } from '../api/sessions'
 import type { NodeInfo, PoolWorker } from '../api/types'
 import { ErrorBox, usePoll } from '../components/common'
-import { IconBack, IconDesktop, IconPlus, IconTerminal, IconTheme } from '../components/icons'
+import { IconBack, IconClose, IconDesktop, IconMore, IconPaste, IconPlus, IconTerminal, IconTheme } from '../components/icons'
 import { fmtLastSeen, poolMachines } from '../lib/machines'
-import { TerminalView } from '../sessions/TerminalView'
+import { TerminalView, type Traffic } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
 import { hasNativeDesktop, mobileApi, nativeURL, sentName, type MobileHub, type MobileStatus, type SignInState } from './api'
-import { KeyBar } from './KeyBar'
+import { KeyBar, type KeyBarApi } from './KeyBar'
 import { MachineCard } from './MachineCard'
 import { DeskBar } from './DeskBar'
 import { terminalKeys } from './keys'
@@ -47,6 +48,9 @@ function parseRoute(hash: string): Route {
 export const go = (...parts: string[]) => {
   location.hash = '#/' + parts.map(encodeURIComponent).join('/')
 }
+
+/** goInstead: another page in this one's place (a terminal switched to: Back still goes where it went). */
+const goInstead = (...parts: string[]) => location.replace('#/' + parts.map(encodeURIComponent).join('/'))
 
 function useRoute(): Route {
   const [r, setR] = useState(() => parseRoute(location.hash))
@@ -115,11 +119,28 @@ export function MobileApp() {
       />
     )
   if (!st.data.signedIn) return <SignIn status={st.data} onDone={st.reload} />
+  return <Signed route={route} status={st.data} reload={st.reload} theme={theme} />
+}
+
+/** The signed-in app: its pages, and the terminals kept connected under them (useKeptTerminals). */
+function Signed({ route, status, reload, theme }: { route: Route; status: MobileStatus; reload: () => void; theme: [ThemePref, (p: ThemePref) => void] }) {
+  const kept = useKeptTerminals(route)
+  useEffect(() => {
+    mobileApi
+      .prefs()
+      .then((p) => {
+        if (p.termKeep) keepMs = Number(p.termKeep) * 60_000
+      })
+      .catch(() => {})
+  }, [])
+  const st = { data: status, reload }
   return (
     <div className="m-app" data-route={route.kind}>
       {route.kind === 'machines' && <Machines key={st.data.hubName} status={st.data} onSignedOut={st.reload} onSwitched={st.reload} theme={theme} />}
       {route.kind === 'machine' && <Machine key={route.worker} worker={route.worker} />}
-      {route.kind === 'terminal' && <Terminal key={route.worker + '/' + route.session} worker={route.worker} session={route.session} />}
+      {kept.map((k) => (
+        <Terminal key={termKey(k)} worker={k.worker} session={k.session} active={k.left === undefined} kept={kept} />
+      ))}
     </div>
   )
 }
@@ -177,7 +198,24 @@ function Reconnecting({ since, error, to }: { since?: number; error?: string; to
 }
 
 /** Header: center puts the title in the middle (the terminal's bar), between back and right. */
-function Header({ title, sub, back, right, center }: { title: string; sub?: string; back?: boolean; right?: React.ReactNode; center?: boolean }) {
+function Header({
+  title,
+  sub,
+  back,
+  right,
+  center,
+  onTitle,
+  onSub,
+}: {
+  title: string
+  sub?: React.ReactNode
+  back?: boolean
+  right?: React.ReactNode
+  center?: boolean
+  /** the title opens something (a ▾ after it) */
+  onTitle?: () => void
+  onSub?: () => void
+}) {
   return (
     <header className={`m-head${center ? ' center' : ''}`}>
       {back && (
@@ -186,8 +224,18 @@ function Header({ title, sub, back, right, center }: { title: string; sub?: stri
         </button>
       )}
       <div className="m-title">
-        <div className="m-name">{title}</div>
-        {sub && <div className="m-sub muted">{sub}</div>}
+        {onTitle ? (
+          <button className="m-name m-title-btn" onClick={onTitle}>
+            {title} <span className="m-caret">▾</span>
+          </button>
+        ) : (
+          <div className="m-name">{title}</div>
+        )}
+        {sub && (
+          <div className="m-sub muted" onClick={onSub} role={onSub ? 'button' : undefined}>
+            {sub}
+          </div>
+        )}
       </div>
       {center ? <div className="m-head-right">{right}</div> : right}
     </header>
@@ -568,8 +616,9 @@ function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: Longar
     <div className="m-card m-session" data-stopping={stopping || undefined} onClick={() => !stopping && go('w', worker, 's', s.name)}>
       <IconTerminal size={16} />
       <div className="m-sinfo">
-        <div className="m-name">{s.name}</div>
+        <div className="m-name">{s.title || s.name}</div>
         <div className="muted small" title={cmd}>
+          {s.title && `${s.name} · `}
           {prog}
           {age && ` · ${age}`}
           {ended ? ` · ended${s.has_exit_code ? ` (${s.exit_code})` : ''}` : s.attached ? ` · ${s.attached} attached` : ''}
@@ -594,6 +643,398 @@ function SessionRow({ worker, s, stopping, onStop }: { worker: string; s: Longar
         </button>
       )}
     </div>
+  )
+}
+
+// ---------------------------------------------------------------- the terminals kept
+
+// A terminal left (another one switched to, back to the list) stays
+// connected a while, hidden: coming back is at once - no attach, no
+// replay, where it was scrolled. At most KEEP_MAX, each KEEP_MS after it
+// was left; a hidden one doesn't resize its session (TerminalView fits
+// only when shown). The phone's lock or another app drops the connections
+// anyway (iOS): they reconnect when the page is back.
+const KEEP_MS = 5 * 60_000
+const KEEP_MAX = 4
+/** how long a terminal left stays connected (the menu's setting, prefs termKeep in minutes; 0: not) */
+let keepMs = KEEP_MS
+
+interface Kept {
+  worker: string
+  session: string
+  /** when it was left (undefined: it's the one shown) */
+  left?: number
+}
+
+const termKey = (t: { worker: string; session: string }) => t.worker + '/' + t.session
+
+/** The terminals used lately, the latest first (the switcher's Recent): kept across pages. */
+let recentTerms: { worker: string; session: string; title?: string }[] = []
+
+function useKeptTerminals(route: Route): Kept[] {
+  const [kept, setKept] = useState<Kept[]>([])
+  const active = route.kind === 'terminal' ? termKey(route) : ''
+  useEffect(() => {
+    const now = Date.now()
+    setKept((cur) => {
+      let next = cur.map((k) => (termKey(k) === active ? { ...k, left: undefined } : k.left === undefined ? { ...k, left: now } : k))
+      if (keepMs <= 0) next = next.filter((k) => k.left === undefined) // kept: off
+      if (route.kind === 'terminal' && !next.some((k) => termKey(k) === active)) next = [...next, { worker: route.worker, session: route.session }]
+      // more than KEEP_MAX: the one left longest ago goes
+      while (next.length > KEEP_MAX) {
+        let i = -1
+        next.forEach((k, j) => {
+          if (k.left !== undefined && (i < 0 || k.left < next[i].left!)) i = j
+        })
+        if (i < 0) break
+        next = next.filter((_, j) => j !== i)
+      }
+      return next
+    })
+    if (route.kind === 'terminal') recentTerms = [{ worker: route.worker, session: route.session }, ...recentTerms.filter((t) => termKey(t) !== active)].slice(0, 12)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active])
+  // left longer than KEEP_MS: closed
+  useEffect(() => {
+    const t = setInterval(
+      () =>
+        setKept((cur) => {
+          const now = Date.now()
+          const next = cur.filter((k) => k.left === undefined || now - k.left < keepMs)
+          return next.length === cur.length ? cur : next
+        }),
+      15_000,
+    )
+    return () => clearInterval(t)
+  }, [])
+  return kept
+}
+
+/** A duration as the header shows it: 4:05, 1:02:03. */
+function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const p = (n: number) => String(n).padStart(2, '0')
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`
+}
+
+/** Bytes, short: 812 B, 4.2 KB, 1.3 MB. */
+function bytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+/**
+ * TermSwitcher: another terminal, on this machine or another - the ones
+ * used lately first (a dot: still connected, at once), then every machine
+ * online with its sessions (loaded when opened) and New terminal there.
+ */
+function TermSwitcher({ worker, session, kept, onClose }: { worker: string; session: string; kept: Kept[]; onClose: () => void }) {
+  const here = termKey({ worker, session })
+  const connected = new Set(kept.map(termKey))
+  const recent = recentTerms.filter((t) => termKey(t) !== here)
+  const ms = usePoll(() => (machinesSeen ? Promise.resolve(machinesSeen.nodes) : mobileApi.machines()), 0)
+  const machines = (ms.data ?? [])
+    .filter((n) => n.online && n.name)
+    .sort((a, b) => (a.name === worker ? -1 : b.name === worker ? 1 : (a.name ?? '').localeCompare(b.name ?? '')))
+  const [open, setOpen] = useState<string>(worker)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState<string>()
+  const to = (t: { worker: string; session: string }) => {
+    onClose()
+    if (termKey(t) !== here) goInstead('w', t.worker, 's', t.session)
+  }
+  const start = async (w: string) => {
+    setBusy(w)
+    setError(undefined)
+    try {
+      const s = await mobileApi.start(w, { cols: 60, rows: 30 })
+      to({ worker: w, session: s.name })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <div className="m-switch" role="dialog" aria-label="Switch terminal" onClick={onClose}>
+      <div className="m-switch-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="m-switch-head">
+          <b>Terminals</b>
+          <span className="m-spacer" />
+          <button className="m-icon small" aria-label="Close" onClick={onClose}>
+            <IconClose size={14} />
+          </button>
+        </div>
+        <ErrorBox error={error} />
+        {recent.length > 0 && (
+          <>
+            <div className="m-switch-label">Recent</div>
+            <div className="m-switch-list">
+              {recent.map((t) => (
+                <button key={termKey(t)} className="m-switch-row" onClick={() => to(t)}>
+                  <IconTerminal size={16} />
+                  <span className="m-switch-name">{t.title || t.session}</span>
+                  <span className="muted small">{t.worker}</span>
+                  {connected.has(termKey(t)) && <span className="m-switch-live" title="still connected: at once" />}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="m-switch-label">Machines</div>
+        {!ms.data && <Skeleton lines={2} label="machines…" />}
+        <div className="m-switch-list">
+          {machines.map((n) => (
+            <MachineSessions
+              key={n.name}
+              name={n.name!}
+              open={open === n.name}
+              toggle={() => setOpen(open === n.name ? '' : n.name!)}
+              here={here}
+              connected={connected}
+              busy={busy === n.name}
+              to={to}
+              start={() => start(n.name!)}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MachineSessions(p: {
+  name: string
+  open: boolean
+  toggle: () => void
+  here: string
+  connected: Set<string>
+  busy: boolean
+  to: (t: { worker: string; session: string }) => void
+  start: () => void
+}) {
+  const ss = usePoll(() => (p.open ? mobileApi.sessions(p.name) : Promise.resolve(undefined)), 0, [p.open])
+  const live = (ss.data ?? []).filter((s) => !s.ended_at).sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+  return (
+    <div className="m-switch-machine" data-open={p.open || undefined}>
+      <button className="m-switch-row" onClick={p.toggle}>
+        <IconDesktop size={16} />
+        <span className="m-switch-name">{p.name}</span>
+        <span className="m-caret">{p.open ? '▴' : '▾'}</span>
+      </button>
+      {p.open && (
+        <div className="m-switch-sessions">
+          {!ss.data && !ss.error && <span className="muted small">sessions…</span>}
+          {ss.error && <span className="muted small">{ss.error}</span>}
+          {live.map((s) => {
+            const k = termKey({ worker: p.name, session: s.name })
+            const prog = ((s.argv ?? [])[0] ?? 'shell').split(/[\\/]/).pop()!.replace(/\.exe$/i, '')
+            return (
+              <button key={s.name} className="m-switch-row" data-here={k === p.here || undefined} onClick={() => p.to({ worker: p.name, session: s.name })}>
+                <IconTerminal size={16} />
+                <span className="m-switch-name">{s.title || s.name}</span>
+                <span className="muted small">{s.title ? `${s.name} · ${prog}` : prog}</span>
+                {p.connected.has(k) && <span className="m-switch-live" title="still connected: at once" />}
+              </button>
+            )
+          })}
+          <button className="m-switch-row m-switch-new" disabled={p.busy} onClick={p.start}>
+            <IconPlus size={16} />
+            <span className="m-switch-name">{p.busy ? 'Starting…' : 'New terminal'}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A sheet from the bottom over the page (Terminals, the terminal's menu, Copy text): outside the terminal's page, so text in it can be selected. */
+function Sheet({ title, onClose, children, className }: { title: string; onClose: () => void; children: React.ReactNode; className?: string }) {
+  return createPortal(
+    <div className="m-app-sheet-root">
+      <div className="m-switch" role="dialog" aria-label={title} onClick={onClose}>
+        <div className={`m-switch-sheet${className ? ' ' + className : ''}`} onClick={(e) => e.stopPropagation()}>
+          <div className="m-switch-head">
+            <b>{title}</b>
+            <span className="m-spacer" />
+            <button className="m-icon small" aria-label="Close" onClick={onClose}>
+              <IconClose size={14} />
+            </button>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.querySelector('.m-app') ?? document.body,
+  )
+}
+
+/**
+ * TermMenu: the terminal's ⋯ - its name (a title the worker keeps; the
+ * session's name stays its address), the font size, the connection (time,
+ * data, rate), how long a terminal left stays connected, Copy text, Stop.
+ */
+function TermMenu(p: {
+  worker: string
+  session: string
+  title: string
+  setTitle: (t: string) => Promise<void>
+  font: number
+  setFont: (n: number) => void
+  traffic?: Traffic
+  rate: number
+  onCopy: () => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState(p.title)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const [keep, setKeep] = useState(Math.round(keepMs / 60_000))
+  const save = async () => {
+    setSaving(true)
+    setError(undefined)
+    try {
+      await p.setTitle(name.trim())
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e)
+      setError(/unimplemented|not implemented|unknown method/i.test(m) ? 'This computer needs a newer Longarm to rename its sessions.' : m)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const tr = p.traffic
+  return (
+    <Sheet title="Terminal" onClose={p.onClose}>
+      <div className="m-switch-label">Name</div>
+      <div className="m-menu-row">
+        <input value={name} maxLength={80} placeholder={p.session} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <button className="m-btn small primary" disabled={saving || name.trim() === p.title} onClick={save}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      <div className="muted small m-menu-note">Shown on the phone and the computer; the session stays {p.session} (longarm attach {p.session}).</div>
+      <ErrorBox error={error} />
+      <div className="m-switch-label">Font size</div>
+      <div className="m-menu-row">
+        <button className="m-key m-aa-step" aria-label="Smaller" disabled={p.font <= FONT.min} onClick={() => p.setFont(p.font - 1)}>
+          <span style={{ fontSize: 12 }}>A</span>
+        </button>
+        <span className="m-fontsize mono">{p.font}</span>
+        <button className="m-key m-aa-step" aria-label="Bigger" disabled={p.font >= FONT.max} onClick={() => p.setFont(p.font + 1)}>
+          <span style={{ fontSize: 18 }}>A</span>
+        </button>
+        <button className="m-link small" disabled={p.font === FONT.def} onClick={() => p.setFont(FONT.def)}>
+          Reset
+        </button>
+        <span className="muted small">or pinch the terminal</span>
+      </div>
+      <div className="m-switch-label">Connection</div>
+      <div className="m-menu-stats">
+        <span>
+          <b>{tr?.since ? clock(Date.now() - tr.since) : '–'}</b> connected
+        </span>
+        <span>
+          <b>↓ {bytes(tr?.rx ?? 0)}</b> in · {bytes(Math.round(p.rate))}/s
+        </span>
+        <span>
+          <b>↑ {bytes(tr?.tx ?? 0)}</b> out
+        </span>
+      </div>
+      <div className="m-switch-label">Kept connected after you leave it</div>
+      <div className="m-chips">
+        {[
+          [0, 'Off'],
+          [1, '1 min'],
+          [5, '5 min'],
+          [15, '15 min'],
+        ].map(([m, label]) => (
+          <button
+            key={m}
+            className={`m-chip${keep === m ? ' on' : ''}`}
+            onClick={() => {
+              setKeep(m as number)
+              keepMs = (m as number) * 60_000
+              mobileApi.setPrefs({ termKeep: m === 5 ? '' : String(m) }).catch(() => {})
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="m-switch-label">Text</div>
+      <div className="m-switch-list">
+        <button className="m-switch-row" onClick={p.onCopy}>
+          <IconPaste size={16} />
+          <span className="m-switch-name">Copy text…</span>
+        </button>
+      </div>
+      <div className="m-switch-label">Session</div>
+      <div className="m-switch-list">
+        <button
+          className="m-switch-row m-danger"
+          onClick={async () => {
+            if (!confirm(`Stop ${p.title || p.session}? Its program gets Ctrl-C, then is ended.`)) return
+            try {
+              await mobileApi.stop(p.worker, p.session)
+              p.onClose()
+              history.back()
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e))
+            }
+          }}
+        >
+          <IconClose size={16} />
+          <span className="m-switch-name">Stop this session</span>
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/**
+ * CopyText: the terminal's text, selectable (touch and hold: the phone's
+ * own handles and Copy) - the screen or all of it at once to the clipboard.
+ */
+function CopyText({ read, onClose }: { read: () => { screen: string; all: string }; onClose: () => void }) {
+  const [text] = useState(read)
+  const pre = useRef<HTMLPreElement>(null)
+  const [note, setNote] = useState('')
+  useLayoutEffect(() => {
+    if (pre.current) pre.current.scrollTop = pre.current.scrollHeight // the latest at the bottom, in view
+  }, [])
+  const copy = async (s: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(s)
+      setNote(`${what} copied`)
+    } catch {
+      // no clipboard access here: the text selected, for the phone's own Copy
+      const r = document.createRange()
+      if (pre.current) {
+        r.selectNodeContents(pre.current)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(r)
+      }
+      setNote('Selected: Copy from the menu')
+    }
+  }
+  return (
+    <Sheet title="Copy text" onClose={onClose} className="m-copy-sheet">
+      <div className="muted small m-menu-note">Touch and hold to select a part, or copy at once:</div>
+      <div className="m-menu-row">
+        <button className="m-btn small primary" onClick={() => copy(text.screen, 'The screen')}>
+          Copy screen
+        </button>
+        <button className="m-btn small" onClick={() => copy(text.all, 'All of it')}>
+          Copy all
+        </button>
+        <span className="muted small">{note}</span>
+      </div>
+      <pre className="m-copy-text" ref={pre}>
+        {text.all}
+      </pre>
+    </Sheet>
   )
 }
 
@@ -624,9 +1065,63 @@ const keepFocus = (e: React.PointerEvent | React.MouseEvent) => {
   if (!(e.target as HTMLElement).closest('input, textarea, select')) e.preventDefault()
 }
 
-function Terminal({ worker, session }: { worker: string; session: string }) {
+function Terminal({ worker, session, active, kept }: { worker: string; session: string; active: boolean; kept: Kept[] }) {
   const [font, setFont] = useTermFont()
-  const [fontPanel, setFontPanel] = useState(false)
+  const kb = useRef<KeyBarApi>(undefined)
+  // left (another terminal, the list): its keyboard goes - a hidden page
+  // mustn't hold the focus
+  useEffect(() => {
+    if (!active) kb.current?.hide()
+  }, [active])
+  const [switching, setSwitching] = useState(false)
+  // the connection: how long, how much (the header's line; a tap: the rate and what went up)
+  const traffic = useRef<Traffic>(undefined)
+  const [more, setMore] = useState(false)
+  const [, tick] = useState(0)
+  const lastRx = useRef({ rx: 0, t: 0, rate: 0 })
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => {
+      const tr = traffic.current
+      if (tr) {
+        const now = Date.now()
+        const l = lastRx.current
+        if (l.t) l.rate = ((tr.rx - l.rx) * 1000) / Math.max(now - l.t, 1)
+        lastRx.current = { rx: tr.rx, t: now, rate: l.rate }
+      }
+      tick((n) => n + 1)
+    }, 1000)
+    return () => clearInterval(t)
+  }, [active])
+  const tr = traffic.current
+  const stats = tr?.since ? `${clock(Date.now() - tr.since)} · ↓${bytes(tr.rx)}`+ (more ? ` · ${bytes(Math.round(lastRx.current.rate))}/s · ↑${bytes(tr.tx)}` : '') : ''
+  // a swipe along the header: the next / the previous terminal kept connected (or used lately)
+  const swipe = useRef<{ x: number; y: number }>(undefined)
+  const neighbour = (dir: number) => {
+    const list = kept.length > 1 ? kept : recentTerms
+    const at = list.findIndex((k) => termKey(k) === termKey({ worker, session }))
+    if (list.length < 2) return
+    const n = list[(Math.max(at, 0) + dir + list.length) % list.length]
+    goInstead('w', n.worker, 's', n.session)
+  }
+  // the ⋯ menu, Copy text; the title the worker keeps (the session's name: its address)
+  const [menu, setMenu] = useState(false)
+  const [copying, setCopying] = useState(false)
+  const textOf = useRef<() => { screen: string; all: string }>(undefined)
+  const [title, setTitleState] = useState('')
+  useEffect(() => {
+    mobileApi
+      .session(worker, session)
+      .then((s) => setTitleState(s.title ?? ''))
+      .catch(() => {})
+  }, [worker, session])
+  useEffect(() => {
+    recentTerms = recentTerms.map((t) => (t.worker === worker && t.session === session ? { ...t, title } : t))
+  }, [title, worker, session])
+  const setTitle = async (t: string) => {
+    const s = await mobileApi.setTitle(worker, session, t)
+    setTitleState(s.title ?? '')
+  }
   // two fingers: the size shows while they move (damped: a pinch is a
   // step or two, not the whole range), set when they go - one new size for
   // the session, not one per move (each re-wraps its lines)
@@ -675,16 +1170,39 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
     // tap anywhere else on the page (the terminal, the bar, Aa) doesn't move
     // the focus - moving it took the keyboard down. Fields keep theirs
     // (compose).
-    <div className="m-termpage" style={{ height: v.h, top: v.top }} onPointerDownCapture={keepFocus} onMouseDownCapture={keepFocus}>
+    <div className="m-termpage" style={{ height: v.h, top: v.top, display: active ? undefined : 'none' }} onPointerDownCapture={keepFocus} onMouseDownCapture={keepFocus}>
+      <div
+        onTouchStart={(e) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+        onTouchEnd={(e) => {
+          const s0 = swipe.current
+          const p = e.changedTouches[0]
+          swipe.current = undefined
+          if (!s0 || !p) return
+          const dx = p.clientX - s0.x
+          if (Math.abs(dx) > 60 && Math.abs(p.clientY - s0.y) < 40) neighbour(dx < 0 ? 1 : -1)
+        }}
+      >
       <Header
-        title={session}
-        sub={worker}
+        title={title || session}
+        sub={stats ? `${worker} · ${stats}` : worker}
+        onSub={() => setMore(!more)}
+        onTitle={() => {
+          kb.current?.hide()
+          setSwitching(true)
+        }}
         back
         center
         right={
           <>
-            <button className={`m-icon m-aa${fontPanel ? ' on' : ''}`} aria-label="Font size" title="Font size (or pinch the terminal)" onClick={() => setFontPanel(!fontPanel)}>
-              Aa
+            <button
+              className="m-icon"
+              aria-label="Terminal: name, font size, connection, copy text"
+              onClick={() => {
+                kb.current?.hide()
+                setMenu(true)
+              }}
+            >
+              <IconMore size={18} />
             </button>
             {hasNativeDesktop() && (
               <button className="m-icon" aria-label={`The desktop of ${worker}`} title={`The desktop of ${worker}`} onClick={() => (location.href = nativeURL('desktop', worker))}>
@@ -694,25 +1212,29 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
           </>
         }
       />
-      {fontPanel && (
-        <div className="m-fontpanel" role="dialog" aria-label="Font size">
-          <button className="m-key m-aa-step" aria-label="Smaller" disabled={font <= FONT.min} onClick={() => setFont(font - 1)}>
-            <span style={{ fontSize: 12 }}>A</span>
-          </button>
-          <span className="m-fontsize mono">{font}</span>
-          <button className="m-key m-aa-step" aria-label="Bigger" disabled={font >= FONT.max} onClick={() => setFont(font + 1)}>
-            <span style={{ fontSize: 18 }}>A</span>
-          </button>
-          <button className="m-link small" disabled={font === FONT.def} onClick={() => setFont(FONT.def)}>
-            Reset
-          </button>
-          <span className="muted small">or pinch</span>
-        </div>
+      </div>
+      {switching && <TermSwitcher worker={worker} session={session} kept={kept} onClose={() => setSwitching(false)} />}
+      {menu && (
+        <TermMenu
+          worker={worker}
+          session={session}
+          title={title}
+          setTitle={setTitle}
+          font={font}
+          setFont={setFont}
+          traffic={traffic.current}
+          rate={lastRx.current.rate}
+          onCopy={() => {
+            setMenu(false)
+            setCopying(true)
+          }}
+          onClose={() => setMenu(false)}
+        />
       )}
+      {copying && <CopyText read={() => textOf.current?.() ?? { screen: '', all: '' }} onClose={() => setCopying(false)} />}
       {/* a tap doesn't bring up the keyboard (the key bar's button does): it clicks for a program that asked for the mouse; a drag scrolls */}
-      {/* a tap on the terminal puts the size panel away */}
-      <div className="m-term" onPointerDown={() => fontPanel && setFontPanel(false)}>
-        <TerminalView worker={worker} session={session} visible touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} onExit={setEnded} />
+      <div className="m-term">
+        <TerminalView worker={worker} session={session} visible={active} touch send={send} bracketed={bracketed} fontSize={font} pinch={pinch} onExit={setEnded} traffic={traffic} textOf={textOf} />
         {pinching !== undefined && <div className="m-pinchsize">{pinching} px</div>}
       </div>
       {ended !== undefined ? (
@@ -724,7 +1246,7 @@ function Terminal({ worker, session }: { worker: string; session: string }) {
           </button>
         </div>
       ) : (
-      <KeyBar keys={keys} ime={ime} upload={(f) => mobileApi.upload(worker, `.longarm/phone/${sentName(f.name)}`, f).then((r) => r.path)} />
+      <KeyBar keys={keys} ime={ime} api={kb} upload={(f) => mobileApi.upload(worker, `.longarm/phone/${sentName(f.name)}`, f).then((r) => r.path)} />
       )}
     </div>
   )

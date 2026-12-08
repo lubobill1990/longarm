@@ -83,10 +83,44 @@ func (ss *sessionsServer) toPB(sp *userspace.Space, j supervisor.Job) *pb.Sessio
 	if j.Status.ExitCode != nil {
 		out.HasExitCode, out.ExitCode = true, int32(*j.Status.ExitCode)
 	}
+	out.Title = sessionTitle(sp, j.Spec.ID)
 	if w := j.Spec.Workspace; w != nil {
 		out.Workspace = &pb.JobWorkspace{Repo: w.Repo, Url: w.URL, Ref: w.Ref, Commit: w.Commit, LfsFetch: w.LFSFetch, GitAuth: w.GitAuth}
 	}
 	return out
+}
+
+// titleFile, in a session's directory, holds the name it shows (SetTitle):
+// gone with the directory when the session is replaced or removed.
+const titleFile = "title"
+
+// sessionTitle is the name the session shows ("": none).
+func sessionTitle(sp *userspace.Space, name string) string {
+	d, err := sp.Sessions.Dir(name)
+	if err != nil {
+		return ""
+	}
+	b, err := os.ReadFile(d.Path(titleFile))
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// cleanTitle is a title as kept: one line, no control characters, at most
+// 80 characters, trimmed.
+func cleanTitle(t string) string {
+	t = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, t)
+	t = strings.TrimSpace(t)
+	if r := []rune(t); len(r) > 80 {
+		t = strings.TrimSpace(string(r[:80]))
+	}
+	return t
 }
 
 // sessionDir is the session's working directory as its shim resolves it

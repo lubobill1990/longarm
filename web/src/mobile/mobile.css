@@ -1213,3 +1213,187 @@
     }
   }
 }
+
+/* the terminal's title: it opens the switcher (Terminals: recent, every
+   machine's); its line under it: the connection's time and data */
+:root[data-app="tray"] {
+  & .m-app .m-title-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    height: auto;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+  }
+  & .m-app .m-title-btn:active {
+    background: var(--m-fill);
+  }
+  & .m-caret {
+    font-size: 11px;
+    color: var(--text-2);
+  }
+  & .m-sub[role="button"] {
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  & .m-switch {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(0, 0, 0, 0.35);
+  }
+  & .m-switch-sheet {
+    width: 100%;
+    max-height: 75vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    background: var(--m-page);
+    color: var(--text);
+  }
+  & .m-switch-head {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  & .m-switch-label {
+    margin: 12px 2px 6px;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  & .m-switch-list {
+    display: grid;
+    gap: 2px;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  & .m-app .m-switch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    height: auto;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 0;
+    background: var(--m-raised);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+  }
+  & .m-app .m-switch-row:active {
+    background: var(--m-fill-down);
+  }
+  & .m-app .m-switch-row[data-here] {
+    color: var(--accent);
+  }
+  & .m-switch-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* still connected: back at once */
+  & .m-switch-live {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  & .m-switch-machine[data-open] > .m-switch-row {
+    font-weight: 600;
+  }
+  & .m-switch-sessions {
+    display: grid;
+    gap: 2px;
+    padding-left: 18px;
+    background: var(--m-raised);
+  }
+  & .m-app .m-switch-new {
+    color: var(--accent);
+  }
+}
+
+/* the terminal's ⋯ menu and Copy text (sheets as Terminals) */
+:root[data-app="tray"] {
+  & .m-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  & .m-app .m-menu-row input {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    background: var(--m-raised);
+    color: var(--text);
+  }
+  & .m-menu-note {
+    margin: 6px 2px 0;
+  }
+  & .m-menu-stats {
+    display: grid;
+    gap: 4px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--m-raised);
+    font-variant-numeric: tabular-nums;
+  }
+  & .m-app .m-switch-sheet .m-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .m-app .m-switch-sheet .m-chip {
+    height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 17px;
+    background: var(--m-raised);
+    color: var(--text);
+    font-size: 14px;
+  }
+  & .m-app .m-switch-sheet .m-chip.on {
+    background: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  & .m-app .m-switch-row.m-danger {
+    color: var(--red-ink, var(--red));
+  }
+  /* Copy text: the terminal's lines, selectable (the phone's own handles and Copy) */
+  & .m-copy-sheet {
+    display: flex;
+    flex-direction: column;
+    height: 80vh;
+  }
+  & .m-copy-text {
+    flex: 1;
+    min-height: 0;
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    overflow: auto;
+    border-radius: 12px;
+    background: var(--log-bg);
+    color: var(--log-text);
+    font: 12px/1.4 var(--mono, monospace);
+    white-space: pre;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+}

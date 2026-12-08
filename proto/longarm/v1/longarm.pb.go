@@ -2502,6 +2502,66 @@ func (x *GcResponse) GetFreedBytes() int64 {
 	return 0
 }
 
+type SetSessionTitleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"` // at most 80 characters, one line
+	Owner         string                 `protobuf:"bytes,3,opt,name=owner,proto3" json:"owner,omitempty"` // admins only: another user's session
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetSessionTitleRequest) Reset() {
+	*x = SetSessionTitleRequest{}
+	mi := &file_longarm_v1_longarm_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetSessionTitleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetSessionTitleRequest) ProtoMessage() {}
+
+func (x *SetSessionTitleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_longarm_v1_longarm_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetSessionTitleRequest.ProtoReflect.Descriptor instead.
+func (*SetSessionTitleRequest) Descriptor() ([]byte, []int) {
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SetSessionTitleRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SetSessionTitleRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *SetSessionTitleRequest) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
 type AttachInput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Msg:
@@ -2517,7 +2577,7 @@ type AttachInput struct {
 
 func (x *AttachInput) Reset() {
 	*x = AttachInput{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[29]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2529,7 +2589,7 @@ func (x *AttachInput) String() string {
 func (*AttachInput) ProtoMessage() {}
 
 func (x *AttachInput) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[29]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2542,7 +2602,7 @@ func (x *AttachInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachInput.ProtoReflect.Descriptor instead.
 func (*AttachInput) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{29}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AttachInput) GetMsg() isAttachInput_Msg {
@@ -2640,7 +2700,7 @@ type AttachOpen struct {
 
 func (x *AttachOpen) Reset() {
 	*x = AttachOpen{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[30]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2652,7 +2712,7 @@ func (x *AttachOpen) String() string {
 func (*AttachOpen) ProtoMessage() {}
 
 func (x *AttachOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[30]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2665,7 +2725,7 @@ func (x *AttachOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachOpen.ProtoReflect.Descriptor instead.
 func (*AttachOpen) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{30}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AttachOpen) GetName() string {
@@ -2755,7 +2815,7 @@ type TermSize struct {
 
 func (x *TermSize) Reset() {
 	*x = TermSize{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[31]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2767,7 +2827,7 @@ func (x *TermSize) String() string {
 func (*TermSize) ProtoMessage() {}
 
 func (x *TermSize) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[31]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2780,7 +2840,7 @@ func (x *TermSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TermSize.ProtoReflect.Descriptor instead.
 func (*TermSize) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{31}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TermSize) GetCols() uint32 {
@@ -2811,7 +2871,7 @@ type AttachOutput struct {
 
 func (x *AttachOutput) Reset() {
 	*x = AttachOutput{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[32]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2823,7 +2883,7 @@ func (x *AttachOutput) String() string {
 func (*AttachOutput) ProtoMessage() {}
 
 func (x *AttachOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[32]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2836,7 +2896,7 @@ func (x *AttachOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachOutput.ProtoReflect.Descriptor instead.
 func (*AttachOutput) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{32}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AttachOutput) GetMsg() isAttachOutput_Msg {
@@ -2905,7 +2965,7 @@ type AttachStarted struct {
 
 func (x *AttachStarted) Reset() {
 	*x = AttachStarted{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[33]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2917,7 +2977,7 @@ func (x *AttachStarted) String() string {
 func (*AttachStarted) ProtoMessage() {}
 
 func (x *AttachStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[33]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2930,7 +2990,7 @@ func (x *AttachStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachStarted.ProtoReflect.Descriptor instead.
 func (*AttachStarted) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{33}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AttachStarted) GetSession() *Session {
@@ -2988,13 +3048,16 @@ type Session struct {
 	// client's terminal sends by itself (device attributes, cursor position,
 	// colours, focus).
 	HumanInputSeq *uint64 `protobuf:"varint,25,opt,name=human_input_seq,json=humanInputSeq,proto3,oneof" json:"human_input_seq,omitempty"`
+	// A name to show for it, set by its users (SetTitle; InfoResponse feature
+	// "session-title"); "": the name. The name stays its address.
+	Title         string `protobuf:"bytes,26,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[34]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3006,7 +3069,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[34]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3019,7 +3082,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{34}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Session) GetName() string {
@@ -3197,6 +3260,13 @@ func (x *Session) GetHumanInputSeq() uint64 {
 	return 0
 }
 
+func (x *Session) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
 type StartSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // [0-9A-Za-z_-]{1,64}
@@ -3221,7 +3291,7 @@ type StartSessionRequest struct {
 
 func (x *StartSessionRequest) Reset() {
 	*x = StartSessionRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[35]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3233,7 +3303,7 @@ func (x *StartSessionRequest) String() string {
 func (*StartSessionRequest) ProtoMessage() {}
 
 func (x *StartSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[35]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3246,7 +3316,7 @@ func (x *StartSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionRequest.ProtoReflect.Descriptor instead.
 func (*StartSessionRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{35}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *StartSessionRequest) GetName() string {
@@ -3322,7 +3392,7 @@ type GetSessionRequest struct {
 
 func (x *GetSessionRequest) Reset() {
 	*x = GetSessionRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[36]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3334,7 +3404,7 @@ func (x *GetSessionRequest) String() string {
 func (*GetSessionRequest) ProtoMessage() {}
 
 func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[36]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3347,7 +3417,7 @@ func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{36}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetSessionRequest) GetName() string {
@@ -3387,7 +3457,7 @@ type SendSessionRequest struct {
 
 func (x *SendSessionRequest) Reset() {
 	*x = SendSessionRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[37]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3399,7 +3469,7 @@ func (x *SendSessionRequest) String() string {
 func (*SendSessionRequest) ProtoMessage() {}
 
 func (x *SendSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[37]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3412,7 +3482,7 @@ func (x *SendSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendSessionRequest.ProtoReflect.Descriptor instead.
 func (*SendSessionRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{37}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SendSessionRequest) GetName() string {
@@ -3480,7 +3550,7 @@ type SendSessionResponse struct {
 
 func (x *SendSessionResponse) Reset() {
 	*x = SendSessionResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[38]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3492,7 +3562,7 @@ func (x *SendSessionResponse) String() string {
 func (*SendSessionResponse) ProtoMessage() {}
 
 func (x *SendSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[38]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3505,7 +3575,7 @@ func (x *SendSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendSessionResponse.ProtoReflect.Descriptor instead.
 func (*SendSessionResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{38}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SendSessionResponse) GetInputSeq() uint64 {
@@ -3528,7 +3598,7 @@ type StopSessionRequest struct {
 
 func (x *StopSessionRequest) Reset() {
 	*x = StopSessionRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[39]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3540,7 +3610,7 @@ func (x *StopSessionRequest) String() string {
 func (*StopSessionRequest) ProtoMessage() {}
 
 func (x *StopSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[39]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3553,7 +3623,7 @@ func (x *StopSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopSessionRequest.ProtoReflect.Descriptor instead.
 func (*StopSessionRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{39}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *StopSessionRequest) GetName() string {
@@ -3588,7 +3658,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[40]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3600,7 +3670,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[40]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3613,7 +3683,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{40}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListSessionsRequest) GetAll() bool {
@@ -3639,7 +3709,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[41]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3651,7 +3721,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[41]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3664,7 +3734,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{41}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*Session {
@@ -3684,7 +3754,7 @@ type KillSessionRequest struct {
 
 func (x *KillSessionRequest) Reset() {
 	*x = KillSessionRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[42]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3696,7 +3766,7 @@ func (x *KillSessionRequest) String() string {
 func (*KillSessionRequest) ProtoMessage() {}
 
 func (x *KillSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[42]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3709,7 +3779,7 @@ func (x *KillSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KillSessionRequest.ProtoReflect.Descriptor instead.
 func (*KillSessionRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{42}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *KillSessionRequest) GetName() string {
@@ -3738,7 +3808,7 @@ type ForwardFrame struct {
 
 func (x *ForwardFrame) Reset() {
 	*x = ForwardFrame{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[43]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3750,7 +3820,7 @@ func (x *ForwardFrame) String() string {
 func (*ForwardFrame) ProtoMessage() {}
 
 func (x *ForwardFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[43]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3763,7 +3833,7 @@ func (x *ForwardFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardFrame.ProtoReflect.Descriptor instead.
 func (*ForwardFrame) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{43}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ForwardFrame) GetTarget() string {
@@ -3805,7 +3875,7 @@ type FileTailRequest struct {
 
 func (x *FileTailRequest) Reset() {
 	*x = FileTailRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[44]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3817,7 +3887,7 @@ func (x *FileTailRequest) String() string {
 func (*FileTailRequest) ProtoMessage() {}
 
 func (x *FileTailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[44]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3830,7 +3900,7 @@ func (x *FileTailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileTailRequest.ProtoReflect.Descriptor instead.
 func (*FileTailRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{44}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *FileTailRequest) GetPath() string {
@@ -3869,7 +3939,7 @@ type FileStatRequest struct {
 
 func (x *FileStatRequest) Reset() {
 	*x = FileStatRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[45]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3881,7 +3951,7 @@ func (x *FileStatRequest) String() string {
 func (*FileStatRequest) ProtoMessage() {}
 
 func (x *FileStatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[45]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3894,7 +3964,7 @@ func (x *FileStatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileStatRequest.ProtoReflect.Descriptor instead.
 func (*FileStatRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{45}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *FileStatRequest) GetPath() string {
@@ -3949,7 +4019,7 @@ type FileInfo struct {
 
 func (x *FileInfo) Reset() {
 	*x = FileInfo{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[46]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3961,7 +4031,7 @@ func (x *FileInfo) String() string {
 func (*FileInfo) ProtoMessage() {}
 
 func (x *FileInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[46]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3974,7 +4044,7 @@ func (x *FileInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileInfo.ProtoReflect.Descriptor instead.
 func (*FileInfo) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{46}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *FileInfo) GetPath() string {
@@ -4049,7 +4119,7 @@ type FileListRequest struct {
 
 func (x *FileListRequest) Reset() {
 	*x = FileListRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[47]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4061,7 +4131,7 @@ func (x *FileListRequest) String() string {
 func (*FileListRequest) ProtoMessage() {}
 
 func (x *FileListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[47]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4074,7 +4144,7 @@ func (x *FileListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileListRequest.ProtoReflect.Descriptor instead.
 func (*FileListRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{47}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *FileListRequest) GetPath() string {
@@ -4094,7 +4164,7 @@ type FileListResponse struct {
 
 func (x *FileListResponse) Reset() {
 	*x = FileListResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[48]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4106,7 +4176,7 @@ func (x *FileListResponse) String() string {
 func (*FileListResponse) ProtoMessage() {}
 
 func (x *FileListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[48]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4119,7 +4189,7 @@ func (x *FileListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileListResponse.ProtoReflect.Descriptor instead.
 func (*FileListResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{48}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *FileListResponse) GetAbsPath() string {
@@ -4146,7 +4216,7 @@ type FileReadRequest struct {
 
 func (x *FileReadRequest) Reset() {
 	*x = FileReadRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[49]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4158,7 +4228,7 @@ func (x *FileReadRequest) String() string {
 func (*FileReadRequest) ProtoMessage() {}
 
 func (x *FileReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[49]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4171,7 +4241,7 @@ func (x *FileReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileReadRequest.ProtoReflect.Descriptor instead.
 func (*FileReadRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{49}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *FileReadRequest) GetPath() string {
@@ -4198,7 +4268,7 @@ type FileChunk struct {
 
 func (x *FileChunk) Reset() {
 	*x = FileChunk{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[50]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4210,7 +4280,7 @@ func (x *FileChunk) String() string {
 func (*FileChunk) ProtoMessage() {}
 
 func (x *FileChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[50]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4223,7 +4293,7 @@ func (x *FileChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChunk.ProtoReflect.Descriptor instead.
 func (*FileChunk) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{50}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *FileChunk) GetOffset() int64 {
@@ -4253,7 +4323,7 @@ type FileWriteRequest struct {
 
 func (x *FileWriteRequest) Reset() {
 	*x = FileWriteRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[51]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4265,7 +4335,7 @@ func (x *FileWriteRequest) String() string {
 func (*FileWriteRequest) ProtoMessage() {}
 
 func (x *FileWriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[51]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4278,7 +4348,7 @@ func (x *FileWriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileWriteRequest.ProtoReflect.Descriptor instead.
 func (*FileWriteRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{51}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *FileWriteRequest) GetMsg() isFileWriteRequest_Msg {
@@ -4336,7 +4406,7 @@ type FileWriteHeader struct {
 
 func (x *FileWriteHeader) Reset() {
 	*x = FileWriteHeader{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[52]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4348,7 +4418,7 @@ func (x *FileWriteHeader) String() string {
 func (*FileWriteHeader) ProtoMessage() {}
 
 func (x *FileWriteHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[52]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4361,7 +4431,7 @@ func (x *FileWriteHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileWriteHeader.ProtoReflect.Descriptor instead.
 func (*FileWriteHeader) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{52}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *FileWriteHeader) GetPath() string {
@@ -4416,7 +4486,7 @@ type FileWriteResult struct {
 
 func (x *FileWriteResult) Reset() {
 	*x = FileWriteResult{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[53]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4428,7 +4498,7 @@ func (x *FileWriteResult) String() string {
 func (*FileWriteResult) ProtoMessage() {}
 
 func (x *FileWriteResult) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[53]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4441,7 +4511,7 @@ func (x *FileWriteResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileWriteResult.ProtoReflect.Descriptor instead.
 func (*FileWriteResult) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{53}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *FileWriteResult) GetAbsPath() string {
@@ -4468,7 +4538,7 @@ type MkdirRequest struct {
 
 func (x *MkdirRequest) Reset() {
 	*x = MkdirRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[54]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4480,7 +4550,7 @@ func (x *MkdirRequest) String() string {
 func (*MkdirRequest) ProtoMessage() {}
 
 func (x *MkdirRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[54]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4493,7 +4563,7 @@ func (x *MkdirRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MkdirRequest.ProtoReflect.Descriptor instead.
 func (*MkdirRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{54}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *MkdirRequest) GetPath() string {
@@ -4523,7 +4593,7 @@ type PushHandoffRequest struct {
 
 func (x *PushHandoffRequest) Reset() {
 	*x = PushHandoffRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[55]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4535,7 +4605,7 @@ func (x *PushHandoffRequest) String() string {
 func (*PushHandoffRequest) ProtoMessage() {}
 
 func (x *PushHandoffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[55]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4548,7 +4618,7 @@ func (x *PushHandoffRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushHandoffRequest.ProtoReflect.Descriptor instead.
 func (*PushHandoffRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{55}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *PushHandoffRequest) GetDir() string {
@@ -4594,7 +4664,7 @@ type PushHandoffResponse struct {
 
 func (x *PushHandoffResponse) Reset() {
 	*x = PushHandoffResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[56]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4606,7 +4676,7 @@ func (x *PushHandoffResponse) String() string {
 func (*PushHandoffResponse) ProtoMessage() {}
 
 func (x *PushHandoffResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[56]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4619,7 +4689,7 @@ func (x *PushHandoffResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushHandoffResponse.ProtoReflect.Descriptor instead.
 func (*PushHandoffResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{56}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{57}
 }
 
 type FetchRequest struct {
@@ -4636,7 +4706,7 @@ type FetchRequest struct {
 
 func (x *FetchRequest) Reset() {
 	*x = FetchRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[57]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4648,7 +4718,7 @@ func (x *FetchRequest) String() string {
 func (*FetchRequest) ProtoMessage() {}
 
 func (x *FetchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[57]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4661,7 +4731,7 @@ func (x *FetchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchRequest.ProtoReflect.Descriptor instead.
 func (*FetchRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{57}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *FetchRequest) GetRepo() string {
@@ -4703,7 +4773,7 @@ type FetchResponse struct {
 
 func (x *FetchResponse) Reset() {
 	*x = FetchResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[58]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4715,7 +4785,7 @@ func (x *FetchResponse) String() string {
 func (*FetchResponse) ProtoMessage() {}
 
 func (x *FetchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[58]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4728,7 +4798,7 @@ func (x *FetchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchResponse.ProtoReflect.Descriptor instead.
 func (*FetchResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{58}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *FetchResponse) GetPresent() []string {
@@ -4757,7 +4827,7 @@ type RefsRequest struct {
 
 func (x *RefsRequest) Reset() {
 	*x = RefsRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[59]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4769,7 +4839,7 @@ func (x *RefsRequest) String() string {
 func (*RefsRequest) ProtoMessage() {}
 
 func (x *RefsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[59]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4782,7 +4852,7 @@ func (x *RefsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefsRequest.ProtoReflect.Descriptor instead.
 func (*RefsRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{59}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *RefsRequest) GetRepo() string {
@@ -4812,7 +4882,7 @@ type RefsResponse struct {
 
 func (x *RefsResponse) Reset() {
 	*x = RefsResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[60]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4824,7 +4894,7 @@ func (x *RefsResponse) String() string {
 func (*RefsResponse) ProtoMessage() {}
 
 func (x *RefsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[60]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4837,7 +4907,7 @@ func (x *RefsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefsResponse.ProtoReflect.Descriptor instead.
 func (*RefsResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{60}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *RefsResponse) GetExists() bool {
@@ -4874,7 +4944,7 @@ type SyncChunk struct {
 
 func (x *SyncChunk) Reset() {
 	*x = SyncChunk{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[61]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4886,7 +4956,7 @@ func (x *SyncChunk) String() string {
 func (*SyncChunk) ProtoMessage() {}
 
 func (x *SyncChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[61]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4899,7 +4969,7 @@ func (x *SyncChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncChunk.ProtoReflect.Descriptor instead.
 func (*SyncChunk) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{61}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *SyncChunk) GetMsg() isSyncChunk_Msg {
@@ -4961,7 +5031,7 @@ type SyncHeader struct {
 
 func (x *SyncHeader) Reset() {
 	*x = SyncHeader{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[62]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4973,7 +5043,7 @@ func (x *SyncHeader) String() string {
 func (*SyncHeader) ProtoMessage() {}
 
 func (x *SyncHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[62]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4986,7 +5056,7 @@ func (x *SyncHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncHeader.ProtoReflect.Descriptor instead.
 func (*SyncHeader) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{62}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *SyncHeader) GetRepo() string {
@@ -5041,7 +5111,7 @@ type SyncData struct {
 
 func (x *SyncData) Reset() {
 	*x = SyncData{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[63]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5053,7 +5123,7 @@ func (x *SyncData) String() string {
 func (*SyncData) ProtoMessage() {}
 
 func (x *SyncData) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[63]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5066,7 +5136,7 @@ func (x *SyncData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncData.ProtoReflect.Descriptor instead.
 func (*SyncData) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{63}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *SyncData) GetPart() SyncPart {
@@ -5098,7 +5168,7 @@ type SyncResult struct {
 
 func (x *SyncResult) Reset() {
 	*x = SyncResult{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[64]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5110,7 +5180,7 @@ func (x *SyncResult) String() string {
 func (*SyncResult) ProtoMessage() {}
 
 func (x *SyncResult) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[64]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5123,7 +5193,7 @@ func (x *SyncResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncResult.ProtoReflect.Descriptor instead.
 func (*SyncResult) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{64}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *SyncResult) GetPath() string {
@@ -5193,7 +5263,7 @@ type HandoffOfferRequest struct {
 
 func (x *HandoffOfferRequest) Reset() {
 	*x = HandoffOfferRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[65]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5205,7 +5275,7 @@ func (x *HandoffOfferRequest) String() string {
 func (*HandoffOfferRequest) ProtoMessage() {}
 
 func (x *HandoffOfferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[65]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5218,7 +5288,7 @@ func (x *HandoffOfferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffOfferRequest.ProtoReflect.Descriptor instead.
 func (*HandoffOfferRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{65}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *HandoffOfferRequest) GetPath() string {
@@ -5280,7 +5350,7 @@ type HandoffOfferResponse struct {
 
 func (x *HandoffOfferResponse) Reset() {
 	*x = HandoffOfferResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[66]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5292,7 +5362,7 @@ func (x *HandoffOfferResponse) String() string {
 func (*HandoffOfferResponse) ProtoMessage() {}
 
 func (x *HandoffOfferResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[66]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5305,7 +5375,7 @@ func (x *HandoffOfferResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffOfferResponse.ProtoReflect.Descriptor instead.
 func (*HandoffOfferResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{66}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *HandoffOfferResponse) GetSize() int64 {
@@ -5332,7 +5402,7 @@ type HandoffFetchRequest struct {
 
 func (x *HandoffFetchRequest) Reset() {
 	*x = HandoffFetchRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[67]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5344,7 +5414,7 @@ func (x *HandoffFetchRequest) String() string {
 func (*HandoffFetchRequest) ProtoMessage() {}
 
 func (x *HandoffFetchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[67]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5357,7 +5427,7 @@ func (x *HandoffFetchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffFetchRequest.ProtoReflect.Descriptor instead.
 func (*HandoffFetchRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{67}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *HandoffFetchRequest) GetTransferId() string {
@@ -5392,7 +5462,7 @@ type HandoffPullRequest struct {
 
 func (x *HandoffPullRequest) Reset() {
 	*x = HandoffPullRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[68]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5404,7 +5474,7 @@ func (x *HandoffPullRequest) String() string {
 func (*HandoffPullRequest) ProtoMessage() {}
 
 func (x *HandoffPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[68]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5417,7 +5487,7 @@ func (x *HandoffPullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffPullRequest.ProtoReflect.Descriptor instead.
 func (*HandoffPullRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{68}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *HandoffPullRequest) GetFrom() string {
@@ -5487,7 +5557,7 @@ type SpeedSourceRequest struct {
 
 func (x *SpeedSourceRequest) Reset() {
 	*x = SpeedSourceRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[69]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5499,7 +5569,7 @@ func (x *SpeedSourceRequest) String() string {
 func (*SpeedSourceRequest) ProtoMessage() {}
 
 func (x *SpeedSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[69]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5512,7 +5582,7 @@ func (x *SpeedSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedSourceRequest.ProtoReflect.Descriptor instead.
 func (*SpeedSourceRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{69}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *SpeedSourceRequest) GetGrant() *CopyGrant {
@@ -5546,7 +5616,7 @@ type SpeedSinkChunk struct {
 
 func (x *SpeedSinkChunk) Reset() {
 	*x = SpeedSinkChunk{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[70]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5558,7 +5628,7 @@ func (x *SpeedSinkChunk) String() string {
 func (*SpeedSinkChunk) ProtoMessage() {}
 
 func (x *SpeedSinkChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[70]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5571,7 +5641,7 @@ func (x *SpeedSinkChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedSinkChunk.ProtoReflect.Descriptor instead.
 func (*SpeedSinkChunk) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{70}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *SpeedSinkChunk) GetGrant() *CopyGrant {
@@ -5598,7 +5668,7 @@ type SpeedSinkResponse struct {
 
 func (x *SpeedSinkResponse) Reset() {
 	*x = SpeedSinkResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[71]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5610,7 +5680,7 @@ func (x *SpeedSinkResponse) String() string {
 func (*SpeedSinkResponse) ProtoMessage() {}
 
 func (x *SpeedSinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[71]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5623,7 +5693,7 @@ func (x *SpeedSinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedSinkResponse.ProtoReflect.Descriptor instead.
 func (*SpeedSinkResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{71}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *SpeedSinkResponse) GetBytes() int64 {
@@ -5654,7 +5724,7 @@ type CopySpeedRequest struct {
 
 func (x *CopySpeedRequest) Reset() {
 	*x = CopySpeedRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[72]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5666,7 +5736,7 @@ func (x *CopySpeedRequest) String() string {
 func (*CopySpeedRequest) ProtoMessage() {}
 
 func (x *CopySpeedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[72]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5679,7 +5749,7 @@ func (x *CopySpeedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopySpeedRequest.ProtoReflect.Descriptor instead.
 func (*CopySpeedRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{72}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *CopySpeedRequest) GetFrom() string {
@@ -5742,7 +5812,7 @@ type SpeedResult struct {
 
 func (x *SpeedResult) Reset() {
 	*x = SpeedResult{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[73]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5754,7 +5824,7 @@ func (x *SpeedResult) String() string {
 func (*SpeedResult) ProtoMessage() {}
 
 func (x *SpeedResult) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[73]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5767,7 +5837,7 @@ func (x *SpeedResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedResult.ProtoReflect.Descriptor instead.
 func (*SpeedResult) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{73}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *SpeedResult) GetUpMbps() float64 {
@@ -5843,7 +5913,7 @@ type CopyOfferRequest struct {
 
 func (x *CopyOfferRequest) Reset() {
 	*x = CopyOfferRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[74]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5855,7 +5925,7 @@ func (x *CopyOfferRequest) String() string {
 func (*CopyOfferRequest) ProtoMessage() {}
 
 func (x *CopyOfferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[74]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5868,7 +5938,7 @@ func (x *CopyOfferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyOfferRequest.ProtoReflect.Descriptor instead.
 func (*CopyOfferRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{74}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *CopyOfferRequest) GetPath() string {
@@ -5929,7 +5999,7 @@ type CopyOfferResponse struct {
 
 func (x *CopyOfferResponse) Reset() {
 	*x = CopyOfferResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[75]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5941,7 +6011,7 @@ func (x *CopyOfferResponse) String() string {
 func (*CopyOfferResponse) ProtoMessage() {}
 
 func (x *CopyOfferResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[75]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5954,7 +6024,7 @@ func (x *CopyOfferResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyOfferResponse.ProtoReflect.Descriptor instead.
 func (*CopyOfferResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{75}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *CopyOfferResponse) GetRoot() *FileInfo {
@@ -5973,7 +6043,7 @@ type CopyRevokeRequest struct {
 
 func (x *CopyRevokeRequest) Reset() {
 	*x = CopyRevokeRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[76]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5985,7 +6055,7 @@ func (x *CopyRevokeRequest) String() string {
 func (*CopyRevokeRequest) ProtoMessage() {}
 
 func (x *CopyRevokeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[76]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5998,7 +6068,7 @@ func (x *CopyRevokeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyRevokeRequest.ProtoReflect.Descriptor instead.
 func (*CopyRevokeRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{76}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *CopyRevokeRequest) GetTransferId() string {
@@ -6016,7 +6086,7 @@ type CopyRevokeResponse struct {
 
 func (x *CopyRevokeResponse) Reset() {
 	*x = CopyRevokeResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[77]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6028,7 +6098,7 @@ func (x *CopyRevokeResponse) String() string {
 func (*CopyRevokeResponse) ProtoMessage() {}
 
 func (x *CopyRevokeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[77]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6041,7 +6111,7 @@ func (x *CopyRevokeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyRevokeResponse.ProtoReflect.Descriptor instead.
 func (*CopyRevokeResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{77}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{78}
 }
 
 type CopyGrant struct {
@@ -6054,7 +6124,7 @@ type CopyGrant struct {
 
 func (x *CopyGrant) Reset() {
 	*x = CopyGrant{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[78]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6066,7 +6136,7 @@ func (x *CopyGrant) String() string {
 func (*CopyGrant) ProtoMessage() {}
 
 func (x *CopyGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[78]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6079,7 +6149,7 @@ func (x *CopyGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyGrant.ProtoReflect.Descriptor instead.
 func (*CopyGrant) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{78}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *CopyGrant) GetTransferId() string {
@@ -6105,7 +6175,7 @@ type CopyListRequest struct {
 
 func (x *CopyListRequest) Reset() {
 	*x = CopyListRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[79]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6117,7 +6187,7 @@ func (x *CopyListRequest) String() string {
 func (*CopyListRequest) ProtoMessage() {}
 
 func (x *CopyListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[79]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6130,7 +6200,7 @@ func (x *CopyListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyListRequest.ProtoReflect.Descriptor instead.
 func (*CopyListRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{79}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *CopyListRequest) GetGrant() *CopyGrant {
@@ -6152,7 +6222,7 @@ type CopyStatRequest struct {
 
 func (x *CopyStatRequest) Reset() {
 	*x = CopyStatRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[80]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6164,7 +6234,7 @@ func (x *CopyStatRequest) String() string {
 func (*CopyStatRequest) ProtoMessage() {}
 
 func (x *CopyStatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[80]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6177,7 +6247,7 @@ func (x *CopyStatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyStatRequest.ProtoReflect.Descriptor instead.
 func (*CopyStatRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{80}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *CopyStatRequest) GetGrant() *CopyGrant {
@@ -6219,7 +6289,7 @@ type CopyReadRequest struct {
 
 func (x *CopyReadRequest) Reset() {
 	*x = CopyReadRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[81]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6231,7 +6301,7 @@ func (x *CopyReadRequest) String() string {
 func (*CopyReadRequest) ProtoMessage() {}
 
 func (x *CopyReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[81]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6244,7 +6314,7 @@ func (x *CopyReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyReadRequest.ProtoReflect.Descriptor instead.
 func (*CopyReadRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{81}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *CopyReadRequest) GetGrant() *CopyGrant {
@@ -6281,7 +6351,7 @@ type CopyPullRequest struct {
 
 func (x *CopyPullRequest) Reset() {
 	*x = CopyPullRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[82]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6293,7 +6363,7 @@ func (x *CopyPullRequest) String() string {
 func (*CopyPullRequest) ProtoMessage() {}
 
 func (x *CopyPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[82]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6306,7 +6376,7 @@ func (x *CopyPullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyPullRequest.ProtoReflect.Descriptor instead.
 func (*CopyPullRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{82}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *CopyPullRequest) GetFrom() string {
@@ -6363,7 +6433,7 @@ type CopyProgress struct {
 
 func (x *CopyProgress) Reset() {
 	*x = CopyProgress{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[83]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6375,7 +6445,7 @@ func (x *CopyProgress) String() string {
 func (*CopyProgress) ProtoMessage() {}
 
 func (x *CopyProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[83]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6388,7 +6458,7 @@ func (x *CopyProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyProgress.ProtoReflect.Descriptor instead.
 func (*CopyProgress) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{83}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *CopyProgress) GetFile() string {
@@ -6480,7 +6550,7 @@ type PrepareJobRequest struct {
 
 func (x *PrepareJobRequest) Reset() {
 	*x = PrepareJobRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[84]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6492,7 +6562,7 @@ func (x *PrepareJobRequest) String() string {
 func (*PrepareJobRequest) ProtoMessage() {}
 
 func (x *PrepareJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[84]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6505,7 +6575,7 @@ func (x *PrepareJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareJobRequest.ProtoReflect.Descriptor instead.
 func (*PrepareJobRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{84}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *PrepareJobRequest) GetJobId() string {
@@ -6546,7 +6616,7 @@ type PrepareJobOutput struct {
 
 func (x *PrepareJobOutput) Reset() {
 	*x = PrepareJobOutput{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[85]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6558,7 +6628,7 @@ func (x *PrepareJobOutput) String() string {
 func (*PrepareJobOutput) ProtoMessage() {}
 
 func (x *PrepareJobOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[85]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6571,7 +6641,7 @@ func (x *PrepareJobOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareJobOutput.ProtoReflect.Descriptor instead.
 func (*PrepareJobOutput) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{85}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *PrepareJobOutput) GetLog() []byte {
@@ -6596,7 +6666,7 @@ type PruneRequest struct {
 
 func (x *PruneRequest) Reset() {
 	*x = PruneRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[86]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6608,7 +6678,7 @@ func (x *PruneRequest) String() string {
 func (*PruneRequest) ProtoMessage() {}
 
 func (x *PruneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[86]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6621,7 +6691,7 @@ func (x *PruneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneRequest.ProtoReflect.Descriptor instead.
 func (*PruneRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{86}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{87}
 }
 
 type PruneResponse struct {
@@ -6632,7 +6702,7 @@ type PruneResponse struct {
 
 func (x *PruneResponse) Reset() {
 	*x = PruneResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[87]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6644,7 +6714,7 @@ func (x *PruneResponse) String() string {
 func (*PruneResponse) ProtoMessage() {}
 
 func (x *PruneResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[87]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6657,7 +6727,7 @@ func (x *PruneResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneResponse.ProtoReflect.Descriptor instead.
 func (*PruneResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{87}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{88}
 }
 
 // PortLinkGrant is what the hub signs for a port link (SignedPortLinkGrant).
@@ -6682,7 +6752,7 @@ type PortLinkGrant struct {
 
 func (x *PortLinkGrant) Reset() {
 	*x = PortLinkGrant{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[88]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6694,7 +6764,7 @@ func (x *PortLinkGrant) String() string {
 func (*PortLinkGrant) ProtoMessage() {}
 
 func (x *PortLinkGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[88]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6707,7 +6777,7 @@ func (x *PortLinkGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortLinkGrant.ProtoReflect.Descriptor instead.
 func (*PortLinkGrant) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{88}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *PortLinkGrant) GetId() string {
@@ -6796,7 +6866,7 @@ type SignedPortLinkGrant struct {
 
 func (x *SignedPortLinkGrant) Reset() {
 	*x = SignedPortLinkGrant{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[89]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6808,7 +6878,7 @@ func (x *SignedPortLinkGrant) String() string {
 func (*SignedPortLinkGrant) ProtoMessage() {}
 
 func (x *SignedPortLinkGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[89]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6821,7 +6891,7 @@ func (x *SignedPortLinkGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedPortLinkGrant.ProtoReflect.Descriptor instead.
 func (*SignedPortLinkGrant) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{89}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *SignedPortLinkGrant) GetGrant() []byte {
@@ -6855,7 +6925,7 @@ type MachineUpdateRequest struct {
 
 func (x *MachineUpdateRequest) Reset() {
 	*x = MachineUpdateRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[90]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6867,7 +6937,7 @@ func (x *MachineUpdateRequest) String() string {
 func (*MachineUpdateRequest) ProtoMessage() {}
 
 func (x *MachineUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[90]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6880,7 +6950,7 @@ func (x *MachineUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineUpdateRequest.ProtoReflect.Descriptor instead.
 func (*MachineUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{90}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *MachineUpdateRequest) GetVersion() string {
@@ -6905,7 +6975,7 @@ type MachineUpdateStatusRequest struct {
 
 func (x *MachineUpdateStatusRequest) Reset() {
 	*x = MachineUpdateStatusRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[91]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6917,7 +6987,7 @@ func (x *MachineUpdateStatusRequest) String() string {
 func (*MachineUpdateStatusRequest) ProtoMessage() {}
 
 func (x *MachineUpdateStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[91]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6930,7 +7000,7 @@ func (x *MachineUpdateStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineUpdateStatusRequest.ProtoReflect.Descriptor instead.
 func (*MachineUpdateStatusRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{91}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{92}
 }
 
 type MachineUpdateAutoRequest struct {
@@ -6943,7 +7013,7 @@ type MachineUpdateAutoRequest struct {
 
 func (x *MachineUpdateAutoRequest) Reset() {
 	*x = MachineUpdateAutoRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[92]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6955,7 +7025,7 @@ func (x *MachineUpdateAutoRequest) String() string {
 func (*MachineUpdateAutoRequest) ProtoMessage() {}
 
 func (x *MachineUpdateAutoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[92]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6968,7 +7038,7 @@ func (x *MachineUpdateAutoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineUpdateAutoRequest.ProtoReflect.Descriptor instead.
 func (*MachineUpdateAutoRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{92}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *MachineUpdateAutoRequest) GetEnabled() bool {
@@ -7018,7 +7088,7 @@ type MachineUpdateEvent struct {
 
 func (x *MachineUpdateEvent) Reset() {
 	*x = MachineUpdateEvent{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[93]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7030,7 +7100,7 @@ func (x *MachineUpdateEvent) String() string {
 func (*MachineUpdateEvent) ProtoMessage() {}
 
 func (x *MachineUpdateEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[93]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7043,7 +7113,7 @@ func (x *MachineUpdateEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineUpdateEvent.ProtoReflect.Descriptor instead.
 func (*MachineUpdateEvent) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{93}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *MachineUpdateEvent) GetPhase() string {
@@ -7187,7 +7257,7 @@ type DesktopDisplaysRequest struct {
 
 func (x *DesktopDisplaysRequest) Reset() {
 	*x = DesktopDisplaysRequest{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[94]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7199,7 +7269,7 @@ func (x *DesktopDisplaysRequest) String() string {
 func (*DesktopDisplaysRequest) ProtoMessage() {}
 
 func (x *DesktopDisplaysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[94]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7212,7 +7282,7 @@ func (x *DesktopDisplaysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopDisplaysRequest.ProtoReflect.Descriptor instead.
 func (*DesktopDisplaysRequest) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{94}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{95}
 }
 
 type DesktopDisplay struct {
@@ -7230,7 +7300,7 @@ type DesktopDisplay struct {
 
 func (x *DesktopDisplay) Reset() {
 	*x = DesktopDisplay{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[95]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7242,7 +7312,7 @@ func (x *DesktopDisplay) String() string {
 func (*DesktopDisplay) ProtoMessage() {}
 
 func (x *DesktopDisplay) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[95]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7255,7 +7325,7 @@ func (x *DesktopDisplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopDisplay.ProtoReflect.Descriptor instead.
 func (*DesktopDisplay) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{95}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *DesktopDisplay) GetIndex() int32 {
@@ -7311,7 +7381,7 @@ type DesktopDisplaysResponse struct {
 
 func (x *DesktopDisplaysResponse) Reset() {
 	*x = DesktopDisplaysResponse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[96]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7323,7 +7393,7 @@ func (x *DesktopDisplaysResponse) String() string {
 func (*DesktopDisplaysResponse) ProtoMessage() {}
 
 func (x *DesktopDisplaysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[96]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7336,7 +7406,7 @@ func (x *DesktopDisplaysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopDisplaysResponse.ProtoReflect.Descriptor instead.
 func (*DesktopDisplaysResponse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{96}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *DesktopDisplaysResponse) GetDisplays() []*DesktopDisplay {
@@ -7382,7 +7452,7 @@ type DesktopClientMessage struct {
 
 func (x *DesktopClientMessage) Reset() {
 	*x = DesktopClientMessage{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[97]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7394,7 +7464,7 @@ func (x *DesktopClientMessage) String() string {
 func (*DesktopClientMessage) ProtoMessage() {}
 
 func (x *DesktopClientMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[97]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7407,7 +7477,7 @@ func (x *DesktopClientMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopClientMessage.ProtoReflect.Descriptor instead.
 func (*DesktopClientMessage) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{97}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *DesktopClientMessage) GetMsg() isDesktopClientMessage_Msg {
@@ -7606,7 +7676,7 @@ type DesktopQuality struct {
 
 func (x *DesktopQuality) Reset() {
 	*x = DesktopQuality{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[98]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7618,7 +7688,7 @@ func (x *DesktopQuality) String() string {
 func (*DesktopQuality) ProtoMessage() {}
 
 func (x *DesktopQuality) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[98]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7631,7 +7701,7 @@ func (x *DesktopQuality) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopQuality.ProtoReflect.Descriptor instead.
 func (*DesktopQuality) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{98}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *DesktopQuality) GetPreset() string {
@@ -7671,7 +7741,7 @@ type DesktopStart struct {
 
 func (x *DesktopStart) Reset() {
 	*x = DesktopStart{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[99]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7683,7 +7753,7 @@ func (x *DesktopStart) String() string {
 func (*DesktopStart) ProtoMessage() {}
 
 func (x *DesktopStart) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[99]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7696,7 +7766,7 @@ func (x *DesktopStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopStart.ProtoReflect.Descriptor instead.
 func (*DesktopStart) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{99}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *DesktopStart) GetDisplay() int32 {
@@ -7763,7 +7833,7 @@ type DesktopInput struct {
 
 func (x *DesktopInput) Reset() {
 	*x = DesktopInput{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[100]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7775,7 +7845,7 @@ func (x *DesktopInput) String() string {
 func (*DesktopInput) ProtoMessage() {}
 
 func (x *DesktopInput) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[100]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7788,7 +7858,7 @@ func (x *DesktopInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopInput.ProtoReflect.Descriptor instead.
 func (*DesktopInput) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{100}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *DesktopInput) GetEvent() isDesktopInput_Event {
@@ -7879,7 +7949,7 @@ type DesktopMouse struct {
 
 func (x *DesktopMouse) Reset() {
 	*x = DesktopMouse{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[101]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7891,7 +7961,7 @@ func (x *DesktopMouse) String() string {
 func (*DesktopMouse) ProtoMessage() {}
 
 func (x *DesktopMouse) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[101]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7904,7 +7974,7 @@ func (x *DesktopMouse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopMouse.ProtoReflect.Descriptor instead.
 func (*DesktopMouse) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{101}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *DesktopMouse) GetX() int32 {
@@ -7961,7 +8031,7 @@ type DesktopKey struct {
 
 func (x *DesktopKey) Reset() {
 	*x = DesktopKey{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[102]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7973,7 +8043,7 @@ func (x *DesktopKey) String() string {
 func (*DesktopKey) ProtoMessage() {}
 
 func (x *DesktopKey) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[102]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7986,7 +8056,7 @@ func (x *DesktopKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopKey.ProtoReflect.Descriptor instead.
 func (*DesktopKey) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{102}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *DesktopKey) GetScan() uint32 {
@@ -8020,7 +8090,7 @@ type DesktopServerMessage struct {
 
 func (x *DesktopServerMessage) Reset() {
 	*x = DesktopServerMessage{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[103]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8032,7 +8102,7 @@ func (x *DesktopServerMessage) String() string {
 func (*DesktopServerMessage) ProtoMessage() {}
 
 func (x *DesktopServerMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[103]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8045,7 +8115,7 @@ func (x *DesktopServerMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopServerMessage.ProtoReflect.Descriptor instead.
 func (*DesktopServerMessage) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{103}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *DesktopServerMessage) GetMsg() isDesktopServerMessage_Msg {
@@ -8179,7 +8249,7 @@ type DesktopStarted struct {
 
 func (x *DesktopStarted) Reset() {
 	*x = DesktopStarted{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[104]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8191,7 +8261,7 @@ func (x *DesktopStarted) String() string {
 func (*DesktopStarted) ProtoMessage() {}
 
 func (x *DesktopStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[104]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8204,7 +8274,7 @@ func (x *DesktopStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopStarted.ProtoReflect.Descriptor instead.
 func (*DesktopStarted) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{104}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *DesktopStarted) GetWidth() int32 {
@@ -8305,7 +8375,7 @@ type DesktopSession struct {
 
 func (x *DesktopSession) Reset() {
 	*x = DesktopSession{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[105]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8317,7 +8387,7 @@ func (x *DesktopSession) String() string {
 func (*DesktopSession) ProtoMessage() {}
 
 func (x *DesktopSession) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[105]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8330,7 +8400,7 @@ func (x *DesktopSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopSession.ProtoReflect.Descriptor instead.
 func (*DesktopSession) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{105}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *DesktopSession) GetId() uint32 {
@@ -8381,7 +8451,7 @@ type DesktopFrame struct {
 
 func (x *DesktopFrame) Reset() {
 	*x = DesktopFrame{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[106]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8393,7 +8463,7 @@ func (x *DesktopFrame) String() string {
 func (*DesktopFrame) ProtoMessage() {}
 
 func (x *DesktopFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[106]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8406,7 +8476,7 @@ func (x *DesktopFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopFrame.ProtoReflect.Descriptor instead.
 func (*DesktopFrame) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{106}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *DesktopFrame) GetSeq() uint64 {
@@ -8457,7 +8527,7 @@ type DesktopTile struct {
 
 func (x *DesktopTile) Reset() {
 	*x = DesktopTile{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[107]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8469,7 +8539,7 @@ func (x *DesktopTile) String() string {
 func (*DesktopTile) ProtoMessage() {}
 
 func (x *DesktopTile) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[107]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8482,7 +8552,7 @@ func (x *DesktopTile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopTile.ProtoReflect.Descriptor instead.
 func (*DesktopTile) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{107}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *DesktopTile) GetX() int32 {
@@ -8538,7 +8608,7 @@ type DesktopCursor struct {
 
 func (x *DesktopCursor) Reset() {
 	*x = DesktopCursor{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[108]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8550,7 +8620,7 @@ func (x *DesktopCursor) String() string {
 func (*DesktopCursor) ProtoMessage() {}
 
 func (x *DesktopCursor) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[108]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8563,7 +8633,7 @@ func (x *DesktopCursor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopCursor.ProtoReflect.Descriptor instead.
 func (*DesktopCursor) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{108}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *DesktopCursor) GetX() int32 {
@@ -8649,7 +8719,7 @@ type DesktopState struct {
 
 func (x *DesktopState) Reset() {
 	*x = DesktopState{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[109]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8661,7 +8731,7 @@ func (x *DesktopState) String() string {
 func (*DesktopState) ProtoMessage() {}
 
 func (x *DesktopState) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[109]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8674,7 +8744,7 @@ func (x *DesktopState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopState.ProtoReflect.Descriptor instead.
 func (*DesktopState) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{109}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *DesktopState) GetSecureHidden() bool {
@@ -8728,7 +8798,7 @@ type DesktopOptions struct {
 
 func (x *DesktopOptions) Reset() {
 	*x = DesktopOptions{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[110]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8740,7 +8810,7 @@ func (x *DesktopOptions) String() string {
 func (*DesktopOptions) ProtoMessage() {}
 
 func (x *DesktopOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[110]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8753,7 +8823,7 @@ func (x *DesktopOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopOptions.ProtoReflect.Descriptor instead.
 func (*DesktopOptions) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{110}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *DesktopOptions) GetPrivacy() bool {
@@ -8805,7 +8875,7 @@ type DesktopVirtualDisplay struct {
 
 func (x *DesktopVirtualDisplay) Reset() {
 	*x = DesktopVirtualDisplay{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[111]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8817,7 +8887,7 @@ func (x *DesktopVirtualDisplay) String() string {
 func (*DesktopVirtualDisplay) ProtoMessage() {}
 
 func (x *DesktopVirtualDisplay) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[111]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8830,7 +8900,7 @@ func (x *DesktopVirtualDisplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopVirtualDisplay.ProtoReflect.Descriptor instead.
 func (*DesktopVirtualDisplay) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{111}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *DesktopVirtualDisplay) GetOn() bool {
@@ -8870,7 +8940,7 @@ type DesktopAudio struct {
 
 func (x *DesktopAudio) Reset() {
 	*x = DesktopAudio{}
-	mi := &file_longarm_v1_longarm_proto_msgTypes[112]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8882,7 +8952,7 @@ func (x *DesktopAudio) String() string {
 func (*DesktopAudio) ProtoMessage() {}
 
 func (x *DesktopAudio) ProtoReflect() protoreflect.Message {
-	mi := &file_longarm_v1_longarm_proto_msgTypes[112]
+	mi := &file_longarm_v1_longarm_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8895,7 +8965,7 @@ func (x *DesktopAudio) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopAudio.ProtoReflect.Descriptor instead.
 func (*DesktopAudio) Descriptor() ([]byte, []int) {
-	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{112}
+	return file_longarm_v1_longarm_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *DesktopAudio) GetCodec() string {
@@ -9158,7 +9228,11 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"GcResponse\x12\x18\n" +
 	"\aremoved\x18\x01 \x03(\tR\aremoved\x12\x1f\n" +
 	"\vfreed_bytes\x18\x02 \x01(\x03R\n" +
-	"freedBytes\"\xa2\x01\n" +
+	"freedBytes\"X\n" +
+	"\x16SetSessionTitleRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x14\n" +
+	"\x05owner\x18\x03 \x01(\tR\x05owner\"\xa2\x01\n" +
 	"\vAttachInput\x12,\n" +
 	"\x04open\x18\x01 \x01(\v2\x16.longarm.v1.AttachOpenH\x00R\x04open\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x12.\n" +
@@ -9197,7 +9271,7 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\x03msg\"X\n" +
 	"\rAttachStarted\x12-\n" +
 	"\asession\x18\x01 \x01(\v2\x13.longarm.v1.SessionR\asession\x12\x18\n" +
-	"\acreated\x18\x02 \x01(\bR\acreated\"\xb9\a\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated\"\xcf\a\n" +
 	"\aSession\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12*\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x14.longarm.v1.JobStateR\x05state\x12\x12\n" +
@@ -9230,7 +9304,8 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\rlast_activity\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\flastActivity\x12\x1d\n" +
 	"\n" +
 	"agent_auth\x18\x18 \x03(\tR\tagentAuth\x12+\n" +
-	"\x0fhuman_input_seq\x18\x19 \x01(\x04H\x00R\rhumanInputSeq\x88\x01\x01B\x12\n" +
+	"\x0fhuman_input_seq\x18\x19 \x01(\x04H\x00R\rhumanInputSeq\x88\x01\x01\x12\x14\n" +
+	"\x05title\x18\x1a \x01(\tR\x05titleB\x12\n" +
 	"\x10_human_input_seq\"\x98\x04\n" +
 	"\x13StartSessionRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
@@ -9726,7 +9801,7 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\x06Stream\x12 .longarm.v1.MetricsStreamRequest\x1a\x1b.longarm.v1.MetricsSnapshot0\x012\x83\x01\n" +
 	"\x05Admin\x12E\n" +
 	"\bShutdown\x12\x1b.longarm.v1.ShutdownRequest\x1a\x1c.longarm.v1.ShutdownResponse\x123\n" +
-	"\x02Gc\x12\x15.longarm.v1.GcRequest\x1a\x16.longarm.v1.GcResponse2\x92\x04\n" +
+	"\x02Gc\x12\x15.longarm.v1.GcRequest\x1a\x16.longarm.v1.GcResponse2\xd7\x04\n" +
 	"\bSessions\x12?\n" +
 	"\x06Attach\x12\x17.longarm.v1.AttachInput\x1a\x18.longarm.v1.AttachOutput(\x010\x01\x12I\n" +
 	"\x04List\x12\x1f.longarm.v1.ListSessionsRequest\x1a .longarm.v1.ListSessionsResponse\x12;\n" +
@@ -9735,7 +9810,8 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\x05Start\x12\x1f.longarm.v1.StartSessionRequest\x1a\x19.longarm.v1.AttachStarted\x129\n" +
 	"\x03Get\x12\x1d.longarm.v1.GetSessionRequest\x1a\x13.longarm.v1.Session\x12G\n" +
 	"\x04Send\x12\x1e.longarm.v1.SendSessionRequest\x1a\x1f.longarm.v1.SendSessionResponse\x12;\n" +
-	"\x04Stop\x12\x1e.longarm.v1.StopSessionRequest\x1a\x13.longarm.v1.Session2\x88\x01\n" +
+	"\x04Stop\x12\x1e.longarm.v1.StopSessionRequest\x1a\x13.longarm.v1.Session\x12C\n" +
+	"\bSetTitle\x12\".longarm.v1.SetSessionTitleRequest\x1a\x13.longarm.v1.Session2\x88\x01\n" +
 	"\aForward\x12>\n" +
 	"\x04Open\x12\x18.longarm.v1.ForwardFrame\x1a\x18.longarm.v1.ForwardFrame(\x010\x01\x12=\n" +
 	"\x03Ssh\x12\x18.longarm.v1.ForwardFrame\x1a\x18.longarm.v1.ForwardFrame(\x010\x012\x80\x03\n" +
@@ -9794,7 +9870,7 @@ func file_longarm_v1_longarm_proto_rawDescGZIP() []byte {
 }
 
 var file_longarm_v1_longarm_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_longarm_v1_longarm_proto_msgTypes = make([]protoimpl.MessageInfo, 124)
+var file_longarm_v1_longarm_proto_msgTypes = make([]protoimpl.MessageInfo, 125)
 var file_longarm_v1_longarm_proto_goTypes = []any{
 	(OutputMode)(0),                    // 0: longarm.v1.OutputMode
 	(JobState)(0),                      // 1: longarm.v1.JobState
@@ -9828,216 +9904,217 @@ var file_longarm_v1_longarm_proto_goTypes = []any{
 	(*ShutdownResponse)(nil),           // 29: longarm.v1.ShutdownResponse
 	(*GcRequest)(nil),                  // 30: longarm.v1.GcRequest
 	(*GcResponse)(nil),                 // 31: longarm.v1.GcResponse
-	(*AttachInput)(nil),                // 32: longarm.v1.AttachInput
-	(*AttachOpen)(nil),                 // 33: longarm.v1.AttachOpen
-	(*TermSize)(nil),                   // 34: longarm.v1.TermSize
-	(*AttachOutput)(nil),               // 35: longarm.v1.AttachOutput
-	(*AttachStarted)(nil),              // 36: longarm.v1.AttachStarted
-	(*Session)(nil),                    // 37: longarm.v1.Session
-	(*StartSessionRequest)(nil),        // 38: longarm.v1.StartSessionRequest
-	(*GetSessionRequest)(nil),          // 39: longarm.v1.GetSessionRequest
-	(*SendSessionRequest)(nil),         // 40: longarm.v1.SendSessionRequest
-	(*SendSessionResponse)(nil),        // 41: longarm.v1.SendSessionResponse
-	(*StopSessionRequest)(nil),         // 42: longarm.v1.StopSessionRequest
-	(*ListSessionsRequest)(nil),        // 43: longarm.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),       // 44: longarm.v1.ListSessionsResponse
-	(*KillSessionRequest)(nil),         // 45: longarm.v1.KillSessionRequest
-	(*ForwardFrame)(nil),               // 46: longarm.v1.ForwardFrame
-	(*FileTailRequest)(nil),            // 47: longarm.v1.FileTailRequest
-	(*FileStatRequest)(nil),            // 48: longarm.v1.FileStatRequest
-	(*FileInfo)(nil),                   // 49: longarm.v1.FileInfo
-	(*FileListRequest)(nil),            // 50: longarm.v1.FileListRequest
-	(*FileListResponse)(nil),           // 51: longarm.v1.FileListResponse
-	(*FileReadRequest)(nil),            // 52: longarm.v1.FileReadRequest
-	(*FileChunk)(nil),                  // 53: longarm.v1.FileChunk
-	(*FileWriteRequest)(nil),           // 54: longarm.v1.FileWriteRequest
-	(*FileWriteHeader)(nil),            // 55: longarm.v1.FileWriteHeader
-	(*FileWriteResult)(nil),            // 56: longarm.v1.FileWriteResult
-	(*MkdirRequest)(nil),               // 57: longarm.v1.MkdirRequest
-	(*PushHandoffRequest)(nil),         // 58: longarm.v1.PushHandoffRequest
-	(*PushHandoffResponse)(nil),        // 59: longarm.v1.PushHandoffResponse
-	(*FetchRequest)(nil),               // 60: longarm.v1.FetchRequest
-	(*FetchResponse)(nil),              // 61: longarm.v1.FetchResponse
-	(*RefsRequest)(nil),                // 62: longarm.v1.RefsRequest
-	(*RefsResponse)(nil),               // 63: longarm.v1.RefsResponse
-	(*SyncChunk)(nil),                  // 64: longarm.v1.SyncChunk
-	(*SyncHeader)(nil),                 // 65: longarm.v1.SyncHeader
-	(*SyncData)(nil),                   // 66: longarm.v1.SyncData
-	(*SyncResult)(nil),                 // 67: longarm.v1.SyncResult
-	(*HandoffOfferRequest)(nil),        // 68: longarm.v1.HandoffOfferRequest
-	(*HandoffOfferResponse)(nil),       // 69: longarm.v1.HandoffOfferResponse
-	(*HandoffFetchRequest)(nil),        // 70: longarm.v1.HandoffFetchRequest
-	(*HandoffPullRequest)(nil),         // 71: longarm.v1.HandoffPullRequest
-	(*SpeedSourceRequest)(nil),         // 72: longarm.v1.SpeedSourceRequest
-	(*SpeedSinkChunk)(nil),             // 73: longarm.v1.SpeedSinkChunk
-	(*SpeedSinkResponse)(nil),          // 74: longarm.v1.SpeedSinkResponse
-	(*CopySpeedRequest)(nil),           // 75: longarm.v1.CopySpeedRequest
-	(*SpeedResult)(nil),                // 76: longarm.v1.SpeedResult
-	(*CopyOfferRequest)(nil),           // 77: longarm.v1.CopyOfferRequest
-	(*CopyOfferResponse)(nil),          // 78: longarm.v1.CopyOfferResponse
-	(*CopyRevokeRequest)(nil),          // 79: longarm.v1.CopyRevokeRequest
-	(*CopyRevokeResponse)(nil),         // 80: longarm.v1.CopyRevokeResponse
-	(*CopyGrant)(nil),                  // 81: longarm.v1.CopyGrant
-	(*CopyListRequest)(nil),            // 82: longarm.v1.CopyListRequest
-	(*CopyStatRequest)(nil),            // 83: longarm.v1.CopyStatRequest
-	(*CopyReadRequest)(nil),            // 84: longarm.v1.CopyReadRequest
-	(*CopyPullRequest)(nil),            // 85: longarm.v1.CopyPullRequest
-	(*CopyProgress)(nil),               // 86: longarm.v1.CopyProgress
-	(*PrepareJobRequest)(nil),          // 87: longarm.v1.PrepareJobRequest
-	(*PrepareJobOutput)(nil),           // 88: longarm.v1.PrepareJobOutput
-	(*PruneRequest)(nil),               // 89: longarm.v1.PruneRequest
-	(*PruneResponse)(nil),              // 90: longarm.v1.PruneResponse
-	(*PortLinkGrant)(nil),              // 91: longarm.v1.PortLinkGrant
-	(*SignedPortLinkGrant)(nil),        // 92: longarm.v1.SignedPortLinkGrant
-	(*MachineUpdateRequest)(nil),       // 93: longarm.v1.MachineUpdateRequest
-	(*MachineUpdateStatusRequest)(nil), // 94: longarm.v1.MachineUpdateStatusRequest
-	(*MachineUpdateAutoRequest)(nil),   // 95: longarm.v1.MachineUpdateAutoRequest
-	(*MachineUpdateEvent)(nil),         // 96: longarm.v1.MachineUpdateEvent
-	(*DesktopDisplaysRequest)(nil),     // 97: longarm.v1.DesktopDisplaysRequest
-	(*DesktopDisplay)(nil),             // 98: longarm.v1.DesktopDisplay
-	(*DesktopDisplaysResponse)(nil),    // 99: longarm.v1.DesktopDisplaysResponse
-	(*DesktopClientMessage)(nil),       // 100: longarm.v1.DesktopClientMessage
-	(*DesktopQuality)(nil),             // 101: longarm.v1.DesktopQuality
-	(*DesktopStart)(nil),               // 102: longarm.v1.DesktopStart
-	(*DesktopInput)(nil),               // 103: longarm.v1.DesktopInput
-	(*DesktopMouse)(nil),               // 104: longarm.v1.DesktopMouse
-	(*DesktopKey)(nil),                 // 105: longarm.v1.DesktopKey
-	(*DesktopServerMessage)(nil),       // 106: longarm.v1.DesktopServerMessage
-	(*DesktopStarted)(nil),             // 107: longarm.v1.DesktopStarted
-	(*DesktopSession)(nil),             // 108: longarm.v1.DesktopSession
-	(*DesktopFrame)(nil),               // 109: longarm.v1.DesktopFrame
-	(*DesktopTile)(nil),                // 110: longarm.v1.DesktopTile
-	(*DesktopCursor)(nil),              // 111: longarm.v1.DesktopCursor
-	(*DesktopState)(nil),               // 112: longarm.v1.DesktopState
-	(*DesktopOptions)(nil),             // 113: longarm.v1.DesktopOptions
-	(*DesktopVirtualDisplay)(nil),      // 114: longarm.v1.DesktopVirtualDisplay
-	(*DesktopAudio)(nil),               // 115: longarm.v1.DesktopAudio
-	nil,                                // 116: longarm.v1.ExecRequest.EnvEntry
-	nil,                                // 117: longarm.v1.ExecRequest.SecretEnvEntry
-	nil,                                // 118: longarm.v1.JobSpec.EnvEntry
-	nil,                                // 119: longarm.v1.JobSpec.LabelsEntry
-	nil,                                // 120: longarm.v1.SubmitRequest.SecretEnvEntry
-	nil,                                // 121: longarm.v1.MetricsSnapshot.AgentsEntry
-	nil,                                // 122: longarm.v1.AttachOpen.EnvEntry
-	nil,                                // 123: longarm.v1.AttachOpen.SecretEnvEntry
-	nil,                                // 124: longarm.v1.StartSessionRequest.EnvEntry
-	nil,                                // 125: longarm.v1.StartSessionRequest.SecretEnvEntry
-	nil,                                // 126: longarm.v1.PrepareJobRequest.SecretEnvEntry
-	(*timestamppb.Timestamp)(nil),      // 127: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),        // 128: google.protobuf.Duration
+	(*SetSessionTitleRequest)(nil),     // 32: longarm.v1.SetSessionTitleRequest
+	(*AttachInput)(nil),                // 33: longarm.v1.AttachInput
+	(*AttachOpen)(nil),                 // 34: longarm.v1.AttachOpen
+	(*TermSize)(nil),                   // 35: longarm.v1.TermSize
+	(*AttachOutput)(nil),               // 36: longarm.v1.AttachOutput
+	(*AttachStarted)(nil),              // 37: longarm.v1.AttachStarted
+	(*Session)(nil),                    // 38: longarm.v1.Session
+	(*StartSessionRequest)(nil),        // 39: longarm.v1.StartSessionRequest
+	(*GetSessionRequest)(nil),          // 40: longarm.v1.GetSessionRequest
+	(*SendSessionRequest)(nil),         // 41: longarm.v1.SendSessionRequest
+	(*SendSessionResponse)(nil),        // 42: longarm.v1.SendSessionResponse
+	(*StopSessionRequest)(nil),         // 43: longarm.v1.StopSessionRequest
+	(*ListSessionsRequest)(nil),        // 44: longarm.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),       // 45: longarm.v1.ListSessionsResponse
+	(*KillSessionRequest)(nil),         // 46: longarm.v1.KillSessionRequest
+	(*ForwardFrame)(nil),               // 47: longarm.v1.ForwardFrame
+	(*FileTailRequest)(nil),            // 48: longarm.v1.FileTailRequest
+	(*FileStatRequest)(nil),            // 49: longarm.v1.FileStatRequest
+	(*FileInfo)(nil),                   // 50: longarm.v1.FileInfo
+	(*FileListRequest)(nil),            // 51: longarm.v1.FileListRequest
+	(*FileListResponse)(nil),           // 52: longarm.v1.FileListResponse
+	(*FileReadRequest)(nil),            // 53: longarm.v1.FileReadRequest
+	(*FileChunk)(nil),                  // 54: longarm.v1.FileChunk
+	(*FileWriteRequest)(nil),           // 55: longarm.v1.FileWriteRequest
+	(*FileWriteHeader)(nil),            // 56: longarm.v1.FileWriteHeader
+	(*FileWriteResult)(nil),            // 57: longarm.v1.FileWriteResult
+	(*MkdirRequest)(nil),               // 58: longarm.v1.MkdirRequest
+	(*PushHandoffRequest)(nil),         // 59: longarm.v1.PushHandoffRequest
+	(*PushHandoffResponse)(nil),        // 60: longarm.v1.PushHandoffResponse
+	(*FetchRequest)(nil),               // 61: longarm.v1.FetchRequest
+	(*FetchResponse)(nil),              // 62: longarm.v1.FetchResponse
+	(*RefsRequest)(nil),                // 63: longarm.v1.RefsRequest
+	(*RefsResponse)(nil),               // 64: longarm.v1.RefsResponse
+	(*SyncChunk)(nil),                  // 65: longarm.v1.SyncChunk
+	(*SyncHeader)(nil),                 // 66: longarm.v1.SyncHeader
+	(*SyncData)(nil),                   // 67: longarm.v1.SyncData
+	(*SyncResult)(nil),                 // 68: longarm.v1.SyncResult
+	(*HandoffOfferRequest)(nil),        // 69: longarm.v1.HandoffOfferRequest
+	(*HandoffOfferResponse)(nil),       // 70: longarm.v1.HandoffOfferResponse
+	(*HandoffFetchRequest)(nil),        // 71: longarm.v1.HandoffFetchRequest
+	(*HandoffPullRequest)(nil),         // 72: longarm.v1.HandoffPullRequest
+	(*SpeedSourceRequest)(nil),         // 73: longarm.v1.SpeedSourceRequest
+	(*SpeedSinkChunk)(nil),             // 74: longarm.v1.SpeedSinkChunk
+	(*SpeedSinkResponse)(nil),          // 75: longarm.v1.SpeedSinkResponse
+	(*CopySpeedRequest)(nil),           // 76: longarm.v1.CopySpeedRequest
+	(*SpeedResult)(nil),                // 77: longarm.v1.SpeedResult
+	(*CopyOfferRequest)(nil),           // 78: longarm.v1.CopyOfferRequest
+	(*CopyOfferResponse)(nil),          // 79: longarm.v1.CopyOfferResponse
+	(*CopyRevokeRequest)(nil),          // 80: longarm.v1.CopyRevokeRequest
+	(*CopyRevokeResponse)(nil),         // 81: longarm.v1.CopyRevokeResponse
+	(*CopyGrant)(nil),                  // 82: longarm.v1.CopyGrant
+	(*CopyListRequest)(nil),            // 83: longarm.v1.CopyListRequest
+	(*CopyStatRequest)(nil),            // 84: longarm.v1.CopyStatRequest
+	(*CopyReadRequest)(nil),            // 85: longarm.v1.CopyReadRequest
+	(*CopyPullRequest)(nil),            // 86: longarm.v1.CopyPullRequest
+	(*CopyProgress)(nil),               // 87: longarm.v1.CopyProgress
+	(*PrepareJobRequest)(nil),          // 88: longarm.v1.PrepareJobRequest
+	(*PrepareJobOutput)(nil),           // 89: longarm.v1.PrepareJobOutput
+	(*PruneRequest)(nil),               // 90: longarm.v1.PruneRequest
+	(*PruneResponse)(nil),              // 91: longarm.v1.PruneResponse
+	(*PortLinkGrant)(nil),              // 92: longarm.v1.PortLinkGrant
+	(*SignedPortLinkGrant)(nil),        // 93: longarm.v1.SignedPortLinkGrant
+	(*MachineUpdateRequest)(nil),       // 94: longarm.v1.MachineUpdateRequest
+	(*MachineUpdateStatusRequest)(nil), // 95: longarm.v1.MachineUpdateStatusRequest
+	(*MachineUpdateAutoRequest)(nil),   // 96: longarm.v1.MachineUpdateAutoRequest
+	(*MachineUpdateEvent)(nil),         // 97: longarm.v1.MachineUpdateEvent
+	(*DesktopDisplaysRequest)(nil),     // 98: longarm.v1.DesktopDisplaysRequest
+	(*DesktopDisplay)(nil),             // 99: longarm.v1.DesktopDisplay
+	(*DesktopDisplaysResponse)(nil),    // 100: longarm.v1.DesktopDisplaysResponse
+	(*DesktopClientMessage)(nil),       // 101: longarm.v1.DesktopClientMessage
+	(*DesktopQuality)(nil),             // 102: longarm.v1.DesktopQuality
+	(*DesktopStart)(nil),               // 103: longarm.v1.DesktopStart
+	(*DesktopInput)(nil),               // 104: longarm.v1.DesktopInput
+	(*DesktopMouse)(nil),               // 105: longarm.v1.DesktopMouse
+	(*DesktopKey)(nil),                 // 106: longarm.v1.DesktopKey
+	(*DesktopServerMessage)(nil),       // 107: longarm.v1.DesktopServerMessage
+	(*DesktopStarted)(nil),             // 108: longarm.v1.DesktopStarted
+	(*DesktopSession)(nil),             // 109: longarm.v1.DesktopSession
+	(*DesktopFrame)(nil),               // 110: longarm.v1.DesktopFrame
+	(*DesktopTile)(nil),                // 111: longarm.v1.DesktopTile
+	(*DesktopCursor)(nil),              // 112: longarm.v1.DesktopCursor
+	(*DesktopState)(nil),               // 113: longarm.v1.DesktopState
+	(*DesktopOptions)(nil),             // 114: longarm.v1.DesktopOptions
+	(*DesktopVirtualDisplay)(nil),      // 115: longarm.v1.DesktopVirtualDisplay
+	(*DesktopAudio)(nil),               // 116: longarm.v1.DesktopAudio
+	nil,                                // 117: longarm.v1.ExecRequest.EnvEntry
+	nil,                                // 118: longarm.v1.ExecRequest.SecretEnvEntry
+	nil,                                // 119: longarm.v1.JobSpec.EnvEntry
+	nil,                                // 120: longarm.v1.JobSpec.LabelsEntry
+	nil,                                // 121: longarm.v1.SubmitRequest.SecretEnvEntry
+	nil,                                // 122: longarm.v1.MetricsSnapshot.AgentsEntry
+	nil,                                // 123: longarm.v1.AttachOpen.EnvEntry
+	nil,                                // 124: longarm.v1.AttachOpen.SecretEnvEntry
+	nil,                                // 125: longarm.v1.StartSessionRequest.EnvEntry
+	nil,                                // 126: longarm.v1.StartSessionRequest.SecretEnvEntry
+	nil,                                // 127: longarm.v1.PrepareJobRequest.SecretEnvEntry
+	(*timestamppb.Timestamp)(nil),      // 128: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),        // 129: google.protobuf.Duration
 }
 var file_longarm_v1_longarm_proto_depIdxs = []int32{
-	127, // 0: longarm.v1.InfoResponse.started_at:type_name -> google.protobuf.Timestamp
+	128, // 0: longarm.v1.InfoResponse.started_at:type_name -> google.protobuf.Timestamp
 	5,   // 1: longarm.v1.InfoResponse.desktop:type_name -> longarm.v1.DesktopInfo
-	127, // 2: longarm.v1.DesktopInfo.os_installed:type_name -> google.protobuf.Timestamp
-	127, // 3: longarm.v1.DesktopInfo.last_remote_logon:type_name -> google.protobuf.Timestamp
-	127, // 4: longarm.v1.DesktopInfo.remote_logons:type_name -> google.protobuf.Timestamp
-	116, // 5: longarm.v1.ExecRequest.env:type_name -> longarm.v1.ExecRequest.EnvEntry
-	117, // 6: longarm.v1.ExecRequest.secret_env:type_name -> longarm.v1.ExecRequest.SecretEnvEntry
-	128, // 7: longarm.v1.ExecRequest.timeout:type_name -> google.protobuf.Duration
+	128, // 2: longarm.v1.DesktopInfo.os_installed:type_name -> google.protobuf.Timestamp
+	128, // 3: longarm.v1.DesktopInfo.last_remote_logon:type_name -> google.protobuf.Timestamp
+	128, // 4: longarm.v1.DesktopInfo.remote_logons:type_name -> google.protobuf.Timestamp
+	117, // 5: longarm.v1.ExecRequest.env:type_name -> longarm.v1.ExecRequest.EnvEntry
+	118, // 6: longarm.v1.ExecRequest.secret_env:type_name -> longarm.v1.ExecRequest.SecretEnvEntry
+	129, // 7: longarm.v1.ExecRequest.timeout:type_name -> google.protobuf.Duration
 	0,   // 8: longarm.v1.ExecRequest.output:type_name -> longarm.v1.OutputMode
 	6,   // 9: longarm.v1.ExecRequest.agent_auth:type_name -> longarm.v1.AgentAuth
-	128, // 10: longarm.v1.ExecResponse.duration:type_name -> google.protobuf.Duration
-	118, // 11: longarm.v1.JobSpec.env:type_name -> longarm.v1.JobSpec.EnvEntry
-	119, // 12: longarm.v1.JobSpec.labels:type_name -> longarm.v1.JobSpec.LabelsEntry
+	129, // 10: longarm.v1.ExecResponse.duration:type_name -> google.protobuf.Duration
+	119, // 11: longarm.v1.JobSpec.env:type_name -> longarm.v1.JobSpec.EnvEntry
+	120, // 12: longarm.v1.JobSpec.labels:type_name -> longarm.v1.JobSpec.LabelsEntry
 	12,  // 13: longarm.v1.JobSpec.workspace:type_name -> longarm.v1.JobWorkspace
 	10,  // 14: longarm.v1.JobSpec.steer:type_name -> longarm.v1.SteerSpec
-	127, // 15: longarm.v1.SteerState.updated_at:type_name -> google.protobuf.Timestamp
+	128, // 15: longarm.v1.SteerState.updated_at:type_name -> google.protobuf.Timestamp
 	9,   // 16: longarm.v1.SubmitRequest.spec:type_name -> longarm.v1.JobSpec
-	120, // 17: longarm.v1.SubmitRequest.secret_env:type_name -> longarm.v1.SubmitRequest.SecretEnvEntry
+	121, // 17: longarm.v1.SubmitRequest.secret_env:type_name -> longarm.v1.SubmitRequest.SecretEnvEntry
 	13,  // 18: longarm.v1.SubmitRequest.git_auth:type_name -> longarm.v1.GitAuth
 	6,   // 19: longarm.v1.SubmitRequest.agent_auth:type_name -> longarm.v1.AgentAuth
 	9,   // 20: longarm.v1.Job.spec:type_name -> longarm.v1.JobSpec
 	1,   // 21: longarm.v1.Job.state:type_name -> longarm.v1.JobState
-	127, // 22: longarm.v1.Job.created_at:type_name -> google.protobuf.Timestamp
-	127, // 23: longarm.v1.Job.started_at:type_name -> google.protobuf.Timestamp
-	127, // 24: longarm.v1.Job.ended_at:type_name -> google.protobuf.Timestamp
+	128, // 22: longarm.v1.Job.created_at:type_name -> google.protobuf.Timestamp
+	128, // 23: longarm.v1.Job.started_at:type_name -> google.protobuf.Timestamp
+	128, // 24: longarm.v1.Job.ended_at:type_name -> google.protobuf.Timestamp
 	11,  // 25: longarm.v1.Job.steer:type_name -> longarm.v1.SteerState
 	1,   // 26: longarm.v1.ListJobsRequest.states:type_name -> longarm.v1.JobState
 	15,  // 27: longarm.v1.ListJobsResponse.jobs:type_name -> longarm.v1.Job
-	127, // 28: longarm.v1.KillRequest.if_created_at:type_name -> google.protobuf.Timestamp
-	128, // 29: longarm.v1.MetricsStreamRequest.interval:type_name -> google.protobuf.Duration
-	127, // 30: longarm.v1.MetricsSnapshot.time:type_name -> google.protobuf.Timestamp
-	121, // 31: longarm.v1.MetricsSnapshot.agents:type_name -> longarm.v1.MetricsSnapshot.AgentsEntry
+	128, // 28: longarm.v1.KillRequest.if_created_at:type_name -> google.protobuf.Timestamp
+	129, // 29: longarm.v1.MetricsStreamRequest.interval:type_name -> google.protobuf.Duration
+	128, // 30: longarm.v1.MetricsSnapshot.time:type_name -> google.protobuf.Timestamp
+	122, // 31: longarm.v1.MetricsSnapshot.agents:type_name -> longarm.v1.MetricsSnapshot.AgentsEntry
 	25,  // 32: longarm.v1.MetricsSnapshot.top_cpu:type_name -> longarm.v1.ProcGroup
 	25,  // 33: longarm.v1.MetricsSnapshot.top_mem:type_name -> longarm.v1.ProcGroup
-	128, // 34: longarm.v1.GcRequest.keep:type_name -> google.protobuf.Duration
-	33,  // 35: longarm.v1.AttachInput.open:type_name -> longarm.v1.AttachOpen
-	34,  // 36: longarm.v1.AttachInput.resize:type_name -> longarm.v1.TermSize
-	122, // 37: longarm.v1.AttachOpen.env:type_name -> longarm.v1.AttachOpen.EnvEntry
-	123, // 38: longarm.v1.AttachOpen.secret_env:type_name -> longarm.v1.AttachOpen.SecretEnvEntry
-	34,  // 39: longarm.v1.AttachOpen.size:type_name -> longarm.v1.TermSize
+	129, // 34: longarm.v1.GcRequest.keep:type_name -> google.protobuf.Duration
+	34,  // 35: longarm.v1.AttachInput.open:type_name -> longarm.v1.AttachOpen
+	35,  // 36: longarm.v1.AttachInput.resize:type_name -> longarm.v1.TermSize
+	123, // 37: longarm.v1.AttachOpen.env:type_name -> longarm.v1.AttachOpen.EnvEntry
+	124, // 38: longarm.v1.AttachOpen.secret_env:type_name -> longarm.v1.AttachOpen.SecretEnvEntry
+	35,  // 39: longarm.v1.AttachOpen.size:type_name -> longarm.v1.TermSize
 	6,   // 40: longarm.v1.AttachOpen.agent_auth:type_name -> longarm.v1.AgentAuth
-	36,  // 41: longarm.v1.AttachOutput.started:type_name -> longarm.v1.AttachStarted
-	37,  // 42: longarm.v1.AttachStarted.session:type_name -> longarm.v1.Session
+	37,  // 41: longarm.v1.AttachOutput.started:type_name -> longarm.v1.AttachStarted
+	38,  // 42: longarm.v1.AttachStarted.session:type_name -> longarm.v1.Session
 	1,   // 43: longarm.v1.Session.state:type_name -> longarm.v1.JobState
-	127, // 44: longarm.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	127, // 45: longarm.v1.Session.ended_at:type_name -> google.protobuf.Timestamp
+	128, // 44: longarm.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	128, // 45: longarm.v1.Session.ended_at:type_name -> google.protobuf.Timestamp
 	12,  // 46: longarm.v1.Session.workspace:type_name -> longarm.v1.JobWorkspace
-	127, // 47: longarm.v1.Session.started_at:type_name -> google.protobuf.Timestamp
-	127, // 48: longarm.v1.Session.last_output:type_name -> google.protobuf.Timestamp
-	127, // 49: longarm.v1.Session.last_input:type_name -> google.protobuf.Timestamp
-	127, // 50: longarm.v1.Session.last_activity:type_name -> google.protobuf.Timestamp
-	124, // 51: longarm.v1.StartSessionRequest.env:type_name -> longarm.v1.StartSessionRequest.EnvEntry
-	125, // 52: longarm.v1.StartSessionRequest.secret_env:type_name -> longarm.v1.StartSessionRequest.SecretEnvEntry
-	34,  // 53: longarm.v1.StartSessionRequest.size:type_name -> longarm.v1.TermSize
+	128, // 47: longarm.v1.Session.started_at:type_name -> google.protobuf.Timestamp
+	128, // 48: longarm.v1.Session.last_output:type_name -> google.protobuf.Timestamp
+	128, // 49: longarm.v1.Session.last_input:type_name -> google.protobuf.Timestamp
+	128, // 50: longarm.v1.Session.last_activity:type_name -> google.protobuf.Timestamp
+	125, // 51: longarm.v1.StartSessionRequest.env:type_name -> longarm.v1.StartSessionRequest.EnvEntry
+	126, // 52: longarm.v1.StartSessionRequest.secret_env:type_name -> longarm.v1.StartSessionRequest.SecretEnvEntry
+	35,  // 53: longarm.v1.StartSessionRequest.size:type_name -> longarm.v1.TermSize
 	12,  // 54: longarm.v1.StartSessionRequest.workspace:type_name -> longarm.v1.JobWorkspace
 	13,  // 55: longarm.v1.StartSessionRequest.git_auth:type_name -> longarm.v1.GitAuth
 	6,   // 56: longarm.v1.StartSessionRequest.agent_auth:type_name -> longarm.v1.AgentAuth
-	128, // 57: longarm.v1.StopSessionRequest.grace:type_name -> google.protobuf.Duration
-	37,  // 58: longarm.v1.ListSessionsResponse.sessions:type_name -> longarm.v1.Session
-	92,  // 59: longarm.v1.ForwardFrame.grant:type_name -> longarm.v1.SignedPortLinkGrant
-	127, // 60: longarm.v1.FileInfo.mtime:type_name -> google.protobuf.Timestamp
-	49,  // 61: longarm.v1.FileListResponse.entries:type_name -> longarm.v1.FileInfo
-	55,  // 62: longarm.v1.FileWriteRequest.header:type_name -> longarm.v1.FileWriteHeader
-	127, // 63: longarm.v1.FileWriteHeader.mtime:type_name -> google.protobuf.Timestamp
+	129, // 57: longarm.v1.StopSessionRequest.grace:type_name -> google.protobuf.Duration
+	38,  // 58: longarm.v1.ListSessionsResponse.sessions:type_name -> longarm.v1.Session
+	93,  // 59: longarm.v1.ForwardFrame.grant:type_name -> longarm.v1.SignedPortLinkGrant
+	128, // 60: longarm.v1.FileInfo.mtime:type_name -> google.protobuf.Timestamp
+	50,  // 61: longarm.v1.FileListResponse.entries:type_name -> longarm.v1.FileInfo
+	56,  // 62: longarm.v1.FileWriteRequest.header:type_name -> longarm.v1.FileWriteHeader
+	128, // 63: longarm.v1.FileWriteHeader.mtime:type_name -> google.protobuf.Timestamp
 	13,  // 64: longarm.v1.PushHandoffRequest.git_auth:type_name -> longarm.v1.GitAuth
 	13,  // 65: longarm.v1.FetchRequest.git_auth:type_name -> longarm.v1.GitAuth
-	65,  // 66: longarm.v1.SyncChunk.header:type_name -> longarm.v1.SyncHeader
-	66,  // 67: longarm.v1.SyncChunk.data:type_name -> longarm.v1.SyncData
+	66,  // 66: longarm.v1.SyncChunk.header:type_name -> longarm.v1.SyncHeader
+	67,  // 67: longarm.v1.SyncChunk.data:type_name -> longarm.v1.SyncData
 	2,   // 68: longarm.v1.SyncData.part:type_name -> longarm.v1.SyncPart
-	128, // 69: longarm.v1.HandoffOfferRequest.ttl:type_name -> google.protobuf.Duration
-	65,  // 70: longarm.v1.HandoffPullRequest.header:type_name -> longarm.v1.SyncHeader
-	81,  // 71: longarm.v1.SpeedSourceRequest.grant:type_name -> longarm.v1.CopyGrant
-	128, // 72: longarm.v1.SpeedSourceRequest.duration:type_name -> google.protobuf.Duration
-	81,  // 73: longarm.v1.SpeedSinkChunk.grant:type_name -> longarm.v1.CopyGrant
-	128, // 74: longarm.v1.SpeedSinkResponse.took:type_name -> google.protobuf.Duration
-	81,  // 75: longarm.v1.CopySpeedRequest.grant:type_name -> longarm.v1.CopyGrant
-	128, // 76: longarm.v1.CopySpeedRequest.duration:type_name -> google.protobuf.Duration
-	128, // 77: longarm.v1.SpeedResult.rtt:type_name -> google.protobuf.Duration
-	128, // 78: longarm.v1.CopyOfferRequest.ttl:type_name -> google.protobuf.Duration
-	49,  // 79: longarm.v1.CopyOfferResponse.root:type_name -> longarm.v1.FileInfo
-	81,  // 80: longarm.v1.CopyListRequest.grant:type_name -> longarm.v1.CopyGrant
-	81,  // 81: longarm.v1.CopyStatRequest.grant:type_name -> longarm.v1.CopyGrant
-	81,  // 82: longarm.v1.CopyReadRequest.grant:type_name -> longarm.v1.CopyGrant
-	81,  // 83: longarm.v1.CopyPullRequest.grant:type_name -> longarm.v1.CopyGrant
+	129, // 69: longarm.v1.HandoffOfferRequest.ttl:type_name -> google.protobuf.Duration
+	66,  // 70: longarm.v1.HandoffPullRequest.header:type_name -> longarm.v1.SyncHeader
+	82,  // 71: longarm.v1.SpeedSourceRequest.grant:type_name -> longarm.v1.CopyGrant
+	129, // 72: longarm.v1.SpeedSourceRequest.duration:type_name -> google.protobuf.Duration
+	82,  // 73: longarm.v1.SpeedSinkChunk.grant:type_name -> longarm.v1.CopyGrant
+	129, // 74: longarm.v1.SpeedSinkResponse.took:type_name -> google.protobuf.Duration
+	82,  // 75: longarm.v1.CopySpeedRequest.grant:type_name -> longarm.v1.CopyGrant
+	129, // 76: longarm.v1.CopySpeedRequest.duration:type_name -> google.protobuf.Duration
+	129, // 77: longarm.v1.SpeedResult.rtt:type_name -> google.protobuf.Duration
+	129, // 78: longarm.v1.CopyOfferRequest.ttl:type_name -> google.protobuf.Duration
+	50,  // 79: longarm.v1.CopyOfferResponse.root:type_name -> longarm.v1.FileInfo
+	82,  // 80: longarm.v1.CopyListRequest.grant:type_name -> longarm.v1.CopyGrant
+	82,  // 81: longarm.v1.CopyStatRequest.grant:type_name -> longarm.v1.CopyGrant
+	82,  // 82: longarm.v1.CopyReadRequest.grant:type_name -> longarm.v1.CopyGrant
+	82,  // 83: longarm.v1.CopyPullRequest.grant:type_name -> longarm.v1.CopyGrant
 	12,  // 84: longarm.v1.PrepareJobRequest.workspace:type_name -> longarm.v1.JobWorkspace
-	126, // 85: longarm.v1.PrepareJobRequest.secret_env:type_name -> longarm.v1.PrepareJobRequest.SecretEnvEntry
+	127, // 85: longarm.v1.PrepareJobRequest.secret_env:type_name -> longarm.v1.PrepareJobRequest.SecretEnvEntry
 	13,  // 86: longarm.v1.PrepareJobRequest.git_auth:type_name -> longarm.v1.GitAuth
-	127, // 87: longarm.v1.MachineUpdateEvent.at:type_name -> google.protobuf.Timestamp
-	127, // 88: longarm.v1.MachineUpdateEvent.last_at:type_name -> google.protobuf.Timestamp
-	98,  // 89: longarm.v1.DesktopDisplaysResponse.displays:type_name -> longarm.v1.DesktopDisplay
-	102, // 90: longarm.v1.DesktopClientMessage.start:type_name -> longarm.v1.DesktopStart
-	103, // 91: longarm.v1.DesktopClientMessage.input:type_name -> longarm.v1.DesktopInput
-	113, // 92: longarm.v1.DesktopClientMessage.options:type_name -> longarm.v1.DesktopOptions
-	115, // 93: longarm.v1.DesktopClientMessage.microphone:type_name -> longarm.v1.DesktopAudio
-	114, // 94: longarm.v1.DesktopClientMessage.virtual_display:type_name -> longarm.v1.DesktopVirtualDisplay
-	101, // 95: longarm.v1.DesktopClientMessage.quality:type_name -> longarm.v1.DesktopQuality
-	113, // 96: longarm.v1.DesktopStart.options:type_name -> longarm.v1.DesktopOptions
-	101, // 97: longarm.v1.DesktopStart.quality:type_name -> longarm.v1.DesktopQuality
-	104, // 98: longarm.v1.DesktopInput.mouse:type_name -> longarm.v1.DesktopMouse
-	105, // 99: longarm.v1.DesktopInput.key:type_name -> longarm.v1.DesktopKey
-	107, // 100: longarm.v1.DesktopServerMessage.started:type_name -> longarm.v1.DesktopStarted
-	109, // 101: longarm.v1.DesktopServerMessage.frame:type_name -> longarm.v1.DesktopFrame
-	111, // 102: longarm.v1.DesktopServerMessage.cursor:type_name -> longarm.v1.DesktopCursor
-	112, // 103: longarm.v1.DesktopServerMessage.state:type_name -> longarm.v1.DesktopState
-	115, // 104: longarm.v1.DesktopServerMessage.sound:type_name -> longarm.v1.DesktopAudio
-	98,  // 105: longarm.v1.DesktopStarted.display:type_name -> longarm.v1.DesktopDisplay
-	98,  // 106: longarm.v1.DesktopStarted.displays:type_name -> longarm.v1.DesktopDisplay
-	108, // 107: longarm.v1.DesktopStarted.sessions:type_name -> longarm.v1.DesktopSession
-	127, // 108: longarm.v1.DesktopFrame.captured:type_name -> google.protobuf.Timestamp
-	110, // 109: longarm.v1.DesktopFrame.tiles:type_name -> longarm.v1.DesktopTile
-	113, // 110: longarm.v1.DesktopState.options:type_name -> longarm.v1.DesktopOptions
+	128, // 87: longarm.v1.MachineUpdateEvent.at:type_name -> google.protobuf.Timestamp
+	128, // 88: longarm.v1.MachineUpdateEvent.last_at:type_name -> google.protobuf.Timestamp
+	99,  // 89: longarm.v1.DesktopDisplaysResponse.displays:type_name -> longarm.v1.DesktopDisplay
+	103, // 90: longarm.v1.DesktopClientMessage.start:type_name -> longarm.v1.DesktopStart
+	104, // 91: longarm.v1.DesktopClientMessage.input:type_name -> longarm.v1.DesktopInput
+	114, // 92: longarm.v1.DesktopClientMessage.options:type_name -> longarm.v1.DesktopOptions
+	116, // 93: longarm.v1.DesktopClientMessage.microphone:type_name -> longarm.v1.DesktopAudio
+	115, // 94: longarm.v1.DesktopClientMessage.virtual_display:type_name -> longarm.v1.DesktopVirtualDisplay
+	102, // 95: longarm.v1.DesktopClientMessage.quality:type_name -> longarm.v1.DesktopQuality
+	114, // 96: longarm.v1.DesktopStart.options:type_name -> longarm.v1.DesktopOptions
+	102, // 97: longarm.v1.DesktopStart.quality:type_name -> longarm.v1.DesktopQuality
+	105, // 98: longarm.v1.DesktopInput.mouse:type_name -> longarm.v1.DesktopMouse
+	106, // 99: longarm.v1.DesktopInput.key:type_name -> longarm.v1.DesktopKey
+	108, // 100: longarm.v1.DesktopServerMessage.started:type_name -> longarm.v1.DesktopStarted
+	110, // 101: longarm.v1.DesktopServerMessage.frame:type_name -> longarm.v1.DesktopFrame
+	112, // 102: longarm.v1.DesktopServerMessage.cursor:type_name -> longarm.v1.DesktopCursor
+	113, // 103: longarm.v1.DesktopServerMessage.state:type_name -> longarm.v1.DesktopState
+	116, // 104: longarm.v1.DesktopServerMessage.sound:type_name -> longarm.v1.DesktopAudio
+	99,  // 105: longarm.v1.DesktopStarted.display:type_name -> longarm.v1.DesktopDisplay
+	99,  // 106: longarm.v1.DesktopStarted.displays:type_name -> longarm.v1.DesktopDisplay
+	109, // 107: longarm.v1.DesktopStarted.sessions:type_name -> longarm.v1.DesktopSession
+	128, // 108: longarm.v1.DesktopFrame.captured:type_name -> google.protobuf.Timestamp
+	111, // 109: longarm.v1.DesktopFrame.tiles:type_name -> longarm.v1.DesktopTile
+	114, // 110: longarm.v1.DesktopState.options:type_name -> longarm.v1.DesktopOptions
 	26,  // 111: longarm.v1.MetricsSnapshot.AgentsEntry.value:type_name -> longarm.v1.AgentStat
 	3,   // 112: longarm.v1.Node.Info:input_type -> longarm.v1.InfoRequest
 	7,   // 113: longarm.v1.Exec.Run:input_type -> longarm.v1.ExecRequest
@@ -10051,100 +10128,102 @@ var file_longarm_v1_longarm_proto_depIdxs = []int32{
 	24,  // 121: longarm.v1.Metrics.Stream:input_type -> longarm.v1.MetricsStreamRequest
 	28,  // 122: longarm.v1.Admin.Shutdown:input_type -> longarm.v1.ShutdownRequest
 	30,  // 123: longarm.v1.Admin.Gc:input_type -> longarm.v1.GcRequest
-	32,  // 124: longarm.v1.Sessions.Attach:input_type -> longarm.v1.AttachInput
-	43,  // 125: longarm.v1.Sessions.List:input_type -> longarm.v1.ListSessionsRequest
-	45,  // 126: longarm.v1.Sessions.Kill:input_type -> longarm.v1.KillSessionRequest
+	33,  // 124: longarm.v1.Sessions.Attach:input_type -> longarm.v1.AttachInput
+	44,  // 125: longarm.v1.Sessions.List:input_type -> longarm.v1.ListSessionsRequest
+	46,  // 126: longarm.v1.Sessions.Kill:input_type -> longarm.v1.KillSessionRequest
 	19,  // 127: longarm.v1.Sessions.Logs:input_type -> longarm.v1.LogsRequest
-	38,  // 128: longarm.v1.Sessions.Start:input_type -> longarm.v1.StartSessionRequest
-	39,  // 129: longarm.v1.Sessions.Get:input_type -> longarm.v1.GetSessionRequest
-	40,  // 130: longarm.v1.Sessions.Send:input_type -> longarm.v1.SendSessionRequest
-	42,  // 131: longarm.v1.Sessions.Stop:input_type -> longarm.v1.StopSessionRequest
-	46,  // 132: longarm.v1.Forward.Open:input_type -> longarm.v1.ForwardFrame
-	46,  // 133: longarm.v1.Forward.Ssh:input_type -> longarm.v1.ForwardFrame
-	48,  // 134: longarm.v1.Files.Stat:input_type -> longarm.v1.FileStatRequest
-	50,  // 135: longarm.v1.Files.List:input_type -> longarm.v1.FileListRequest
-	52,  // 136: longarm.v1.Files.Read:input_type -> longarm.v1.FileReadRequest
-	54,  // 137: longarm.v1.Files.Write:input_type -> longarm.v1.FileWriteRequest
-	57,  // 138: longarm.v1.Files.Mkdir:input_type -> longarm.v1.MkdirRequest
-	47,  // 139: longarm.v1.Files.Tail:input_type -> longarm.v1.FileTailRequest
-	62,  // 140: longarm.v1.Workspace.Refs:input_type -> longarm.v1.RefsRequest
-	64,  // 141: longarm.v1.Workspace.Sync:input_type -> longarm.v1.SyncChunk
-	60,  // 142: longarm.v1.Workspace.Fetch:input_type -> longarm.v1.FetchRequest
-	58,  // 143: longarm.v1.Workspace.PushHandoff:input_type -> longarm.v1.PushHandoffRequest
-	68,  // 144: longarm.v1.Handoff.Offer:input_type -> longarm.v1.HandoffOfferRequest
-	70,  // 145: longarm.v1.Handoff.Fetch:input_type -> longarm.v1.HandoffFetchRequest
-	71,  // 146: longarm.v1.Handoff.Pull:input_type -> longarm.v1.HandoffPullRequest
-	77,  // 147: longarm.v1.Copy.Offer:input_type -> longarm.v1.CopyOfferRequest
-	79,  // 148: longarm.v1.Copy.Revoke:input_type -> longarm.v1.CopyRevokeRequest
-	82,  // 149: longarm.v1.Copy.List:input_type -> longarm.v1.CopyListRequest
-	83,  // 150: longarm.v1.Copy.Stat:input_type -> longarm.v1.CopyStatRequest
-	84,  // 151: longarm.v1.Copy.Read:input_type -> longarm.v1.CopyReadRequest
-	85,  // 152: longarm.v1.Copy.Pull:input_type -> longarm.v1.CopyPullRequest
-	72,  // 153: longarm.v1.Copy.Source:input_type -> longarm.v1.SpeedSourceRequest
-	73,  // 154: longarm.v1.Copy.Sink:input_type -> longarm.v1.SpeedSinkChunk
-	75,  // 155: longarm.v1.Copy.Speed:input_type -> longarm.v1.CopySpeedRequest
-	87,  // 156: longarm.v1.UserHelper.PrepareJob:input_type -> longarm.v1.PrepareJobRequest
-	89,  // 157: longarm.v1.UserHelper.Prune:input_type -> longarm.v1.PruneRequest
-	46,  // 158: longarm.v1.LinkTunnel.Dial:input_type -> longarm.v1.ForwardFrame
-	93,  // 159: longarm.v1.MachineUpdate.Start:input_type -> longarm.v1.MachineUpdateRequest
-	94,  // 160: longarm.v1.MachineUpdate.Status:input_type -> longarm.v1.MachineUpdateStatusRequest
-	95,  // 161: longarm.v1.MachineUpdate.SetAuto:input_type -> longarm.v1.MachineUpdateAutoRequest
-	97,  // 162: longarm.v1.RemoteDesktop.Displays:input_type -> longarm.v1.DesktopDisplaysRequest
-	100, // 163: longarm.v1.RemoteDesktop.Stream:input_type -> longarm.v1.DesktopClientMessage
-	4,   // 164: longarm.v1.Node.Info:output_type -> longarm.v1.InfoResponse
-	8,   // 165: longarm.v1.Exec.Run:output_type -> longarm.v1.ExecResponse
-	15,  // 166: longarm.v1.Jobs.Submit:output_type -> longarm.v1.Job
-	15,  // 167: longarm.v1.Jobs.Get:output_type -> longarm.v1.Job
-	18,  // 168: longarm.v1.Jobs.List:output_type -> longarm.v1.ListJobsResponse
-	20,  // 169: longarm.v1.Jobs.Logs:output_type -> longarm.v1.LogChunk
-	15,  // 170: longarm.v1.Jobs.Wait:output_type -> longarm.v1.Job
-	15,  // 171: longarm.v1.Jobs.Kill:output_type -> longarm.v1.Job
-	27,  // 172: longarm.v1.Metrics.Snapshot:output_type -> longarm.v1.MetricsSnapshot
-	27,  // 173: longarm.v1.Metrics.Stream:output_type -> longarm.v1.MetricsSnapshot
-	29,  // 174: longarm.v1.Admin.Shutdown:output_type -> longarm.v1.ShutdownResponse
-	31,  // 175: longarm.v1.Admin.Gc:output_type -> longarm.v1.GcResponse
-	35,  // 176: longarm.v1.Sessions.Attach:output_type -> longarm.v1.AttachOutput
-	44,  // 177: longarm.v1.Sessions.List:output_type -> longarm.v1.ListSessionsResponse
-	37,  // 178: longarm.v1.Sessions.Kill:output_type -> longarm.v1.Session
-	20,  // 179: longarm.v1.Sessions.Logs:output_type -> longarm.v1.LogChunk
-	36,  // 180: longarm.v1.Sessions.Start:output_type -> longarm.v1.AttachStarted
-	37,  // 181: longarm.v1.Sessions.Get:output_type -> longarm.v1.Session
-	41,  // 182: longarm.v1.Sessions.Send:output_type -> longarm.v1.SendSessionResponse
-	37,  // 183: longarm.v1.Sessions.Stop:output_type -> longarm.v1.Session
-	46,  // 184: longarm.v1.Forward.Open:output_type -> longarm.v1.ForwardFrame
-	46,  // 185: longarm.v1.Forward.Ssh:output_type -> longarm.v1.ForwardFrame
-	49,  // 186: longarm.v1.Files.Stat:output_type -> longarm.v1.FileInfo
-	51,  // 187: longarm.v1.Files.List:output_type -> longarm.v1.FileListResponse
-	53,  // 188: longarm.v1.Files.Read:output_type -> longarm.v1.FileChunk
-	56,  // 189: longarm.v1.Files.Write:output_type -> longarm.v1.FileWriteResult
-	49,  // 190: longarm.v1.Files.Mkdir:output_type -> longarm.v1.FileInfo
-	53,  // 191: longarm.v1.Files.Tail:output_type -> longarm.v1.FileChunk
-	63,  // 192: longarm.v1.Workspace.Refs:output_type -> longarm.v1.RefsResponse
-	67,  // 193: longarm.v1.Workspace.Sync:output_type -> longarm.v1.SyncResult
-	61,  // 194: longarm.v1.Workspace.Fetch:output_type -> longarm.v1.FetchResponse
-	59,  // 195: longarm.v1.Workspace.PushHandoff:output_type -> longarm.v1.PushHandoffResponse
-	69,  // 196: longarm.v1.Handoff.Offer:output_type -> longarm.v1.HandoffOfferResponse
-	53,  // 197: longarm.v1.Handoff.Fetch:output_type -> longarm.v1.FileChunk
-	67,  // 198: longarm.v1.Handoff.Pull:output_type -> longarm.v1.SyncResult
-	78,  // 199: longarm.v1.Copy.Offer:output_type -> longarm.v1.CopyOfferResponse
-	80,  // 200: longarm.v1.Copy.Revoke:output_type -> longarm.v1.CopyRevokeResponse
-	51,  // 201: longarm.v1.Copy.List:output_type -> longarm.v1.FileListResponse
-	49,  // 202: longarm.v1.Copy.Stat:output_type -> longarm.v1.FileInfo
-	53,  // 203: longarm.v1.Copy.Read:output_type -> longarm.v1.FileChunk
-	86,  // 204: longarm.v1.Copy.Pull:output_type -> longarm.v1.CopyProgress
-	53,  // 205: longarm.v1.Copy.Source:output_type -> longarm.v1.FileChunk
-	74,  // 206: longarm.v1.Copy.Sink:output_type -> longarm.v1.SpeedSinkResponse
-	76,  // 207: longarm.v1.Copy.Speed:output_type -> longarm.v1.SpeedResult
-	88,  // 208: longarm.v1.UserHelper.PrepareJob:output_type -> longarm.v1.PrepareJobOutput
-	90,  // 209: longarm.v1.UserHelper.Prune:output_type -> longarm.v1.PruneResponse
-	46,  // 210: longarm.v1.LinkTunnel.Dial:output_type -> longarm.v1.ForwardFrame
-	96,  // 211: longarm.v1.MachineUpdate.Start:output_type -> longarm.v1.MachineUpdateEvent
-	96,  // 212: longarm.v1.MachineUpdate.Status:output_type -> longarm.v1.MachineUpdateEvent
-	96,  // 213: longarm.v1.MachineUpdate.SetAuto:output_type -> longarm.v1.MachineUpdateEvent
-	99,  // 214: longarm.v1.RemoteDesktop.Displays:output_type -> longarm.v1.DesktopDisplaysResponse
-	106, // 215: longarm.v1.RemoteDesktop.Stream:output_type -> longarm.v1.DesktopServerMessage
-	164, // [164:216] is the sub-list for method output_type
-	112, // [112:164] is the sub-list for method input_type
+	39,  // 128: longarm.v1.Sessions.Start:input_type -> longarm.v1.StartSessionRequest
+	40,  // 129: longarm.v1.Sessions.Get:input_type -> longarm.v1.GetSessionRequest
+	41,  // 130: longarm.v1.Sessions.Send:input_type -> longarm.v1.SendSessionRequest
+	43,  // 131: longarm.v1.Sessions.Stop:input_type -> longarm.v1.StopSessionRequest
+	32,  // 132: longarm.v1.Sessions.SetTitle:input_type -> longarm.v1.SetSessionTitleRequest
+	47,  // 133: longarm.v1.Forward.Open:input_type -> longarm.v1.ForwardFrame
+	47,  // 134: longarm.v1.Forward.Ssh:input_type -> longarm.v1.ForwardFrame
+	49,  // 135: longarm.v1.Files.Stat:input_type -> longarm.v1.FileStatRequest
+	51,  // 136: longarm.v1.Files.List:input_type -> longarm.v1.FileListRequest
+	53,  // 137: longarm.v1.Files.Read:input_type -> longarm.v1.FileReadRequest
+	55,  // 138: longarm.v1.Files.Write:input_type -> longarm.v1.FileWriteRequest
+	58,  // 139: longarm.v1.Files.Mkdir:input_type -> longarm.v1.MkdirRequest
+	48,  // 140: longarm.v1.Files.Tail:input_type -> longarm.v1.FileTailRequest
+	63,  // 141: longarm.v1.Workspace.Refs:input_type -> longarm.v1.RefsRequest
+	65,  // 142: longarm.v1.Workspace.Sync:input_type -> longarm.v1.SyncChunk
+	61,  // 143: longarm.v1.Workspace.Fetch:input_type -> longarm.v1.FetchRequest
+	59,  // 144: longarm.v1.Workspace.PushHandoff:input_type -> longarm.v1.PushHandoffRequest
+	69,  // 145: longarm.v1.Handoff.Offer:input_type -> longarm.v1.HandoffOfferRequest
+	71,  // 146: longarm.v1.Handoff.Fetch:input_type -> longarm.v1.HandoffFetchRequest
+	72,  // 147: longarm.v1.Handoff.Pull:input_type -> longarm.v1.HandoffPullRequest
+	78,  // 148: longarm.v1.Copy.Offer:input_type -> longarm.v1.CopyOfferRequest
+	80,  // 149: longarm.v1.Copy.Revoke:input_type -> longarm.v1.CopyRevokeRequest
+	83,  // 150: longarm.v1.Copy.List:input_type -> longarm.v1.CopyListRequest
+	84,  // 151: longarm.v1.Copy.Stat:input_type -> longarm.v1.CopyStatRequest
+	85,  // 152: longarm.v1.Copy.Read:input_type -> longarm.v1.CopyReadRequest
+	86,  // 153: longarm.v1.Copy.Pull:input_type -> longarm.v1.CopyPullRequest
+	73,  // 154: longarm.v1.Copy.Source:input_type -> longarm.v1.SpeedSourceRequest
+	74,  // 155: longarm.v1.Copy.Sink:input_type -> longarm.v1.SpeedSinkChunk
+	76,  // 156: longarm.v1.Copy.Speed:input_type -> longarm.v1.CopySpeedRequest
+	88,  // 157: longarm.v1.UserHelper.PrepareJob:input_type -> longarm.v1.PrepareJobRequest
+	90,  // 158: longarm.v1.UserHelper.Prune:input_type -> longarm.v1.PruneRequest
+	47,  // 159: longarm.v1.LinkTunnel.Dial:input_type -> longarm.v1.ForwardFrame
+	94,  // 160: longarm.v1.MachineUpdate.Start:input_type -> longarm.v1.MachineUpdateRequest
+	95,  // 161: longarm.v1.MachineUpdate.Status:input_type -> longarm.v1.MachineUpdateStatusRequest
+	96,  // 162: longarm.v1.MachineUpdate.SetAuto:input_type -> longarm.v1.MachineUpdateAutoRequest
+	98,  // 163: longarm.v1.RemoteDesktop.Displays:input_type -> longarm.v1.DesktopDisplaysRequest
+	101, // 164: longarm.v1.RemoteDesktop.Stream:input_type -> longarm.v1.DesktopClientMessage
+	4,   // 165: longarm.v1.Node.Info:output_type -> longarm.v1.InfoResponse
+	8,   // 166: longarm.v1.Exec.Run:output_type -> longarm.v1.ExecResponse
+	15,  // 167: longarm.v1.Jobs.Submit:output_type -> longarm.v1.Job
+	15,  // 168: longarm.v1.Jobs.Get:output_type -> longarm.v1.Job
+	18,  // 169: longarm.v1.Jobs.List:output_type -> longarm.v1.ListJobsResponse
+	20,  // 170: longarm.v1.Jobs.Logs:output_type -> longarm.v1.LogChunk
+	15,  // 171: longarm.v1.Jobs.Wait:output_type -> longarm.v1.Job
+	15,  // 172: longarm.v1.Jobs.Kill:output_type -> longarm.v1.Job
+	27,  // 173: longarm.v1.Metrics.Snapshot:output_type -> longarm.v1.MetricsSnapshot
+	27,  // 174: longarm.v1.Metrics.Stream:output_type -> longarm.v1.MetricsSnapshot
+	29,  // 175: longarm.v1.Admin.Shutdown:output_type -> longarm.v1.ShutdownResponse
+	31,  // 176: longarm.v1.Admin.Gc:output_type -> longarm.v1.GcResponse
+	36,  // 177: longarm.v1.Sessions.Attach:output_type -> longarm.v1.AttachOutput
+	45,  // 178: longarm.v1.Sessions.List:output_type -> longarm.v1.ListSessionsResponse
+	38,  // 179: longarm.v1.Sessions.Kill:output_type -> longarm.v1.Session
+	20,  // 180: longarm.v1.Sessions.Logs:output_type -> longarm.v1.LogChunk
+	37,  // 181: longarm.v1.Sessions.Start:output_type -> longarm.v1.AttachStarted
+	38,  // 182: longarm.v1.Sessions.Get:output_type -> longarm.v1.Session
+	42,  // 183: longarm.v1.Sessions.Send:output_type -> longarm.v1.SendSessionResponse
+	38,  // 184: longarm.v1.Sessions.Stop:output_type -> longarm.v1.Session
+	38,  // 185: longarm.v1.Sessions.SetTitle:output_type -> longarm.v1.Session
+	47,  // 186: longarm.v1.Forward.Open:output_type -> longarm.v1.ForwardFrame
+	47,  // 187: longarm.v1.Forward.Ssh:output_type -> longarm.v1.ForwardFrame
+	50,  // 188: longarm.v1.Files.Stat:output_type -> longarm.v1.FileInfo
+	52,  // 189: longarm.v1.Files.List:output_type -> longarm.v1.FileListResponse
+	54,  // 190: longarm.v1.Files.Read:output_type -> longarm.v1.FileChunk
+	57,  // 191: longarm.v1.Files.Write:output_type -> longarm.v1.FileWriteResult
+	50,  // 192: longarm.v1.Files.Mkdir:output_type -> longarm.v1.FileInfo
+	54,  // 193: longarm.v1.Files.Tail:output_type -> longarm.v1.FileChunk
+	64,  // 194: longarm.v1.Workspace.Refs:output_type -> longarm.v1.RefsResponse
+	68,  // 195: longarm.v1.Workspace.Sync:output_type -> longarm.v1.SyncResult
+	62,  // 196: longarm.v1.Workspace.Fetch:output_type -> longarm.v1.FetchResponse
+	60,  // 197: longarm.v1.Workspace.PushHandoff:output_type -> longarm.v1.PushHandoffResponse
+	70,  // 198: longarm.v1.Handoff.Offer:output_type -> longarm.v1.HandoffOfferResponse
+	54,  // 199: longarm.v1.Handoff.Fetch:output_type -> longarm.v1.FileChunk
+	68,  // 200: longarm.v1.Handoff.Pull:output_type -> longarm.v1.SyncResult
+	79,  // 201: longarm.v1.Copy.Offer:output_type -> longarm.v1.CopyOfferResponse
+	81,  // 202: longarm.v1.Copy.Revoke:output_type -> longarm.v1.CopyRevokeResponse
+	52,  // 203: longarm.v1.Copy.List:output_type -> longarm.v1.FileListResponse
+	50,  // 204: longarm.v1.Copy.Stat:output_type -> longarm.v1.FileInfo
+	54,  // 205: longarm.v1.Copy.Read:output_type -> longarm.v1.FileChunk
+	87,  // 206: longarm.v1.Copy.Pull:output_type -> longarm.v1.CopyProgress
+	54,  // 207: longarm.v1.Copy.Source:output_type -> longarm.v1.FileChunk
+	75,  // 208: longarm.v1.Copy.Sink:output_type -> longarm.v1.SpeedSinkResponse
+	77,  // 209: longarm.v1.Copy.Speed:output_type -> longarm.v1.SpeedResult
+	89,  // 210: longarm.v1.UserHelper.PrepareJob:output_type -> longarm.v1.PrepareJobOutput
+	91,  // 211: longarm.v1.UserHelper.Prune:output_type -> longarm.v1.PruneResponse
+	47,  // 212: longarm.v1.LinkTunnel.Dial:output_type -> longarm.v1.ForwardFrame
+	97,  // 213: longarm.v1.MachineUpdate.Start:output_type -> longarm.v1.MachineUpdateEvent
+	97,  // 214: longarm.v1.MachineUpdate.Status:output_type -> longarm.v1.MachineUpdateEvent
+	97,  // 215: longarm.v1.MachineUpdate.SetAuto:output_type -> longarm.v1.MachineUpdateEvent
+	100, // 216: longarm.v1.RemoteDesktop.Displays:output_type -> longarm.v1.DesktopDisplaysResponse
+	107, // 217: longarm.v1.RemoteDesktop.Stream:output_type -> longarm.v1.DesktopServerMessage
+	165, // [165:218] is the sub-list for method output_type
+	112, // [112:165] is the sub-list for method input_type
 	112, // [112:112] is the sub-list for extension type_name
 	112, // [112:112] is the sub-list for extension extendee
 	0,   // [0:112] is the sub-list for field type_name
@@ -10155,28 +10234,28 @@ func file_longarm_v1_longarm_proto_init() {
 	if File_longarm_v1_longarm_proto != nil {
 		return
 	}
-	file_longarm_v1_longarm_proto_msgTypes[29].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[30].OneofWrappers = []any{
 		(*AttachInput_Open)(nil),
 		(*AttachInput_Data)(nil),
 		(*AttachInput_Resize)(nil),
 		(*AttachInput_Detach)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[32].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[33].OneofWrappers = []any{
 		(*AttachOutput_Started)(nil),
 		(*AttachOutput_Data)(nil),
 		(*AttachOutput_ExitCode)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[34].OneofWrappers = []any{}
-	file_longarm_v1_longarm_proto_msgTypes[37].OneofWrappers = []any{}
-	file_longarm_v1_longarm_proto_msgTypes[51].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[35].OneofWrappers = []any{}
+	file_longarm_v1_longarm_proto_msgTypes[38].OneofWrappers = []any{}
+	file_longarm_v1_longarm_proto_msgTypes[52].OneofWrappers = []any{
 		(*FileWriteRequest_Header)(nil),
 		(*FileWriteRequest_Data)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[61].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[62].OneofWrappers = []any{
 		(*SyncChunk_Header)(nil),
 		(*SyncChunk_Data)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[97].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[98].OneofWrappers = []any{
 		(*DesktopClientMessage_Start)(nil),
 		(*DesktopClientMessage_Input)(nil),
 		(*DesktopClientMessage_Ack)(nil),
@@ -10189,13 +10268,13 @@ func file_longarm_v1_longarm_proto_init() {
 		(*DesktopClientMessage_VirtualDisplay)(nil),
 		(*DesktopClientMessage_Quality)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[100].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[101].OneofWrappers = []any{
 		(*DesktopInput_Mouse)(nil),
 		(*DesktopInput_Key)(nil),
 		(*DesktopInput_Text)(nil),
 		(*DesktopInput_SecureAttention)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[103].OneofWrappers = []any{
+	file_longarm_v1_longarm_proto_msgTypes[104].OneofWrappers = []any{
 		(*DesktopServerMessage_Started)(nil),
 		(*DesktopServerMessage_Frame)(nil),
 		(*DesktopServerMessage_Cursor)(nil),
@@ -10203,14 +10282,14 @@ func file_longarm_v1_longarm_proto_init() {
 		(*DesktopServerMessage_State)(nil),
 		(*DesktopServerMessage_Sound)(nil),
 	}
-	file_longarm_v1_longarm_proto_msgTypes[110].OneofWrappers = []any{}
+	file_longarm_v1_longarm_proto_msgTypes[111].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_longarm_v1_longarm_proto_rawDesc), len(file_longarm_v1_longarm_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   124,
+			NumMessages:   125,
 			NumExtensions: 0,
 			NumServices:   15,
 		},

@@ -100,6 +100,8 @@ export interface LongarmSession {
   attached?: number
   input_seq?: string | number
   owner?: string
+  /** a name to show, set by its users (Sessions.SetTitle); the name stays its address */
+  title?: string
 }
 
 /** POST /v1/workers/{worker}/sessions */

@@ -63,6 +63,9 @@ export const mobileApi = {
   sessions: (w: string) => get<{ sessions?: LongarmSession[] }>(sessions(w)).then((r) => r.sessions ?? []),
   start: (w: string, req: StartSession) => post<LongarmSession>(sessions(w), req),
   stop: (w: string, name: string) => post<LongarmSession>(`${sessions(w)}/${enc(name)}/stop`, {}),
+  session: (w: string, name: string) => get<LongarmSession>(`${sessions(w)}/${enc(name)}`),
+  /** the name the session shows ("": its name again) - kept by the worker */
+  setTitle: (w: string, name: string, title: string) => post<LongarmSession>(`${sessions(w)}/${enc(name)}/title`, { title }),
 }
 
 /** The native side's actions (the LongarmCore plugin catches these URLs); "" when the app has none. */

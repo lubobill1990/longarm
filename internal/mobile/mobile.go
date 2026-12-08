@@ -177,6 +177,7 @@ func (c *Core) routes() http.Handler {
 	api.HandleFunc("POST "+v1, c.startSession)
 	api.HandleFunc("GET "+v1+"/{name}", c.getSession)
 	api.HandleFunc("POST "+v1+"/{name}/stop", c.stopSession)
+	api.HandleFunc("POST "+v1+"/{name}/title", c.titleSession)
 	api.HandleFunc("GET "+v1+"/{name}/attach", c.attach)
 	authed := c.auth(api)
 	files := webui.Handler("/mapi/", "/local/")
@@ -493,6 +494,25 @@ func (c *Core) startSession(w http.ResponseWriter, r *http.Request) {
 func (c *Core) stopSession(w http.ResponseWriter, r *http.Request) {
 	m, err := c.sessionsCall(r, func(ctx context.Context, sc pb.SessionsClient) (proto.Message, error) {
 		return sc.Stop(ctx, &pb.StopSessionRequest{Name: r.PathValue("name"), Grace: durationpb.New(10 * time.Second)})
+	})
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	writeProto(w, http.StatusOK, m)
+}
+
+// titleSession: POST .../sessions/{name}/title {"title"} - the name it shows ("": none).
+func (c *Core) titleSession(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&req); err != nil {
+		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	m, err := c.sessionsCall(r, func(ctx context.Context, sc pb.SessionsClient) (proto.Message, error) {
+		return sc.SetTitle(ctx, &pb.SetSessionTitleRequest{Name: r.PathValue("name"), Title: req.Title})
 	})
 	if err != nil {
 		httpError(w, err)
