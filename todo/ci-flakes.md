@@ -26,13 +26,18 @@ failing assertion.
 | `e2e TestPortLinks/hub_restart_and_down` | windows-latest, ubuntu-latest (#174) | `the 1m link closed before its TTL`: the test's deadline was taken before `link create`, the grant expires on a whole second from the request; fixed in #174 with a few seconds' slack (`job_bound` then failed only because the hub was left down) |
 | `e2e TestLocalAPI` | windows-latest (#174) | `security info of \\.\pipe\longarm-longarmd-…: All pipe instances are busy` (localapi_test.go:27): the test reads the pipe's ACL while the daemon serves a client |
 | `.github/scripts/msi-install-test.ps1` "still running after the upgrade" | windows-latest (#127) | a new process got the pid of one the upgrade ended; fixed in #128 (processes compared by id and start time) |
-| `.github/scripts/msi-install-test.ps1` "service X ran before the upgrade and does not run again as a new process" | windows-latest, "service worker as a user" (#192: LongarmDesktop; #195, #209: LongarmUpdate) | within 90 s no new pid for the service after the upgrade; both changes were elsewhere. Look at when the restart step starts the services and whether one is still stopping |
+| `.github/scripts/msi-install-test.ps1` "service X ran before the upgrade and does not run again as a new process" | windows-latest, "service worker as a user" (#192: LongarmDesktop; #195, #209, #245: LongarmUpdate) | within 90 s no new pid for the service after the upgrade; both changes were elsewhere. Look at when the restart step starts the services and whether one is still stopping |
 | `e2e TestHubRestartMeasured` | windows-latest (#193) | `workers back 12.8s after the hub answered (bound 12s)` |
 | `e2e TestSelfUpdate` | windows-latest (#199) | `timed out waiting for wa back on 2.0.0` (update_test.go:186) after `pushing 3.0.0 while 2.0.0 is ok` |
 | `e2e TestAgentHandoffHub` | windows-latest (#199) | `timed out waiting for aw1 online on the external relay, owned by alice` (handoff_hub_test.go:86) |
 | `e2e TestAgentHandoffHub` | macos-latest (#198) | `TempDir RemoveAll cleanup: unlinkat …/001: directory not empty`: something still wrote under the test's directory as it ended (a daemon or agent not yet stopped) |
 | `e2e TestTransportRace` | macos-latest (#202) | `timed out waiting for NAT types on the longnet path` (race_test.go:139) |
 | `e2e TestAgentAuth` | windows-latest (#197) | `a forwarded credential is on disk in …\agent-home\s-agent-…\token-cache.json` (agentauth_test.go:264, after `admin gc --keep 0s`): a session's agent home outlived gc - likely the session hadn't ended when gc ran |
+| `internal/updatesvc TestStatusProgress` | windows-latest (#242) | failed in 2 s, passed on the rerun |
+| `internal/updatesvc TestRunRestore` (healthcheck_test.go:149) | windows-latest (#243) | `during the restore: phase "" ok false err <nil>` |
+| `e2e TestHubProfiles` | ubuntu-latest (#243) | failed at 31 s, passed on the rerun |
+| `e2e TestRemoteDesktop` | macos-latest (#244) | `privacy mode: … is [0 0 0]`: the privacy picture all black (desktop_test.go:156) |
+| `mobile.yml android` | ubuntu-latest (#245) | Maven Central answered 429 Too Many Requests (a dependency's .pom): the Gradle cache could keep them |
 
 ## Seen on Windows workers under load (cpc, several jobs at once)
 

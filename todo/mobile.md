@@ -35,3 +35,14 @@ input) through the hub (APNs / FCM). docs/mobile.md phase 3.
 TestFlight ships the iOS app from main; Android has no signed release
 build or store listing yet: the APK is a debug build (mobile.yml's
 android job).
+
+## TestFlight's npm code next to the App Store keys
+
+mobile.yml's testflight job gets the web UI from a job without secrets
+(#245), but still runs `npm ci` and `npx cap sync` in mobile/app itself,
+with the App Store Connect key and the signing material in the job's
+environment: a compromised npm package there could read them. Do the
+Capacitor sync (and anything else that runs npm code) in a job without
+secrets and hand the synced ios/ project to the signing job as an
+artifact, as release.yml does with the web UI; the signing job then runs
+only xcodebuild / fastlane.
