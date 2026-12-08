@@ -354,3 +354,16 @@ describe('app behaviour', () => {
     expect(menuItems(input, '').map((i) => i.label)).toEqual(['Cut', 'Copy', 'Paste', 'Select all'])
   })
 })
+
+describe('the tray window hears the page is ready', () => {
+  it("posts Wails' runtime-ready message in the webview (its ExecJS waits for it), nothing in a browser", () => {
+    const w = window as unknown as { chrome?: { webview?: { postMessage(m: string): void } } }
+    const postMessage = vi.fn()
+    w.chrome = { webview: { postMessage } }
+    const undo = installAppBehaviour(() => {})
+    expect(postMessage).toHaveBeenCalledWith('wails:runtime:ready')
+    undo()
+    delete w.chrome
+    expect(() => installAppBehaviour(() => {})()).not.toThrow()
+  })
+})
