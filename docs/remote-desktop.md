@@ -77,6 +77,7 @@ to them, and the only kind on macOS/Linux/Home.
 |---|---|
 | Capture | DXGI Desktop Duplication through raw COM vtables (slots checked against the 10.0.22621 SDK headers): works, gives dirty rectangles; idle screen costs nothing (AcquireNextFrame waits) |
 | Full frame BGRA→RGBA | 3.2 ms |
+| HDR display | duplicated the old way, Windows converts it to 8 bits without the SDR content brightness: brighter and flat. So an output in HDR mode (`IDXGIOutput6::GetDesc1`: ST.2084 / BT.2020) is duplicated as FP16 (`DuplicateOutput1`, scRGB: linear, 1.0 = 80 nits), scaled so its SDR white (`DisplayConfigGetDeviceInfo`, Settings → HDR) is white, clipped, sRGB-encoded through a 64K table (`hdr_windows.go`): 3.2 ms a 4K frame on 12 cores. Needs a per-monitor DPI aware process - the desktop agent is, from its start (also what makes its input land on a scaled display) |
 | Full frame JPEG q70 (stdlib, 1 core) | 41 ms, 418 KB |
 | Ordinary desktop use (terminal + editor) | ~5 changed frames/s, 19% of pixels per change, ~600 KB/s |
 | Browser viewer | WebSocket + `createImageBitmap` + canvas: the live desktop renders correctly at full resolution |
