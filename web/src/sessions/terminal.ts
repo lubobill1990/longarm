@@ -1,12 +1,12 @@
 // xterm.js behind a small interface: TerminalView uses only this module,
 // so the tests replace it (jsdom has no canvas).
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal, type ITheme } from '@xterm/xterm'
+import { Terminal, type IModes, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 
 export interface Term {
   write(data: Uint8Array | string): void
-  /** clears the screen and the scrollback (before a replay) */
+  /** clears the screen and the scrollback (before a replay); the program's input modes stay (inputModes) */
   reset(): void
   /** keyboard input as bytes (typed text UTF-8 encoded; mouse reports as is) */
   onInput(fn: (b: Uint8Array<ArrayBuffer>) => void): void
@@ -248,6 +248,37 @@ export function scrollBy(term: Pick<Terminal, 'buffer' | 'modes' | 'scrollLines'
   send((lines > 0 ? (app ? '\x1bOA' : '\x1b[A') : app ? '\x1bOB' : '\x1b[B').repeat(n))
 }
 
+const MOUSE_MODES = { none: 0, x10: 9, vt200: 1000, drag: 1002, any: 1003 }
+const MOUSE_ENCODINGS: Record<string, number> = { SGR: 1006, SGR_PIXELS: 1016 }
+
+/**
+ * inputModes: what puts a terminal just reset back into the program's input
+ * modes - its mouse reporting (and the reports' encoding), bracketed paste,
+ * focus reports, application cursor keys and keypad. A reconnect resets the
+ * terminal before the replay, and a program sets these once (Claude Code
+ * its mouse): a replay whose start no longer has those sequences would
+ * leave the swipes and taps reaching nothing. (Workers start the replay
+ * with the session's modes too - internal/shim/modes.go -, which a terminal
+ * opened anew needs; this covers sessions an older worker started.) The
+ * replay that follows still changes them as the program did.
+ */
+export function inputModes(
+  m: Pick<IModes, 'mouseTrackingMode' | 'bracketedPasteMode' | 'sendFocusMode' | 'applicationCursorKeysMode' | 'applicationKeypadMode'>,
+  encoding?: string,
+): string {
+  const set = (n: number) => `\x1b[?${n}h`
+  let s = ''
+  if (m.applicationCursorKeysMode) s += set(1)
+  if (m.applicationKeypadMode) s += '\x1b='
+  if (m.mouseTrackingMode !== 'none') {
+    s += set(MOUSE_MODES[m.mouseTrackingMode])
+    if (encoding && MOUSE_ENCODINGS[encoding]) s += set(MOUSE_ENCODINGS[encoding])
+  }
+  if (m.sendFocusMode) s += set(1004)
+  if (m.bracketedPasteMode) s += set(2004)
+  return s
+}
+
 export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSize?: number; pinch?: Pinch } = {}): Term {
   const term = new Terminal({
     fontFamily: token(el, '--mono', 'monospace'),
@@ -293,7 +324,10 @@ export function createTerminal(el: HTMLElement, opts: { touch?: boolean; fontSiz
   return {
     write: (d) => term.write(d),
     reset: () => {
+      const enc = (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })._core?.coreMouseService?.activeEncoding
+      const modes = inputModes(term.modes, enc)
       term.reset()
+      if (modes) term.write(modes)
       if (opts.touch) showCursor()
     },
     onInput: (fn) => {

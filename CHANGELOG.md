@@ -43,6 +43,15 @@
   local job limit (`longarmd limits --max-jobs`) as the hub's placement
   does: a worker at its limit is skipped ("at its job limit"), not only
   scored lower - with the balanced score it could still win.
+- **Swipes and taps reach Claude Code again after a reconnect.** A
+  re-attached terminal is reset and fed the session's last 256 KiB of
+  output; once Claude Code's mouse reporting (set once, at its start) had
+  left that window, the phone's swipes scrolled the terminal's own
+  buffer and taps sent nothing, until Claude Code redrew another screen.
+  The replay now starts with the terminal modes the program had set
+  (mouse, bracketed paste, focus reports, cursor keys, alternate screen;
+  sessions started by an updated worker), and the phone app and the
+  Sessions window keep their terminal's input modes over a reconnect.
 
 ### Added
 

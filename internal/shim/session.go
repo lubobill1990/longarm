@@ -182,6 +182,7 @@ func (c *client) drop() { c.once.Do(func() { close(c.out) }) }
 type hub struct {
 	mu      sync.Mutex
 	ring    []byte
+	start   modes // the terminal's modes where the ring starts
 	clients map[*client]struct{}
 	done    bool
 	code    int
@@ -319,18 +320,8 @@ func (h *hub) output(p []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.lastOut = now
-	if over := len(h.ring) + len(p) - Scrollback; over > 0 {
-		if over >= len(h.ring) {
-			h.ring = h.ring[:0]
-			if len(p) > Scrollback {
-				p = p[len(p)-Scrollback:]
-			}
-		} else {
-			h.ring = append(h.ring[:0], h.ring[over:]...)
-		}
-	}
-	h.ring = append(h.ring, p...)
 	data := append([]byte(nil), p...)
+	h.keep(p)
 	for c := range h.clients {
 		select {
 		case c.out <- frame{attach.Output, data}:
@@ -341,13 +332,42 @@ func (h *hub) output(p []byte) {
 	}
 }
 
+// maxSettle bounds the bytes of a cut sequence dropped with it.
+const maxSettle = 4096
+
+// keep appends p to the ring. The bytes leaving its start go into h.start
+// (the modes the replay starts in), and so does the rest of a sequence
+// they cut: the ring starts outside of one. h.mu is held.
+func (h *hub) keep(p []byte) {
+	over := len(h.ring) + len(p) - Scrollback
+	if over <= 0 {
+		h.ring = append(h.ring, p...)
+		return
+	}
+	if n := min(over, len(h.ring)); n > 0 {
+		h.start.write(h.ring[:n])
+		rest := h.ring[n:]
+		rest = rest[h.start.settle(rest, maxSettle):]
+		h.ring = append(h.ring[:0], rest...)
+		over -= n
+	}
+	h.start.write(p[:over])
+	p = p[over:]
+	if len(h.ring) == 0 {
+		p = p[h.start.settle(p, maxSettle):]
+	}
+	h.ring = append(h.ring, p...)
+}
+
 // add registers a client, queueing the replay first so no output is lost
-// or duplicated between replay and live data.
+// or duplicated between replay and live data. The replay begins with the
+// modes the program had set when the ring's output started (a terminal is
+// reset before it: Claude Code's mouse reporting, set once, would be lost).
 func (h *hub) add(c *client, replay bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if replay && len(h.ring) > 0 {
-		c.out <- frame{attach.Output, append([]byte(nil), h.ring...)}
+		c.out <- frame{attach.Output, append(h.start.prefix(), h.ring...)}
 	}
 	if h.done {
 		c.out <- frame{attach.Exit, attach.ExitPayload(h.code)}
