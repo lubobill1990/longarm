@@ -15,6 +15,7 @@ import { fmtAgo, fmtRate, since } from '../lib/format'
 import { isAdminNode } from '../lib/machines'
 import type { TermRef } from './SessionTabs'
 import { TerminalView, type Traffic } from './TerminalView'
+import { pageHidden } from '../tray/appShell'
 
 /** How often an open machine's terminals are listed again. */
 const LIST_MS = 8000
@@ -87,7 +88,7 @@ export function useMachines(): TermMachine[] {
         })
         .catch(() => {}) // the daemon away: the list stays (the session list says so)
     load()
-    const t = setInterval(() => !document.hidden && load(), MACHINES_MS)
+    const t = setInterval(() => !pageHidden() && load(), MACHINES_MS)
     return () => {
       gone = true
       clearInterval(t)
@@ -115,7 +116,7 @@ export function useHub(): string | undefined {
         .then((h) => !gone && setHub(h))
         .catch(() => {})
     load()
-    const t = setInterval(() => !document.hidden && load(), HUB_MS)
+    const t = setInterval(() => !pageHidden() && load(), HUB_MS)
     return () => {
       gone = true
       clearInterval(t)
@@ -212,12 +213,15 @@ export function useMachineTerms(workers: string[], hub: string | undefined, all:
     setLists(Object.fromEntries(ws.filter((w) => !all && cache[cacheKey(hub, w)]).map((w) => [w, { sessions: cache[cacheKey(hub, w)] }])))
     const each = () => ws.forEach(load)
     each()
-    const t = setInterval(() => !document.hidden && each(), LIST_MS)
-    const onVisible = () => !document.hidden && each()
+    const t = setInterval(() => !pageHidden() && each(), LIST_MS)
+    // seen again (a browser tab, or the tray showing its window): at once
+    const onVisible = () => !pageHidden() && each()
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('longarm:shown', onVisible)
     return () => {
       clearInterval(t)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('longarm:shown', onVisible)
     }
   }, [key, hub, all, load])
   return [lists, load]

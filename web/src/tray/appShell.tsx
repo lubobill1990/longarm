@@ -73,6 +73,20 @@ export function shellReady() {
   ;(w.chrome?.webview ?? w.webkit?.messageHandlers?.external)?.postMessage('wails:runtime:ready')
 }
 
+// the tray hides its windows rather than closing them, and WebView2 is
+// never told (Wails keeps it "visible": document.hidden stays false) - the
+// tray says so itself (the window's ExecJS: a "longarm:shown" event)
+let trayHidden = false
+window.addEventListener('longarm:shown', (e) => (trayHidden = !(e as CustomEvent<boolean>).detail))
+
+/**
+ * pageHidden: nobody sees this page - a hidden browser tab, or a tray
+ * window the tray hid. What refreshes on a timer skips its turn then.
+ */
+export function pageHidden(): boolean {
+  return document.hidden || trayHidden
+}
+
 /** In longarm-tray's webview (not a normal browser tab). */
 export function inWebview() {
   const w = window as unknown as { chrome?: { webview?: unknown }; webkit?: { messageHandlers?: { external?: unknown } } }

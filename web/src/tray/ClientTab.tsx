@@ -9,6 +9,7 @@ import { useJobPages } from '../lib/jobpages'
 import { AgentSkill } from './AgentSkill'
 import type { ThemePref } from './theme'
 import { EmptyState, Section, Skeleton } from './ui'
+import { pageHidden } from './appShell'
 
 /** How many pages openJob may load looking for its job (10 jobs each). */
 const FIND_PAGES = 20
@@ -39,7 +40,7 @@ export function ClientJobs({ openJob, onOpenedJob }: { openJob?: string; onOpene
   const jobs = useJobPages((before) => longarmApi.jobs({ mine: true, summary: true, before }), [])
   const { refresh } = jobs
   useEffect(() => {
-    const t = setInterval(() => !document.hidden && refresh(), 3000)
+    const t = setInterval(() => !pageHidden() && refresh(), 3000)
     return () => clearInterval(t)
   }, [refresh])
   const [open, setOpen] = useState<string>()

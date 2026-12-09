@@ -81,7 +81,22 @@ type desktop struct {
 	loadedAt  time.Time // the popup was (re)created or sent to the page
 	heals     int       // heal steps taken since the page was last alive
 	screenT   *time.Timer
+	unloaded  bool        // hidden long enough: the page is unloaded (see unload)
+	replacing sync.Mutex  // one replace at a time (see replace)
+	unloadT   *time.Timer // the unload after a Hide
 }
+
+// tellShown tells a window's page whether it is seen (a "longarm:shown"
+// event: appShell's pageHidden) - its timed refreshes pause while not.
+// WebView2 never hears it from Wails, which keeps a hidden window
+// "visible" (document.hidden stays false).
+func tellShown(w *application.WebviewWindow, shown bool) {
+	w.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('longarm:shown', {detail: %t}))", shown))
+}
+
+// unloadAfter: how long the popup stays hidden with its page before the
+// page is unloaded (a reopen within it is instant).
+const unloadAfter = 30 * time.Second
 
 // pageGrace: how long a popup may be without a request of its page before
 // it counts as blank (the page's stream reconnects within seconds).
@@ -121,6 +136,12 @@ func (d *desktop) newPopup(url string) *application.WebviewWindow {
 // a fresh code, then a new window - one step per pageGrace, so a page that
 // is just slow to load gets the time to.
 func (d *desktop) heal(why string) {
+	d.mu.Lock()
+	unloaded := d.unloaded
+	d.mu.Unlock()
+	if unloaded {
+		return // blank on purpose (unload): show loads it
+	}
 	if d.srv.PageLive(pageGrace) {
 		d.mu.Lock()
 		d.heals = 0
@@ -148,14 +169,27 @@ func (d *desktop) heal(why string) {
 }
 
 // replace puts a new popup at url in old's place (shown if old was). The
-// old one is hidden before it is closed: Wails' Close marks a window
-// destroyed before its native window goes, and has left replaced popups on
-// the screen - two or three popups, none of Wails' calls reaching them any
-// more (Hide included), their close button hiding the current popup
-// instead. Hidden first, a window Close leaves behind is out of sight;
-// windowLeft logs it (Windows).
+// owner had two or three popups up whose close buttons did nothing (they
+// hide the current popup): two replaces at once, not Close (which, tried
+// on its own, always destroyed the window). The old one is still hidden
+// before it is closed, and windowLeft logs one that outlives Close
+// (Windows) - neither should happen now.
 func (d *desktop) replace(old *application.WebviewWindow, url string) {
+	// One at a time, and only the popup still in use: a new screen and heal
+	// both replace it, and two at once each made a new popup from the same
+	// old one - the tray kept the last, the other stayed up for good (the
+	// owner's popups that would not close: Wails' Close itself works).
+	d.replacing.Lock()
+	defer d.replacing.Unlock()
+	if d.popup() != old {
+		return // replaced meanwhile
+	}
 	visible := old.IsVisible()
+	d.mu.Lock()
+	if d.unloaded && !visible {
+		url = "about:blank" // unloaded: it stays so (show loads it)
+	}
+	d.mu.Unlock()
 	d.newPopup(url) // before closing the old one: the app never runs out of windows
 	native := old.NativeWindow()
 	old.Hide()
@@ -218,10 +252,59 @@ func (d *desktop) Hide() {
 	w := d.win
 	d.mu.Unlock()
 	w.Hide()
+	tellShown(w, false)
+	d.mu.Lock()
+	if d.unloadT != nil {
+		d.unloadT.Stop()
+	}
+	d.unloadT = time.AfterFunc(unloadAfter, d.unload)
+	d.mu.Unlock()
+}
+
+// unload: the popup hidden a while, its page goes (about:blank) - its
+// stream of the workers (the daemon's pool view, the hub's fleet) and its
+// polls with it. A hidden page kept them all up: WebView2 is never told
+// the window is hidden (Wails keeps it "visible"), so document.hidden
+// stayed false. Not while shown again or while a sign-in runs.
+func (d *desktop) unload() {
+	d.mu.Lock()
+	w := d.win
+	skip := d.unloaded || (d.busy != nil && d.busy())
+	d.mu.Unlock()
+	if skip || w.IsVisible() {
+		return
+	}
+	d.mu.Lock()
+	d.unloaded = true
+	d.mu.Unlock()
+	w.SetURL("about:blank")
+}
+
+// load puts the popup's page in (the tray's page, or url) and counts it as
+// loaded now: after an unload or for `longarm ui open`.
+func (d *desktop) load(url string) {
+	d.mu.Lock()
+	d.unloaded, d.loadedAt, d.heals = false, time.Now(), 0
+	if d.unloadT != nil {
+		d.unloadT.Stop()
+	}
+	w := d.win
+	d.mu.Unlock()
+	w.SetURL(url)
 }
 
 func (d *desktop) show() {
-	d.heal("shown") // blank since: the page first
+	d.mu.Lock()
+	unloaded := d.unloaded
+	if d.unloadT != nil {
+		d.unloadT.Stop()
+	}
+	d.mu.Unlock()
+	if unloaded {
+		d.load(d.srv.URL("/tray")) // a fresh code: the page loads anew
+	} else {
+		d.heal("shown") // blank since: the page first
+	}
 	d.mu.Lock()
 	placed := d.placed
 	if !placed {
@@ -234,6 +317,7 @@ func (d *desktop) show() {
 	}
 	d.applyTheme() // the system's app mode may have changed meanwhile
 	w.Show().Focus()
+	tellShown(w, true)
 }
 
 // applyTheme sets the window's background (what shows before and around
@@ -348,6 +432,7 @@ func (s *sessionsWindow) open(hash string) {
 		s.win.Restore()
 	}
 	s.win.Show().Focus()
+	tellShown(s.win, true)
 }
 
 // control is the page's title bar (tray.Server.SessionsWindow): minimise,
@@ -367,6 +452,7 @@ func (s *sessionsWindow) control(action string) (maximised, ok bool) {
 		w.ToggleMaximise()
 	case "close":
 		w.Hide()
+		tellShown(w, false)
 	}
 	return w.IsMaximised(), true
 }
@@ -378,6 +464,7 @@ func (s *sessionsWindow) hideOnClose(e *application.WindowEvent) {
 	}
 	e.Cancel()
 	s.win.Hide()
+	tellShown(s.win, false) // its terminal lists rest; the tabs stay connected
 }
 
 // pauseLabel is the menu item that pauses (or, paused, resumes) this
@@ -420,10 +507,7 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	// `longarm ui open`: the popup at a page (a fresh code: the page loads
 	// anew at its tab)
 	srv.ShowPopup = func(path string) {
-		d.popup().SetURL(srv.URL(path))
-		d.mu.Lock()
-		d.loadedAt = time.Now()
-		d.mu.Unlock()
+		d.load(srv.URL(path))
 		d.show()
 	}
 	d.newPopup(srv.URL("/tray"))

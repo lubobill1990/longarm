@@ -4,7 +4,7 @@ import type { Account, TrayInfo } from '../api/local'
 import { Toasts } from '../components/common'
 import { AccountTab, adminStateText, rolesChangeText } from './AccountTab'
 import { signInNeedText } from './TrayApp'
-import { externalHref, installAppBehaviour, menuItems } from './appShell'
+import { externalHref, installAppBehaviour, menuItems, pageHidden } from './appShell'
 import { VersionChip, versionRows } from './VersionInfo'
 
 afterEach(() => {
@@ -365,5 +365,15 @@ describe('the tray window hears the page is ready', () => {
     undo()
     delete w.chrome
     expect(() => installAppBehaviour(() => {})()).not.toThrow()
+  })
+})
+
+describe('a tray window the tray hid', () => {
+  it('counts as hidden once the tray says so (WebView2 itself never does), seen again when shown', () => {
+    expect(pageHidden()).toBe(false)
+    window.dispatchEvent(new CustomEvent('longarm:shown', { detail: false }))
+    expect(pageHidden()).toBe(true)
+    window.dispatchEvent(new CustomEvent('longarm:shown', { detail: true }))
+    expect(pageHidden()).toBe(false)
   })
 })
