@@ -147,11 +147,26 @@ func (d *desktop) heal(why string) {
 	d.replace(old, url)
 }
 
-// replace puts a new popup at url in old's place (shown if old was).
+// replace puts a new popup at url in old's place (shown if old was). The
+// old one is hidden before it is closed: Wails' Close marks a window
+// destroyed before its native window goes, and has left replaced popups on
+// the screen - two or three popups, none of Wails' calls reaching them any
+// more (Hide included), their close button hiding the current popup
+// instead. Hidden first, a window Close leaves behind is out of sight;
+// windowLeft logs it (Windows).
 func (d *desktop) replace(old *application.WebviewWindow, url string) {
 	visible := old.IsVisible()
 	d.newPopup(url) // before closing the old one: the app never runs out of windows
+	native := old.NativeWindow()
+	old.Hide()
 	old.Close()
+	if native != nil {
+		time.AfterFunc(2*time.Second, func() {
+			if windowLeft(native) {
+				d.log.Warn("tray popup: a replaced window outlived Close (hidden)")
+			}
+		})
+	}
 	if visible {
 		d.show()
 	}
