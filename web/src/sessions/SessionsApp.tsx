@@ -3,7 +3,7 @@ import { ApiError } from '../api/http'
 import { sessionsApi, type Agent, type AgentSession, type AgentSessionList, type AgentState } from '../api/sessions'
 import { ErrorBox, Toasts, useAction, useToast } from '../components/common'
 import { ConfirmHost } from '../components/confirm'
-import { installAppBehaviour } from '../tray/appShell'
+import { installAppBehaviour, pageHidden } from '../tray/appShell'
 import { useTheme } from '../tray/theme'
 import { useNow } from '../tray/PoolTab'
 import { ConversationView } from './ConversationView'
@@ -208,6 +208,8 @@ function Sessions() {
     let t: ReturnType<typeof setTimeout> | undefined
     // the next refresh LIST_MS after this one answered: a slow worker (the
     // list waits up to 15 s for each) never stacks requests up
+    // while the window is hidden (closed: the tray hides it) no lists are asked for
+    const next = () => (pageHidden() ? (t = setTimeout(next, LIST_MS)) : load())
     const load = () =>
       sessionsApi
         .list({ ...scope, all })
@@ -219,7 +221,7 @@ function Sessions() {
         })
         .catch((e) => !gone && setError(e instanceof Error ? e.message : String(e)))
         .finally(() => {
-          if (!gone) t = setTimeout(load, LIST_MS)
+          if (!gone) t = setTimeout(next, LIST_MS)
         })
     load()
     return () => {
