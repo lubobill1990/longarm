@@ -82,6 +82,7 @@ type desktop struct {
 	heals     int       // heal steps taken since the page was last alive
 	screenT   *time.Timer
 	unloaded  bool        // hidden long enough: the page is unloaded (see unload)
+	replacing sync.Mutex  // one replace at a time (see replace)
 	unloadT   *time.Timer // the unload after a Hide
 }
 
@@ -168,13 +169,21 @@ func (d *desktop) heal(why string) {
 }
 
 // replace puts a new popup at url in old's place (shown if old was). The
-// old one is hidden before it is closed: Wails' Close marks a window
-// destroyed before its native window goes, and has left replaced popups on
-// the screen - two or three popups, none of Wails' calls reaching them any
-// more (Hide included), their close button hiding the current popup
-// instead. Hidden first, a window Close leaves behind is out of sight;
-// windowLeft logs it (Windows).
+// owner had two or three popups up whose close buttons did nothing (they
+// hide the current popup): two replaces at once, not Close (which, tried
+// on its own, always destroyed the window). The old one is still hidden
+// before it is closed, and windowLeft logs one that outlives Close
+// (Windows) - neither should happen now.
 func (d *desktop) replace(old *application.WebviewWindow, url string) {
+	// One at a time, and only the popup still in use: a new screen and heal
+	// both replace it, and two at once each made a new popup from the same
+	// old one - the tray kept the last, the other stayed up for good (the
+	// owner's popups that would not close: Wails' Close itself works).
+	d.replacing.Lock()
+	defer d.replacing.Unlock()
+	if d.popup() != old {
+		return // replaced meanwhile
+	}
 	visible := old.IsVisible()
 	d.mu.Lock()
 	if d.unloaded && !visible {
