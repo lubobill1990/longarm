@@ -602,7 +602,19 @@ func (p *pipeline) close() {
 }
 
 func (s *session) open() (*pipeline, error) {
-	src, err := screen.OpenSource(int(s.display.Load()))
+	display := int(s.display.Load())
+	// The lock and sign-in screens (Winlogon): the primary display, wherever
+	// the viewer looks - Windows draws the sign-in box only there, a virtual
+	// display (the phone's shape) or another monitor showed just the
+	// background. The switch to and from that desktop makes the capture
+	// open again (access lost): signed in, the chosen display again.
+	if screen.SecureDesktop() {
+		if p := screen.PrimaryDisplay(); p >= 0 && p != display {
+			s.log.Debug("remote desktop: the secure desktop: the primary display", "display", p, "chosen", display)
+			display = p
+		}
+	}
+	src, err := screen.OpenSource(display)
 	if err != nil {
 		return nil, err
 	}
