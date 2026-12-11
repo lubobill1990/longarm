@@ -108,7 +108,8 @@ export function KeyBar({
     setMods(modsRef.current)
     setLocked(lockedRef.current)
   }
-  const mod = (label: string, k: keyof Mods) => btn(label, () => toggle(k), { on: mods[k], cls: locked[k] ? 'locked' : undefined, title: 'A tap: for the next key. A double tap: locked.' })
+  // on as the finger comes down (held or let go, it is on), not when it lifts
+  const mod = (label: string, k: keyof Mods) => btn(label, () => toggle(k), { on: mods[k], cls: locked[k] ? 'locked' : undefined, title: 'A tap: for the next key. A double tap: locked.', press: true })
 
   // the invisible input: what the phone's keyboard types
   useEffect(() => {
@@ -242,24 +243,34 @@ export function KeyBar({
   // no focus moves on pointer or mouse down - iOS moves it on the latter -
   // and should it go anyway, it comes back); an icon's is round
   // (opts.round), a word's a rounded rectangle
-  const btn = (label: string, onClick: () => void, opts: { on?: boolean; wide?: number; cls?: string; title?: string; icon?: ReactNode; round?: boolean } = {}) => (
+  // opts.press: it acts as the finger comes down, not on the click after it
+  // lifts (a modifier); a keyboard's Enter / Space still clicks it
+  const btn = (label: string, onClick: () => void, opts: { on?: boolean; wide?: number; cls?: string; title?: string; icon?: ReactNode; round?: boolean; press?: boolean } = {}) => (
     <button
       key={label + (opts.cls ?? '')}
       className={`m-key${opts.on ? ' on' : ''}${opts.round ? ' round' : ''}${opts.cls ? ' ' + opts.cls : ''}`}
       style={opts.wide ? { flex: opts.wide } : undefined}
       title={opts.title}
       aria-label={opts.icon ? label : undefined}
-      onPointerDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        if (opts.press && e.button === 0) act(onClick)
+      }}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        const keep = modeRef.current === 'system'
-        onClick()
-        if (keep && modeRef.current === 'system' && document.activeElement !== ime.current) ime.current?.focus()
+      onClick={(e) => {
+        if (opts.press && e.detail !== 0) return // done on the press (a keyboard's click has no detail)
+        act(onClick)
       }}
     >
       {opts.icon ?? label}
     </button>
   )
+  // a key's action; the phone's keyboard stays up when it was
+  const act = (onClick: () => void) => {
+    const keep = modeRef.current === 'system'
+    onClick()
+    if (keep && modeRef.current === 'system' && document.activeElement !== ime.current) ime.current?.focus()
+  }
   const arrow = (dir: 'up' | 'down' | 'left' | 'right', round = false) => btn(dir, key(dir), { icon: <IconArrow dir={dir} size={18} />, round, cls: round ? '' : 'ar' })
   const back = (wide?: number) => btn('Backspace', key('backspace'), { icon: <IconBackspace size={20} />, wide, cls: 'bs' })
   const modsRow = (
