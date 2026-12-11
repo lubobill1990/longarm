@@ -247,6 +247,11 @@
   /* the key bar: words in rounded rectangles, icons in circles - fills, no
    borders; a press darkens the fill */
   .m-keybar {
+    /* nothing on the bar selects (a long press on its words selected them,
+       iOS's Copy menu over the keys, no way to drop it) */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     background: var(--m-raised);
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
   }
