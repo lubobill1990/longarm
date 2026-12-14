@@ -24,6 +24,8 @@ terminal).
 `longarm mcp`'s run tool has no `steerable` parameter; agents driving
 Longarm through MCP can't start steerable runs. Add it next to
 `agent_auth` (`cmd/longarm/mcp.go`) with the `steerable-run` feature check.
+The CLI's steerable-by-default selection is intentionally limited to
+`longarm run`; keep MCP submissions headless unless explicitly requested.
 
 ## Claude's own `--settings`
 
