@@ -90,8 +90,9 @@ type session struct {
 	// was asked for)
 	placements map[string]*pb.NodeInfo
 	// renewMu/renewDone: the certificate check runs once per session -
-	// once it got through (one whose Whoami failed, the hub gone or the
-	// check cut off, is tried again by the next hub call)
+	// once it got through (one cut off by a timeout, a cancel or the hub
+	// going away is tried again by the next hub call); a hub call doesn't
+	// wait for another call's check (renewMu.TryLock)
 	renewMu   sync.Mutex
 	renewDone bool
 

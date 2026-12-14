@@ -19,6 +19,7 @@ import (
 
 	"longarm/internal/client"
 	"longarm/internal/hubclient"
+	"longarm/internal/platform"
 	"longarm/internal/telemetry"
 	"longarm/internal/telemetry/tgrpc"
 	pb "longarm/proto/longarm/v1"
@@ -28,8 +29,9 @@ import (
 // its trace id goes to every worker and hub call (traceparent) and is
 // printed with errors ("(trace 4bf92f35)"). The run's items are queued in
 // <config>/telemetry and sent at exit only when a hub connection is open
-// anyway (tight timeout) and no longarm daemon or mcp pushes the queue
-// (pusher.alive), otherwise by the next run or longarm daemon.
+// anyway (tight timeout) and, once the run's items are queued, no longarm
+// daemon or mcp pushes the queue (pusher-<pid>.alive); otherwise by the
+// next run or longarm daemon.
 // longarm daemon and longarm mcp push the queue every 30 s.
 var cli struct {
 	span  telemetry.Span
@@ -104,6 +106,12 @@ func finishTelemetry(code int, err error) {
 	h := cli.exitHub
 	cli.exitHub = nil
 	cli.mu.Unlock()
+	// decided only now that this run's items are in the queue: a pusher
+	// that stops in between has already given up its marker (BeforeStop)
+	if h != nil && pusherAlive(tel.Config().Dir, time.Now()) {
+		h.Close()
+		h = nil
+	}
 	if h != nil {
 		pctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		tgrpc.PushQueue(pctx, tel, pb.NewTelemetryClient(h))
@@ -127,11 +135,11 @@ func errType(err error) string {
 }
 
 // keepHubForExit keeps an open hub connection for finishTelemetry instead
-// of closing it (reports whether it did); not while a longarm daemon or mcp
-// pushes the same queue anyway (on a slow link the exit flush is a round
-// trip or two after the command's own work).
+// of closing it (reports whether it did). finishTelemetry skips the flush
+// while a longarm daemon or mcp pushes the same queue anyway (on a slow
+// link it is a round trip or two after the command's own work).
 func keepHubForExit(c *hubclient.Conn) bool {
-	if cli.tel == nil || cli.long || pusherAlive(cli.tel.Config().Dir, time.Now()) || !cli.tel.Enabled() && !cli.tel.RecheckDue() || c.GetState() != connectivity.Ready {
+	if cli.tel == nil || cli.long || !cli.tel.Enabled() && !cli.tel.RecheckDue() || c.GetState() != connectivity.Ready {
 		return false
 	}
 	cli.mu.Lock()
@@ -161,16 +169,34 @@ func runPusher(ctx context.Context, s *session) (wait func()) {
 	}
 	done := make(chan struct{})
 	go tel.Run(ctx)
-	if s.cfg.Hub.Enabled() && !noHub { // a pusher without a hub sends nothing
-		go beatPusher(ctx, tel.Config().Dir)
+	// pusher-<pid>.alive says this process pushes the queue: refreshed after
+	// each push that got through, removed before the last push at stop
+	// (BeforeStop: commands that queue items after it push them
+	// themselves), and by wait too, which may give up on a slow last push;
+	// never written again then
+	marker := filepath.Join(tel.Config().Dir, fmt.Sprintf("%s%d%s", pusherMarkerPrefix, os.Getpid(), pusherMarkerSuffix))
+	var markerMu sync.Mutex
+	stopped := false
+	unmark := func() {
+		markerMu.Lock()
+		defer markerMu.Unlock()
+		stopped = true
+		os.Remove(marker)
 	}
 	go func() {
 		defer close(done)
+		defer unmark()
 		(&tgrpc.Pusher{Tel: tel, Conn: func(context.Context) grpc.ClientConnInterface {
 			if h := s.hub(); h != nil {
 				return h
 			}
 			return nil
+		}, BeforeStop: unmark, Pushed: func() {
+			markerMu.Lock()
+			defer markerMu.Unlock()
+			if !stopped {
+				os.WriteFile(marker, nil, 0o600)
+			}
 		}}).Run(ctx)
 	}()
 	return func() {
@@ -178,6 +204,7 @@ func runPusher(ctx context.Context, s *session) (wait func()) {
 		case <-done:
 		case <-time.After(5 * time.Second):
 		}
+		unmark()
 	}
 }
 
@@ -288,40 +315,41 @@ Turn it off on this machine with "longarm telemetry off" or LONGARM_TELEMETRY=0.
 	return c
 }
 
-// pusher.alive in the telemetry dir: touched every pusherBeat by a process
-// that pushes the queue (longarm daemon, longarm mcp), so short commands
-// leave their items to it instead of pushing before they exit.
+// A process that pushes the telemetry queue (longarm daemon, longarm mcp)
+// keeps <telemetry dir>/pusher-<pid>.alive fresh while its pushes get
+// through, so short commands leave their items to it instead of pushing
+// before they exit.
 const (
-	pusherAliveFile = "pusher.alive"
-	pusherBeat      = 30 * time.Second
+	pusherMarkerPrefix = "pusher-"
+	pusherMarkerSuffix = ".alive"
+	pusherFresh        = 90 * time.Second // three pushes (every 30 s)
+	pusherStale        = time.Hour        // left by a process that died: removed
 )
 
-// beatPusher touches pusher.alive until ctx ends, then removes it unless
-// another pusher (daemon and mcp side by side) beat last.
-func beatPusher(ctx context.Context, dir string) {
-	p := filepath.Join(dir, pusherAliveFile)
-	me := strconv.Itoa(os.Getpid()) + "\n"
-	t := time.NewTicker(pusherBeat)
-	defer t.Stop()
-	for {
-		os.WriteFile(p, []byte(me), 0o600)
-		select {
-		case <-ctx.Done():
-			if b, err := os.ReadFile(p); err == nil && string(b) == me {
-				os.Remove(p)
-			}
-			return
-		case <-t.C:
-		}
-	}
-}
-
-// pusherAlive reports whether a pusher touched pusher.alive within three
-// beats.
+// pusherAlive reports whether a pusher that still runs had a push get
+// through within pusherFresh; it removes markers older than pusherStale.
 func pusherAlive(dir string, now time.Time) bool {
 	if dir == "" {
 		return false
 	}
-	fi, err := os.Stat(filepath.Join(dir, pusherAliveFile))
-	return err == nil && now.Sub(fi.ModTime()) < 3*pusherBeat
+	entries, _ := os.ReadDir(dir) // not Glob: dir may hold [, * or ?
+	alive := false
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), pusherMarkerPrefix) || !strings.HasSuffix(e.Name(), pusherMarkerSuffix) {
+			continue
+		}
+		f := filepath.Join(dir, e.Name())
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		pid, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(e.Name(), pusherMarkerPrefix), pusherMarkerSuffix))
+		switch age := now.Sub(fi.ModTime()); {
+		case age < pusherFresh && pid > 0 && platform.ProcessAlive(pid, 0): // not a killed one's
+			alive = true
+		case age > pusherStale:
+			os.Remove(f)
+		}
+	}
+	return alive
 }

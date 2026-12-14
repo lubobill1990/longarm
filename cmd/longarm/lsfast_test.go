@@ -1,7 +1,7 @@
 package main
 
 import (
-	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,52 +37,45 @@ func TestLsFirewallFromDaemon(t *testing.T) {
 	}
 }
 
-// Short commands leave the telemetry queue to a pusher that beat within
-// three beats, and push it themselves otherwise.
+// Short commands leave the telemetry queue to a pusher whose push got
+// through within pusherFresh (any pusher: daemon and mcp side by side), and
+// push it themselves otherwise; markers of processes long gone are removed.
 func TestPusherAlive(t *testing.T) {
-	dir := t.TempDir()
+	// a config dir whose name holds glob characters, next to one it would match
+	base := t.TempDir()
+	dir, lookalike := filepath.Join(base, "client[1]"), filepath.Join(base, "client1")
+	os.Mkdir(dir, 0o700)
+	os.Mkdir(lookalike, 0o700)
+	os.WriteFile(filepath.Join(lookalike, pusherMarkerPrefix+"7"+pusherMarkerSuffix), nil, 0o600)
 	now := time.Now()
 	if pusherAlive(dir, now) || pusherAlive("", now) {
-		t.Fatal("no pusher.alive: alive")
+		t.Fatal("no marker: alive")
 	}
-	p := filepath.Join(dir, pusherAliveFile)
-	os.WriteFile(p, []byte("1\n"), 0o600)
-	if !pusherAlive(dir, time.Now()) {
-		t.Fatal("fresh beat: not alive")
+	marker := func(pid int, age time.Duration) string {
+		p := filepath.Join(dir, fmt.Sprintf("%s%d%s", pusherMarkerPrefix, pid, pusherMarkerSuffix))
+		os.WriteFile(p, nil, 0o600)
+		at := now.Add(-age)
+		os.Chtimes(p, at, at)
+		return p
 	}
-	old := now.Add(-4 * pusherBeat)
-	os.Chtimes(p, old, old)
+	stale := marker(1, 2*pusherFresh)
 	if pusherAlive(dir, now) {
-		t.Fatal("stale beat: alive")
+		t.Fatal("a pusher whose pushes stopped getting through: alive")
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { beatPusher(ctx, dir); close(done) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for !pusherAlive(dir, time.Now()) {
-		if time.Now().After(deadline) {
-			t.Fatal("beatPusher did not beat")
-		}
-		time.Sleep(10 * time.Millisecond)
+	marker(999999, time.Second) // fresh, but its process is gone (killed)
+	if pusherAlive(dir, now) {
+		t.Fatal("a killed pusher's fresh marker: alive")
 	}
-	cancel()
-	<-done
-	if _, err := os.Stat(p); !os.IsNotExist(err) {
-		t.Fatalf("pusher.alive kept after the pusher stopped: %v", err)
+	marker(os.Getpid(), time.Second)
+	if !pusherAlive(dir, now) {
+		t.Fatal("one fresh pusher among others: not alive")
 	}
-
-	// Another pusher beat last: its marker stays.
-	ctx, cancel = context.WithCancel(context.Background())
-	done = make(chan struct{})
-	go func() { beatPusher(ctx, dir); close(done) }()
-	for !pusherAlive(dir, time.Now()) {
-		time.Sleep(10 * time.Millisecond)
+	dead := marker(3, 2*pusherStale)
+	pusherAlive(dir, now)
+	if _, err := os.Stat(dead); !os.IsNotExist(err) {
+		t.Fatalf("marker of a process long gone kept: %v", err)
 	}
-	os.WriteFile(p, []byte("999999\n"), 0o600)
-	cancel()
-	<-done
-	if !pusherAlive(dir, time.Now()) {
-		t.Fatal("another pusher's pusher.alive removed")
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatalf("recent stale marker removed: %v", err)
 	}
 }

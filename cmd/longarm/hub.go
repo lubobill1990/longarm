@@ -258,13 +258,15 @@ func (s *session) hubNodes(ctx context.Context, all bool) ([]*pb.NodeInfo, bool)
 	renewed := make(chan struct{})
 	go func() {
 		defer close(renewed)
-		s.renewMu.Lock()
+		if !s.renewMu.TryLock() {
+			return // another hub call (daemon, mcp) is at it: not waited for
+		}
 		defer s.renewMu.Unlock()
 		if s.renewDone {
 			return
 		}
-		who := s.maybeRenew(rctx, h)
-		s.renewDone = who != nil // nil: Whoami didn't get through
+		who, again := s.maybeRenew(rctx, h)
+		s.renewDone = !again // a check that didn't get through is tried again
 		if who != nil && noticeOK {
 			maybeUpdateNotice(os.Stderr, s.cfg.Dir, who, s.cfg.Hub.Address, time.Now())
 		}
@@ -504,13 +506,15 @@ func refreshJoinedTrust() {
 // maybeRenew renews this client's certificate through the hub when it
 // expires within the hub's renew window or a new endorsement waits for it
 // (longarm trust init|accept|import-key), and follows the hub's tailnet.
-func (s *session) maybeRenew(ctx context.Context, h *hubclient.Conn) *pb.WhoamiResponse {
+// again: the check didn't get through (Whoami, or a due renewal timed out,
+// was cancelled or found the hub gone) and is worth another try.
+func (s *session) maybeRenew(ctx context.Context, h *hubclient.Conn) (who *pb.WhoamiResponse, again bool) {
 	b := s.dialer.Bundle()
 	cctx, cancel := context.WithTimeout(ctx, hubTimeout)
 	defer cancel()
 	who, err := h.Fleet().Whoami(cctx, &pb.WhoamiRequest{Os: runtime.GOOS, Arch: runtime.GOARCH})
 	if err != nil {
-		return nil
+		return nil, true
 	}
 	s.syncTailnet(ctx, h, who.Tailnet)
 	note := func(msg string) { fmt.Fprintln(os.Stderr, "longarm: "+msg) }
@@ -523,17 +527,17 @@ func (s *session) maybeRenew(ctx context.Context, h *hubclient.Conn) *pb.WhoamiR
 		pairingWarning(s.cfg.Dir, os.Stderr, err)
 	}
 	if !hubclient.NeedsRenewal(b.Leaf(), who.RenewBefore.AsDuration()) && !client.TrustStore(s.cfg.Dir).RenewalRequested() {
-		return who
+		return who, ctx.Err() != nil // trust or pairings cut off: again
 	}
 	rctx, rcancel := context.WithTimeout(ctx, hubTimeout)
 	defer rcancel()
 	leaf, err := s.renewCert(rctx, h)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, renewFailedNote(b.Leaf().NotAfter, time.Now(), oneLine(err)))
-		return who
+		return who, ctx.Err() != nil || hubUnavailable(err)
 	}
 	fmt.Fprintf(os.Stderr, "longarm: certificate renewed (valid until %s)\n", leaf.NotAfter.Local().Format(time.RFC3339))
-	return who
+	return who, false
 }
 
 // renewCert renews this client's certificate through h now. The new
