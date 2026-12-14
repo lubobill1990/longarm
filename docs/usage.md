@@ -2199,7 +2199,9 @@ reliable ceiling inside a guest) and macOS report no maximum: the memory
 as it is.
 
 The hub is never in the way: `longarm` gives it 1.5 s to connect
-(`LONGARM_HUB_TIMEOUT`) while `longarm ls` already asks the known workers (workers.toml
+(`LONGARM_HUB_TIMEOUT`) - up to 5 s when it has answered by then but not
+finished connecting, as behind a VPN or a Global Secure Access tunnel to
+another continent, where TCP + TLS + HTTP/2 alone take over a second - while `longarm ls` already asks the known workers (workers.toml
 plus the hub cache `hub-cache.json`) in parallel. A hub that didn't answer is
 remembered for 30 s in `hub-state.json` (`LONGARM_HUB_RETRY_AFTER`), so the next
 commands skip it, and the longnet legs through its built-in relay, at once.

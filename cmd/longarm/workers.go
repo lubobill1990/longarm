@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -239,7 +241,8 @@ one after the other; --json then nests the workers by hub.`,
 			if output != "" && output != "wide" {
 				return usagef("-o %s: the only other format is -o wide (or --json)", output)
 			}
-			mergePool(rows, <-poolCh, time.Now())
+			pool := <-poolCh
+			mergePool(rows, pool, time.Now())
 
 			if asJSON {
 				out := map[string]any{}
@@ -270,7 +273,7 @@ one after the other; --json then nests the workers by hub.`,
 				}
 			}
 			if len(relayed) > 0 { // checked only then: it reads the firewall rules
-				if note := firewallNote(fwcheck.Self(), relayed); note != "" {
+				if note := firewallNote(lsFirewall(pool), relayed); note != "" {
 					fmt.Fprintln(os.Stderr, note)
 				}
 			}
@@ -385,6 +388,31 @@ func daemonPool(ctx context.Context) *pb.PoolView {
 		return nil
 	}
 	return v
+}
+
+// lsFirewall is the firewall verdict behind longarm ls' relay note: the
+// daemon's when it runs this very executable - it keeps one (fwcheck.Cache)
+// - and read here otherwise (no daemon, an older one, another longarm.exe,
+// rules it couldn't read), since reading every rule (netsh) takes most of a
+// second.
+func lsFirewall(pool *pb.PoolView) *pb.FirewallStatus {
+	if fw := pool.GetFirewall(); fw != nil && sameProgram(fw.Program) {
+		return fw
+	}
+	return fwcheck.Self()
+}
+
+// sameProgram reports whether program is this process' executable.
+func sameProgram(program string) bool {
+	exe, err := os.Executable()
+	if err != nil || program == "" {
+		return false
+	}
+	a, b := filepath.Clean(exe), filepath.Clean(program)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 // noDaemonPool: tests of the hub/probe paths alone (LONGARM_LS_NO_DAEMON=1).

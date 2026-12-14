@@ -204,3 +204,67 @@ func TestMethodName(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Pushed runs after periodic pushes that got through - not without a hub,
+// nor for the last push at stop: a process that pushes says so only while
+// its pushes work.
+func TestPusherPushed(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := grpc.NewServer()
+	pb.RegisterTelemetryServer(g, &telSrv{collecting: true})
+	go g.Serve(ln)
+	defer g.Stop()
+	cc, err := grpc.NewClient(ln.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+
+	run := func(conn grpc.ClientConnInterface) (pushed int) {
+		t.Helper()
+		tel := telemetry.New(telemetry.Config{Component: "longarm", Dir: t.TempDir()})
+		tel.Event(context.Background(), "e", nil, nil)
+		var mu sync.Mutex
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			(&Pusher{Tel: tel, Interval: 20 * time.Millisecond,
+				Conn:   func(context.Context) grpc.ClientConnInterface { return conn },
+				Pushed: func() { mu.Lock(); pushed++; mu.Unlock() }}).Run(ctx)
+		}()
+		time.Sleep(200 * time.Millisecond)
+		cancel()
+		<-done
+		mu.Lock()
+		defer mu.Unlock()
+		return pushed
+	}
+	if n := run(cc); n == 0 {
+		t.Fatal("Pushed never ran with a working hub")
+	}
+	if n := run(nil); n != 0 {
+		t.Fatalf("Pushed ran %d times without a hub", n)
+	}
+
+	// a hub that doesn't collect: recording stops, and so does Pushed
+	g2 := grpc.NewServer()
+	pb.RegisterTelemetryServer(g2, &telSrv{collecting: false})
+	ln2, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go g2.Serve(ln2)
+	defer g2.Stop()
+	cc2, err := grpc.NewClient(ln2.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc2.Close()
+	if n := run(cc2); n != 0 {
+		t.Fatalf("Pushed ran %d times while the hub doesn't collect", n)
+	}
+}

@@ -28,6 +28,10 @@ type Pusher struct {
 	// BeforeStop runs when Run's context ends, before the last push (a
 	// process.stop event).
 	BeforeStop func()
+	// Pushed runs after each periodic push that got through (or found
+	// nothing to send) while telemetry is collecting - not after the last
+	// one at stop, nor while recording is off (nothing was asked of the hub).
+	Pushed func()
 }
 
 // ErrNoHub: there is no hub connection to push on.
@@ -139,12 +143,14 @@ func (p *Pusher) Run(ctx context.Context) {
 	}
 	t := time.NewTicker(iv)
 	defer t.Stop()
-	push := func(ctx context.Context, d time.Duration) {
+	push := func(ctx context.Context, d time.Duration) error {
 		pctx, cancel := context.WithTimeout(ctx, d)
 		defer cancel()
-		if n, err := p.Push(pctx); err != nil && !errors.Is(err, ErrNoHub) {
+		n, err := p.Push(pctx)
+		if err != nil && !errors.Is(err, ErrNoHub) {
 			log.Debug("telemetry: push", "sent", n, "err", err)
 		}
+		return err
 	}
 	for {
 		select {
@@ -156,7 +162,9 @@ func (p *Pusher) Run(ctx context.Context) {
 			push(context.Background(), 3*time.Second)
 			return
 		case <-t.C:
-			push(ctx, 15*time.Second)
+			if push(ctx, 15*time.Second) == nil && p.Pushed != nil && p.Tel.Enabled() {
+				p.Pushed()
+			}
 		}
 	}
 }

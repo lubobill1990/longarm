@@ -45,6 +45,28 @@
 
 ### Fixed
 
+- **`longarm ls` behind a slow link: the hub is no longer taken for down,
+  and the list comes 1.5-2 s sooner.** Behind a VPN or a Global Secure
+  Access tunnel to another continent (0.4 s round trips) connecting to the
+  hub takes 1.2-1.7 s, so the fixed 1.5 s connect timeout often expired:
+  `longarm ls` (and tools built on it) fell back to dialling
+  every cached worker and waited 5 s for the unreachable ones - 7-8 s,
+  sometimes a timeout. A hub that has answered within the 1.5 s but not
+  finished connecting now gets up to 5 s (`hubclient.WaitReadyOrHeard`); a
+  hub that sent nothing (down, packets dropped) still costs 1.5 s. With the
+  hub answering, `longarm ls` also checks the certificate (Whoami) alongside
+  the list instead of after it, and takes the relay note's firewall verdict
+  from the daemon (when it runs the same `longarm.exe`) instead of reading
+  every rule with `netsh` (most of a second). Short commands leave the
+  telemetry queue to a `longarm daemon` or `longarm mcp` whose pushes get
+  through (`<config>/telemetry/pusher-<pid>.alive`, refreshed after each
+  push) instead of pushing it themselves before they exit. A certificate
+  check cut off because the hub went away is tried again by the next hub
+  call of the session (`longarm mcp`) instead of never. Measured
+  over a 0.4 s link, 8 runs each: median 3.1 s before (one fell back: 5.6 s),
+  2.4 s after (none fell back) - with a daemon from before this change, which
+  writes no `pusher-<pid>.alive` yet, so the exit push still took its 0.5 s.
+
 - **A deb/rpm upgrade restarts the running worker.** `apt upgrade` /
   `dnf upgrade` replaced `/usr/bin/longarmd` but left the running
   `longarmd@<user>` (and `longarmd-peruser`) on the old binary, so the
