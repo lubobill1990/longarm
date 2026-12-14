@@ -284,6 +284,14 @@ longarm forward worker-1 3000                  # worker's dev server on localhos
 longarm link create worker-2:8080 --on worker-1   # worker-2's :8080 as 127.0.0.1:8080 for your jobs on worker-1
 ```
 
+Direct `longarm run -- claude -p "task"` / `copilot -p "task"` jobs are
+steerable by default when supported: watch or type into them with
+`longarm attach worker-1 --job <id>`. For the previous headless behavior,
+especially scripts consuming raw agent output, add `--one-shot` (or
+`--steerable=false`). Structured IO, stdin-driven runs, utilities, wrappers
+and unsupported workers remain headless; explicit `--steerable=true`
+requires compatibility. See [mode selection and migration](docs/usage.md#steerable-agent-runs---steerable).
+
 Hand it to your agent:
 
 ```sh

@@ -33,16 +33,25 @@ func TestInteractive(t *testing.T) {
 		in    []string
 		want  []string
 	}{
-		{Claude, []string{"claude", "-p", "fix it", "--output-format", "stream-json", "--verbose", "--include-partial-messages"},
-			[]string{"claude", "fix it", "--verbose"}},
-		{Claude, []string{"claude", "--print", "--output-format=json", "--permission-mode", "acceptEdits", "task"},
-			[]string{"claude", "--permission-mode", "acceptEdits", "task"}},
-		{Claude, []string{"claude", "task"}, []string{"claude", "task"}},
+		{Claude, []string{"claude", "-p", "fix it", "--verbose"},
+			[]string{"claude", "--verbose", "--", "fix it"}},
+		{Claude, []string{"claude", "--print", "--permission-mode", "acceptEdits", "task"},
+			[]string{"claude", "--permission-mode", "acceptEdits", "--", "task"}},
+		{Claude, []string{"claude", "task"}, []string{"claude", "--", "task"}},
 		{Claude, []string{"claude", "-p", "--", "-p is text here"}, []string{"claude", "--", "-p is text here"}},
-		{Copilot, []string{"copilot", "-p", "do x", "--allow-all", "-s"}, []string{"copilot", "-i", "do x", "--allow-all"}},
+		{Claude, []string{"claude", "-p", "update"}, []string{"claude", "--", "update"}},
+		{Claude, []string{"claude", "-p", "task", "--append-system-prompt", "-p"},
+			[]string{"claude", "--append-system-prompt", "-p", "--", "task"}},
+		{Claude, []string{"claude", "--system-prompt", "--output-format=json", "-p", "task", "--allowedTools", "Read", "--permission-mode=acceptEdits"},
+			[]string{"claude", "--system-prompt", "--output-format=json", "--allowedTools", "Read", "--permission-mode=acceptEdits", "--", "task"}},
+		{Claude, []string{"claude", "-p", "task", "--allowedTools", "Read", "Bash", "--add-dir=dir1", "dir2"},
+			[]string{"claude", "--allowedTools", "Read", "Bash", "--add-dir=dir1", "dir2", "--", "task"}},
+		{Copilot, []string{"copilot", "-p", "do x", "--allow-all"}, []string{"copilot", "-i", "do x", "--allow-all"}},
 		{Copilot, []string{"copilot", "--prompt=do x"}, []string{"copilot", "-i", "do x"}},
-		{Copilot, []string{"copilot", "--prompt", "do x", "--silent"}, []string{"copilot", "-i", "do x"}},
+		{Copilot, []string{"copilot", "--prompt", "do x"}, []string{"copilot", "-i", "do x"}},
+		{Copilot, []string{"copilot", "-pdo x"}, []string{"copilot", "-i", "do x"}},
 		{Copilot, []string{"copilot", "-i", "do x"}, []string{"copilot", "-i", "do x"}},
+		{Copilot, []string{"copilot", "--allow-tool", "-p", "--prompt=task"}, []string{"copilot", "--allow-tool", "-p", "-i", "task"}},
 	}
 	for _, c := range cases {
 		got, err := Interactive(c.agent, c.in)
@@ -52,6 +61,12 @@ func TestInteractive(t *testing.T) {
 	}
 	for _, bad := range [][]string{
 		{"claude", "--settings", "x.json", "task"}, {"claude", "--settings=x.json"}, {"pwsh", "-c", "claude"}, {"copilot", "-p"},
+		{"claude", "-p", "task", "--output-format=json"}, {"claude", "-p", "task", "--input-format", "stream-json"},
+		{"claude", "-p", "task", "--include-partial-messages"}, {"claude", "-p", "task", "--replay-user-messages"},
+		{"copilot", "-p", "task", "--output-format", "json"}, {"copilot", "-p", "task", "--silent"},
+		{"claude", "--version"}, {"copilot", "help"}, {"copilot", "-p", "task", "--headless"},
+		{"claude", "--resume", "-p", "task"},
+		{"claude", "mcp", "list", "-p"}, {"claude", "agents"}, {"claude", "update", "-p"},
 	} {
 		agent := AgentOf(bad)
 		if agent == "" {

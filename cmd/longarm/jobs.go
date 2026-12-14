@@ -155,7 +155,7 @@ func sessionTarget(ctx context.Context, s *session, worker, on, name, cwd string
 func runCmd() *cobra.Command {
 	var env, secrets, labels, require, share []string
 	var cwd, name, id, repo, ref, lfs, on, typ, stdinFile, gitAuth, inSession string
-	var wait, follow, noQueue, steerable, untilExit bool
+	var wait, follow, noQueue, steerable, oneShot, untilExit bool
 	var memLimit string
 	var memGB, cpus float64
 	var aa agentAuthOpts
@@ -179,23 +179,36 @@ the known workers itself.
 Without --repo or --cwd the job runs in the worker's home directory;
 --repo . runs it in a fresh copy of the local checkout instead.
 
---steerable runs claude or copilot interactively on a terminal you can
+Direct claude / copilot tasks (including -p prompts) default to a terminal you can
 watch and type into (longarm attach --job, the tray's Sessions window)
 instead of headless: "claude -p task" becomes "claude task", "copilot -p
 task" "copilot -i task". The job ends by itself when the agent is done -
 its turn finished, no permission prompt open, the terminal quiet 5 s and
 nobody typing (after a human steered it: a minute after its answer) - and
 longarm logs shows the agent's answers. --until-exit: only when the agent
-exits. docs/steerable-runs.md`,
+exits. --one-shot or --steerable=false keeps headless execution unchanged.
+Structured IO, stdin-driven runs, utility commands, unrecognized agent
+options and unsupported workers stay headless by default. --steerable=true
+requires compatibility instead; contradictory mode flags are rejected.
+No permission flags are added. docs/steerable-runs.md`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			worker, argv, err := commandArgs(cmd, args)
 			if err != nil {
 				return err
 			}
-			var steerSpec *pb.SteerSpec
-			if steerable || untilExit {
-				if steerSpec, argv, err = steerableRun(argv, untilExit, steerable, stdinFile); err != nil {
+			so := runSteerOpts{enabled: steerable, changed: cmd.Flags().Changed("steerable"),
+				oneShot: oneShot, untilExit: untilExit, stdinFile: stdinFile,
+				settings: slices.Contains(ae.kinds, "settings")}
+			steerSpec, err := so.selectAgent(argv)
+			if err != nil {
+				return err
+			}
+			if steerSpec != nil {
+				if so.stdinRedirected, err = runStdinRedirected(); err != nil {
+					return err
+				}
+				if steerSpec, err = so.selectAgent(argv); err != nil {
 					return err
 				}
 			}
@@ -293,17 +306,25 @@ exits. docs/steerable-runs.md`,
 			if err != nil {
 				return err
 			}
-			if argv, envM, err = forwardAgentEnv(cmd.Context(), s, conn, worker, argv, ae, agentAuth, envM, steerSpec != nil); err != nil {
-				return err
-			}
 			if steerSpec != nil {
-				// an older worker would drop the field and run the agent headless without a terminal
-				if err := needFeature(cmd.Context(), conn, jobs.FeatureSteer, "--steerable"); err != nil {
+				ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+				info, err := conn.Node().Info(ctx, &pb.InfoRequest{})
+				cancel()
+				if err != nil {
 					return err
 				}
-				if steerSpec.Agent == steer.Copilot && !agentAuth.GetCopilotHome() {
-					return usagef("--steerable copilot needs forwarded Copilot credentials (--agent-auth copilot): its hooks go into the run's private COPILOT_HOME")
+				if reason := runSteerWorkerReason(steerSpec, info, agentAuth, envM, sec); reason != "" {
+					if so.explicit() {
+						return usagef("--steerable: %s", reason)
+					}
+					fmt.Fprintf(os.Stderr, "longarm: running headless: %s (--one-shot makes this explicit)\n", reason)
+					steerSpec = nil
+				} else if argv, err = steer.Interactive(steerSpec.Agent, argv); err != nil {
+					return usageErr(err)
 				}
+			}
+			if argv, envM, err = forwardAgentEnv(cmd.Context(), s, conn, worker, argv, ae, agentAuth, envM, steerSpec != nil); err != nil {
+				return err
 			}
 			ws, err := jobWorkspace(cmd.Context(), conn, repo, ref, lfs, g)
 			if err != nil {
@@ -383,8 +404,9 @@ exits. docs/steerable-runs.md`,
 	c.Flags().StringArrayVar(&share, "share", nil, "let team members read the job (state, logs): team = all your teams, team:<name> = one")
 	c.Flags().Float64Var(&cpus, "cpus", 0, "CPU limit of the job's process tree in cores (Windows; Linux with per-user isolation)")
 	c.Flags().StringVarP(&inSession, "session", "s", "", "run on the worker of this session, in its working directory (e.g. its --repo worktree; --cwd: relative to it)")
-	c.Flags().BoolVar(&steerable, "steerable", false, "run claude / copilot interactively on a terminal you can attach to and steer; the job ends when the agent is done (docs/steerable-runs.md)")
-	c.Flags().BoolVar(&untilExit, "until-exit", false, "with --steerable: end the job only when the agent exits, not when it is done")
+	c.Flags().BoolVar(&steerable, "steerable", true, "default for supported direct claude / copilot tasks; explicit true requires compatibility, false keeps headless execution")
+	c.Flags().BoolVar(&oneShot, "one-shot", false, "run headless with unchanged command/IO (same as --steerable=false)")
+	c.Flags().BoolVar(&untilExit, "until-exit", false, "require a steerable run; end only when the agent exits, not when it is done")
 	c.Flags().StringVar(&stdinFile, "stdin-file", "", "send this local file (- = longarm's stdin; at most 1 MiB) as the job's stdin: memory-only on the worker, never in job metadata, the hub or logs")
 	aa.register(c)
 	ae.register(c)
@@ -393,25 +415,6 @@ exits. docs/steerable-runs.md`,
 
 // readStdinFile reads run --stdin-file: a local file or ("-") longarm's own
 // stdin, at most jobs.MaxStdinBytes.
-// steerableRun checks --steerable's command and makes it interactive.
-func steerableRun(argv []string, untilExit, steerable bool, stdinFile string) (*pb.SteerSpec, []string, error) {
-	if !steerable {
-		return nil, nil, usagef("--until-exit goes with --steerable")
-	}
-	agent := steer.AgentOf(argv)
-	if agent == "" {
-		return nil, nil, usagef("--steerable runs claude or copilot (the command's first word), not %q", argv[0])
-	}
-	if stdinFile != "" {
-		return nil, nil, usagef("--steerable takes no --stdin-file: type into the run with longarm session send --job")
-	}
-	argv, err := steer.Interactive(agent, argv)
-	if err != nil {
-		return nil, nil, usageErr(err)
-	}
-	return &pb.SteerSpec{Agent: agent, UntilExit: untilExit}, argv, nil
-}
-
 func readStdinFile(name string) ([]byte, error) {
 	var r io.Reader = os.Stdin
 	if name != "-" {

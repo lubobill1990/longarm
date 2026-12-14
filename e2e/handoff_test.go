@@ -489,7 +489,7 @@ func TestAgentHandoff(t *testing.T) {
 			}
 			return e.mustLongarm(e.client, "logs", "w1", strings.TrimSpace(strings.SplitN(r.stdout, "\n", 2)[0]))
 		}
-		r := client(repo, "run", "w1", "--wait", "--mcp", "github", "--skill", "pdf", "--", "claude", "-p", "hi")
+		r := client(repo, "run", "w1", "--one-shot", "--wait", "--mcp", "github", "--skill", "pdf", "--", "claude", "-p", "hi")
 		dirs, _ := filepath.Glob(filepath.Join(w1home, ".claude", "longarm-env", "*"))
 		if len(dirs) != 1 {
 			t.Fatalf("longarm-env on w1: %v (%+v)", dirs, r)
@@ -505,13 +505,13 @@ func TestAgentHandoff(t *testing.T) {
 			t.Errorf("skill: %v", err)
 		}
 		// the same again: written once
-		r = client(repo, "run", "w1", "--wait", "--mcp", "github", "--skill", "pdf", "--", "claude", "-p", "again")
+		r = client(repo, "run", "w1", "--one-shot", "--wait", "--mcp", "github", "--skill", "pdf", "--", "claude", "-p", "again")
 		if again, _ := filepath.Glob(filepath.Join(w1home, ".claude", "longarm-env", "*")); len(again) != 1 || !strings.Contains(r.stderr, "on w1 already") {
 			t.Errorf("second run: %v\n%s", again, r.stderr)
 		}
 		jobLog(r)
 		// Copilot: the user's instructions through COPILOT_CUSTOM_INSTRUCTIONS_DIRS
-		logs = jobLog(client(repo, "run", "w1", "--wait", "--agent-env", "memory", "--", "copilot", "-p", "hi"))
+		logs = jobLog(client(repo, "run", "w1", "--one-shot", "--wait", "--agent-env", "memory", "--", "copilot", "-p", "hi"))
 		if !strings.Contains(logs, "instructions_dirs "+filepath.Join(w1home, ".copilot", "longarm-env")) {
 			t.Errorf("copilot job:\n%s", logs)
 		}

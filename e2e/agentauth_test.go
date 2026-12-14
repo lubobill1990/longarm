@@ -131,7 +131,7 @@ func TestAgentAuth(t *testing.T) {
 
 	// Claude Code (auto: the command is claude): the settings.json env
 	// block, the token as a secret, the rest as plain environment.
-	r := longarmWith(t, e.client, home.env, "run", "w1", "--wait", "--", claude, "-p", "hi")
+	r := longarmWith(t, e.client, home.env, "run", "w1", "--one-shot", "--wait", "--", claude, "-p", "hi")
 	if r.code != 0 || !strings.Contains(r.stderr, "forwarding agent credentials to w1: claude: settings.json env") {
 		t.Fatalf("run claude: %+v", r)
 	}
@@ -176,7 +176,7 @@ func TestAgentAuth(t *testing.T) {
 	var copHomes []string
 	var copIDs []string
 	for i := 0; i < 2; i++ {
-		r := longarmWith(t, e.client, withCopilot, "run", "w1", "--wait", "--", copilot, "-p", "hi")
+		r := longarmWith(t, e.client, withCopilot, "run", "w1", "--one-shot", "--wait", "--", copilot, "-p", "hi")
 		if r.code != 0 || !strings.Contains(r.stderr, "copilot: $COPILOT_GITHUB_TOKEN") {
 			t.Fatalf("run copilot: %+v", r)
 		}

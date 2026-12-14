@@ -413,25 +413,27 @@ for that moment (the `run` that printed its id is the confirmation).
 
 ### Steerable agent runs (`--steerable`)
 
-`longarm run --steerable -- claude -p "task"` (or `copilot -p "task"`)
+`longarm run -- claude -p "task"` (or `copilot -p "task"`) now defaults to
+steerable execution for supported directly invoked agent tasks. It
 runs the agent **interactively** on a terminal on the worker instead of
 headless, and it is still a job: it prints a job id, `longarm jobs`,
 `wait`, `logs`, `kill` work as usual, and it ends by itself when the agent
 is done.
 
 ```
-longarm run cpc-1 --steerable --repo . -- claude "fix the flaky test"
-longarm attach cpc-1 --job 01KQ...                          # watch it, type into it (Ctrl-] d detaches)
-longarm session send cpc-1 --job 01KQ... --text "also add a test" --key enter
+longarm run worker-1 --repo . -- claude -p "fix the flaky test"
+longarm attach worker-1 --job 01KQ...                       # watch it, type into it (Ctrl-] d detaches)
+longarm session send worker-1 --job 01KQ... --text "also add a test" --key enter
 longarm logs 01KQ...                                        # the agent's answers, like -p prints them
 ```
 
-- The command becomes interactive: `claude -p task` runs as `claude task`
-  (print-only options such as `--output-format` are dropped), `copilot -p
-  task` as `copilot -i task`. Permission flags stay yours: without
+- The command becomes interactive: `claude -p task` runs as `claude task`,
+  `copilot -p task` as `copilot -i task`. Permission flags stay yours: without
   `--permission-mode` / `--allowedTools` / `--allow-all` the agent stops at
   permission prompts until someone answers them (the job shows `running
   (needs you)`, the Sessions window a `!`).
+  Claude's prompt is placed after `--` so variadic options, including
+  forwarded environment options, cannot consume it.
 - **Done** means: a turn finished, no permission prompt open, the terminal
   quiet for 5 s and nobody typing for a minute (after a human steered it,
   its answer is a minute old too). Then Longarm types `/exit` and the job
@@ -450,7 +452,42 @@ longarm logs 01KQ...                                        # the agent's answer
   for a copilot command): its hooks go into the job's private
   `COPILOT_HOME`. Not on workers with per-user isolation yet; not for an
   agent inside a wrapper script; Claude's own `--settings` is refused (the
-  run uses it). How it works: docs/steerable-runs.md.
+  run uses it). These incompatibilities keep the default run headless;
+  explicit `--steerable=true` rejects them. How it works: docs/steerable-runs.md.
+
+**Mode selection and migration.** Use `--one-shot` or `--steerable=false`
+before the command's `--` to retain the previous headless argv, stdin and
+output behavior. `-p` alone is no longer an opt-out. Automation that reads
+raw agent output should select one-shot explicitly:
+
+```sh
+longarm run worker-1 --one-shot --follow -- claude -p "task" --output-format json
+longarm run worker-1 --steerable=false --stdin-file - -- copilot -p "use the input"
+```
+
+By default, structured/print-only IO options (`--output-format`,
+`--input-format`, `--json-schema`, partial/replayed messages), Copilot's
+`--silent`/`-s`, headless options, Claude's `--settings` or
+`--agent-env settings`, `--stdin-file`, piped/redirected stdin, utility
+commands (`--help`, `--version`, `mcp`, etc.), missing prompts and
+unrecognized agent options keep the command headless and unchanged.
+Only `--stdin-file -` forwards piped stdin, as before; Longarm never reads
+stdin just to detect a pipe. Known ordinary task options (model, tool and
+permission flags, MCP/plugin directories) are supported. New/unknown agent
+options conservatively stay headless until supported; use `--one-shot` for
+them. Generic commands, shell wrappers, `exec`, `attach`, session and MCP
+submission semantics do not change.
+
+Workers without `steerable-run`, workers with per-user isolation, or Copilot
+without a usable private forwarded `COPILOT_HOME` also stay headless, with a
+note on stderr. Node-info errors are returned, not treated as incompatibility.
+`--steerable=true` requires support: incompatible arguments, stdin or workers
+produce an error rather than dropping requested IO options. It also permits
+a bare agent that waits for human input. `--until-exit` implies this explicit
+steerable requirement. `--one-shot` with `--steerable=true`, and either
+opt-out with `--until-exit`, are errors regardless of argument order.
+`--one-shot=false` is not an opt-out. No credentials or permission grants
+are added or broadened by mode selection.
 
 ### Job stdin payload (`--stdin-file`)
 

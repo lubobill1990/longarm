@@ -33,11 +33,109 @@ func AgentOf(argv []string) string {
 	return ""
 }
 
-// Claude Code options that only mean something with --print (dropped),
-// with whether they take a value.
-var claudePrintOnly = map[string]bool{
-	"--output-format": true, "--input-format": true,
-	"--include-partial-messages": false, "--replay-user-messages": false,
+// Task checks the supported interactive CLI shape without consuming option
+// values as prompts. Unknown options stay headless by default: a new agent
+// option may request an output protocol or a utility rather than a task.
+func Task(argv []string) (bool, error) {
+	_, prompt, err := interactiveTask(argv)
+	return prompt, err
+}
+
+func interactiveTask(argv []string) ([]string, bool, error) {
+	agent := AgentOf(argv)
+	if agent == "" {
+		return nil, false, fmt.Errorf("a steerable run needs a directly invoked claude or copilot")
+	}
+	out := []string{argv[0]}
+	var positional []string
+	prompt, printMode := false, false
+	for i := 1; i < len(argv); i++ {
+		a := argv[i]
+		if a == "--" {
+			if agent == Claude && i+1 < len(argv) {
+				prompt = prompt || strings.TrimSpace(argv[i+1]) != ""
+				positional = append(positional, argv[i+1:]...)
+				break
+			}
+			return nil, false, fmt.Errorf("unsupported interactive arguments after --")
+		}
+		name, _, equals := strings.Cut(a, "=")
+		if !strings.HasPrefix(a, "-") {
+			if agent == Copilot {
+				return nil, false, fmt.Errorf("%s: utility commands are not steerable tasks", a)
+			}
+			if !prompt && !printMode && strings.Contains("|auth|login|logout|help|config|status|mcp|agent|agents|skills|plugin|plugins|marketplace|install|uninstall|update|upgrade|doctor|setup-token|completion|completions|remote-control|web|desktop|", "|"+a+"|") {
+				return nil, false, fmt.Errorf("%s: utility commands are not steerable tasks", a)
+			}
+			prompt = prompt || strings.TrimSpace(a) != ""
+			positional = append(positional, a)
+			continue
+		}
+		if agent == Claude && (a == "-p" || a == "--print") {
+			printMode = true
+			continue
+		}
+		if agent == Claude {
+			if strings.Contains("|--output-format|--input-format|--include-partial-messages|--replay-user-messages|--json-schema|--max-turns|--max-budget-usd|--fallback-model|", "|"+name+"|") {
+				return nil, false, fmt.Errorf("%s requires headless IO; use --one-shot", name)
+			}
+		}
+		if agent == Copilot && strings.HasPrefix(a, "-p") && !strings.HasPrefix(a, "--") && len(a) > 2 {
+			prompt = prompt || strings.TrimSpace(a[2:]) != ""
+			out = append(out, "-i", a[2:])
+			continue
+		}
+		var values, switches string
+		if agent == Claude {
+			values = "|--model|--permission-mode|--allowedTools|--allowed-tools|--disallowedTools|--disallowed-tools|--add-dir|--agent|--agents|--system-prompt|--append-system-prompt|--system-prompt-file|--append-system-prompt-file|--mcp-config|--plugin-dir|--resume|--session-id|--setting-sources|"
+			switches = "|--dangerously-skip-permissions|--allow-dangerously-skip-permissions|--verbose|--continue|-c|--no-session-persistence|--strict-mcp-config|"
+		} else {
+			values = "|-p|--prompt|-i|--interactive|--model|--agent|--allow-tool|--deny-tool|--allow-url|--deny-url|--add-dir|--additional-mcp-config|--plugin-dir|--resume|--max-autopilot-continues|"
+			switches = "|--allow-all|--allow-all-tools|--allow-all-paths|--allow-all-urls|--continue|--no-ask-user|--disable-builtin-mcps|"
+		}
+		if strings.Contains(values, "|"+name+"|") {
+			start := i
+			value := ""
+			if equals {
+				_, value, _ = strings.Cut(a, "=")
+			} else {
+				i++
+				if i >= len(argv) {
+					return nil, false, fmt.Errorf("%s needs a value", name)
+				}
+				value = argv[i]
+			}
+			if agent == Copilot && (name == "-p" || name == "--prompt" || name == "-i" || name == "--interactive") {
+				prompt = prompt || strings.TrimSpace(value) != ""
+				if name == "-p" || name == "--prompt" {
+					out = append(out, "-i", value)
+					continue
+				}
+			}
+			if name == "--resume" && strings.HasPrefix(value, "-") {
+				return nil, false, fmt.Errorf("--resume needs an explicit session id in a steerable run")
+			}
+			if agent == Claude && strings.Contains("|--allowedTools|--allowed-tools|--disallowedTools|--disallowed-tools|--add-dir|--mcp-config|--plugin-dir|", "|"+name+"|") {
+				for i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "-") {
+					i++
+				}
+			}
+			out = append(out, argv[start:i+1]...)
+			continue
+		}
+		if !equals && strings.Contains(switches, "|"+name+"|") {
+			out = append(out, a)
+			continue
+		}
+		return nil, false, fmt.Errorf("%s is not supported in a steerable run; use --one-shot", name)
+	}
+	if len(positional) > 0 {
+		// Keep the prompt out of variadic options, including --add-dir
+		// inserted later by agent environment forwarding.
+		out = append(out, "--")
+		out = append(out, positional...)
+	}
+	return out, prompt, nil
 }
 
 // Interactive turns argv - a print-mode command (claude -p "task", copilot
@@ -47,51 +145,8 @@ func Interactive(agent string, argv []string) ([]string, error) {
 	if AgentOf(argv) != agent || agent == "" {
 		return nil, fmt.Errorf("a steerable run runs claude or copilot (the command's first word), not %q", first(argv))
 	}
-	out := []string{argv[0]}
-	args := argv[1:]
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--" { // the rest are arguments
-			out = append(out, args[i:]...)
-			break
-		}
-		name, _, hasValue := strings.Cut(a, "=")
-		switch agent {
-		case Claude:
-			switch {
-			case a == "-p" || a == "--print":
-				continue
-			case name == "--settings":
-				return nil, fmt.Errorf("--settings: a steerable run passes its own settings file to claude (for its hooks)")
-			}
-			if takes, ok := claudePrintOnly[name]; ok {
-				if takes && !hasValue {
-					i++
-				}
-				continue
-			}
-		case Copilot:
-			switch {
-			case a == "-s" || a == "--silent":
-				continue
-			case a == "-p" || a == "--prompt":
-				if i+1 >= len(args) {
-					return nil, fmt.Errorf("%s needs a prompt", a)
-				}
-				out = append(out, "-i", args[i+1])
-				i++
-				continue
-			case name == "--prompt" && hasValue:
-				out = append(out, "-i", a[len("--prompt="):])
-				continue
-			case strings.HasPrefix(a, "-p") && len(a) > 2 && !strings.HasPrefix(a, "--"):
-				out = append(out, "-i", a[2:])
-				continue
-			}
-		}
-		out = append(out, a)
-	}
-	return out, nil
+	out, _, err := interactiveTask(argv)
+	return out, err
 }
 
 // Inject adds the run's hook configuration to the agent's command:

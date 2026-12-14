@@ -238,6 +238,27 @@ longarm forward worker-1 3000                  # worker 的开发服务器映射
 longarm link create worker-2:8080 --on worker-1   # worker-1 上你的作业通过 127.0.0.1:8080 访问 worker-2 的 :8080
 ```
 
+直接运行 `longarm run -- claude -p "任务"` / `copilot -p "任务"` 时，
+受支持的任务默认可干预：使用 `longarm attach worker-1 --job <id>` 查看终端或输入。
+**迁移现有脚本：** 需要保留原始输出或旧的无终端行为时，在命令分隔符 `--` 前加
+`--one-shot` 或 `--steerable=false`；仅有 `-p` 不再表示选择无终端执行。
+结构化输入输出选项（如 `--output-format json`）、Copilot 的 `--silent` / `-s`、
+`--stdin-file`、管道或重定向的标准输入、`--help` / `--version` 等工具命令、
+缺少提示词、未知智能体选项和 shell 包装命令默认保持原样无终端执行，不会丢弃数据格式。
+仍只有 `--stdin-file -` 会转发管道输入，检测管道不会读取或等待输入。
+不支持该功能、启用 per-user 隔离的 worker，或没有可用私有 `COPILOT_HOME` 的
+Copilot 任务也保持无终端执行，并在 stderr 提示。
+
+`--steerable=true` 明确要求交互执行：不兼容的参数、标准输入或 worker 会报错，
+而非删除结构化输出选项。它允许不带提示词启动智能体，等待人工输入。
+`--until-exit` 同样明确要求可干预模式，并仅在智能体退出时结束作业。
+`--one-shot` 与 `--steerable=true` 冲突；两种退出交互模式的选项均与
+`--until-exit` 冲突，参数顺序不影响结果。`--one-shot=false` 不表示退出交互模式。
+权限参数和凭据转发策略不变，`exec`、会话、MCP 提交等其他命令的默认行为不变。
+可干预的 Claude 任务不支持自己的 `--settings` 或 `--agent-env settings`；
+默认回到原样执行，明确要求可干预时则报错。参见
+[使用参考与迁移说明](docs/usage.md#steerable-agent-runs---steerable)。
+
 交给你的智能体：
 
 ```sh

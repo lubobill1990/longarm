@@ -5,8 +5,8 @@ CLI 1.0.105 on Windows. Follow-ups: todo/steerable-runs.md.
 
 ## 1. Goal
 
-`longarm run <worker> -- claude -p "..."` (or `copilot -p "..."`) runs an
-agent headless: no terminal, nobody can look at it or step in. A
+`longarm run <worker> -- claude -p "..."` (or `copilot -p "..."`) defaults
+to steerable execution for supported direct agent tasks. A
 **steerable run** runs the agent *interactively* on a pseudo terminal on the
 worker, so the Sessions window (and `longarm attach --job`) can show its
 terminal and a human can steer it, while it stays a **job**:
@@ -36,20 +36,49 @@ argv shows the result):
 
 | | given | runs |
 |---|---|---|
-| Claude Code | `claude -p "task" [--output-format X] [--input-format X] [--include-partial-messages] [--replay-user-messages] ...` | `claude "task" ...` (the positional prompt is submitted at start) |
-| Copilot CLI | `copilot -p "task" [-s] ...` / `--prompt "task"` | `copilot -i "task" ...` |
+| Claude Code | `claude -p "task" ...` | `claude "task" ...` (the positional prompt is submitted at start) |
+| Copilot CLI | `copilot -p "task" ...` / `--prompt "task"` | `copilot -i "task" ...` |
 
-`claude "task"` / `copilot -i "task"` are taken as they are. Without a
-prompt the run waits for a human to type one (it never finishes on its own
+`claude "task"` / `copilot -i "task"` remain interactive tasks. Explicit
+`--steerable=true` without a prompt waits for a human to type one (it never finishes on its own
 before a first turn). Permission flags (`--permission-mode`,
 `--allowedTools`, `--dangerously-skip-permissions`; `--allow-all`,
 `--allow-tool`) are the user's: without them the agent stops at permission
 prompts until somebody answers (state "needs you", section 5).
 
-Refused: another agent; Claude's own `--settings` (the run uses it for its
+Claude's positional prompt is placed after `--` (after the options), so
+variadic tool/directory options, including forwarded `--agent-env` options,
+cannot consume it. Option values and permission flags remain unchanged.
+
+Explicit steerable mode refuses: another agent; Claude's own `--settings` (the run uses it for its
 hooks); Copilot without a private `COPILOT_HOME` (forwarded credentials:
 `--agent-auth copilot`, the default for a copilot command), because its
 hooks go there.
+
+### Default selection and migration
+
+`--one-shot` and `--steerable=false` preserve headless execution unchanged.
+`--steerable=true` requires a compatible interactive run; `--until-exit`
+implies that requirement. Either opt-out conflicts with `--until-exit`;
+`--one-shot` also conflicts with explicit `--steerable=true`, in any order.
+
+The default only converts recognized task invocations with a prompt.
+Utility commands, bare agents, wrappers, unknown agent options,
+stdin-driven invocations (including `--stdin-file` and redirected stdin),
+structured/print-only IO options, Copilot silent/headless options and
+Claude settings stay headless. No requested structured data is stripped.
+The same applies to `--agent-env settings` for Claude. A worker lacking
+the feature, per-user isolation, or missing private Copilot home results
+in unchanged headless submission with a stderr note. Explicit steerable
+mode errors on these incompatibilities; network errors always propagate.
+
+**Tradeoff:** conservative recognition preserves existing automation and
+future agent IO options instead of guessing that every executable named
+`claude` or `copilot` is an interactive task. Ordinary `-p` tasks gain a
+terminal and human steering without permission changes; automation needing
+raw print output must now select `--one-shot` explicitly. MCP submissions
+and other Longarm commands retain their existing defaults. See
+[usage and migration examples](usage.md#steerable-agent-runs---steerable).
 
 ## 3. On the worker
 
