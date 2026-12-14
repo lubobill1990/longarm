@@ -89,7 +89,11 @@ type session struct {
 	// (never by a name lookup: an explicit target is always held to what
 	// was asked for)
 	placements map[string]*pb.NodeInfo
-	renewOnce  sync.Once
+	// renewMu/renewDone: the certificate check runs once per session -
+	// once it got through (one whose Whoami failed, the hub gone or the
+	// check cut off, is tried again by the next hub call)
+	renewMu   sync.Mutex
+	renewDone bool
 
 	hubStateOnce sync.Once
 	hubStateSeen bool   // hub-state.json existed

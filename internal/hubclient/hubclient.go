@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -221,6 +222,38 @@ func TLSConfig(b *pki.Bundle) *tls.Config {
 type Conn struct {
 	*grpc.ClientConn
 	Addr string
+
+	heard atomic.Int64 // unix nanos: when the hub last sent anything (any transport)
+}
+
+// heardConn notes in its Conn when the hub sends something.
+type heardConn struct {
+	net.Conn
+	c *Conn
+}
+
+// heardCreds hands the TLS handshake a heardConn. It wraps there, not in
+// the dialer: gRPC sets TCP_USER_TIMEOUT (keepalive) on the dialed
+// connection only when that is a *net.TCPConn.
+type heardCreds struct {
+	credentials.TransportCredentials
+	c *Conn
+}
+
+func (h heardCreds) ClientHandshake(ctx context.Context, authority string, raw net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	return h.TransportCredentials.ClientHandshake(ctx, authority, heardConn{raw, h.c})
+}
+
+func (h heardCreds) Clone() credentials.TransportCredentials {
+	return heardCreds{h.TransportCredentials.Clone(), h.c}
+}
+
+func (h heardConn) Read(p []byte) (int, error) {
+	n, err := h.Conn.Read(p)
+	if n > 0 {
+		h.c.heard.Store(time.Now().UnixNano())
+	}
+	return n, err
 }
 
 func (c *Conn) Fleet() pb.FleetClient    { return pb.NewFleetClient(c.ClientConn) }
@@ -252,20 +285,50 @@ func (c *Conn) WaitReady(ctx context.Context, timeout time.Duration) error {
 	}
 }
 
+// WaitReadyOrHeard is WaitReady for callers that give the hub a short
+// timeout, with a hub that may sit behind a slow link (a VPN or a tunnel to
+// another continent: 0.4 s round trips make TCP + TLS + HTTP/2 take 1.2 s
+// and more): when timeout passes while the connection is still being set up
+// and the hub has already answered on it - it is there, the handshake is
+// just slow - it keeps waiting, up to max in all. A hub that sent nothing (a
+// black hole: down, or packets dropped) still costs timeout alone - and so
+// does one whose first answer takes longer than timeout (a round trip over
+// 1.5 s for the CLI: taken for down, as before).
+func (c *Conn) WaitReadyOrHeard(ctx context.Context, timeout, max time.Duration) error {
+	start := time.Now()
+	err := c.WaitReady(ctx, timeout)
+	if err == nil || ctx.Err() != nil || max <= timeout || c.heard.Load() < start.UnixNano() {
+		return err
+	}
+	switch c.GetState() {
+	case connectivity.Ready: // done just after the timeout
+		return nil
+	case connectivity.Connecting, connectivity.Idle:
+	default:
+		return err // failed (refused, a TLS error): no use waiting
+	}
+	if err := c.WaitReady(ctx, max-time.Since(start)); err != nil {
+		return fmt.Errorf("hub %s answers but did not finish connecting within %s", c.Addr, max)
+	}
+	return nil
+}
+
 func dial(addr string, tc *tls.Config) (*Conn, error) {
 	bo := backoff.DefaultConfig
 	bo.MaxDelay = 5 * time.Second
 	d := net.Dialer{Timeout: 5 * time.Second}
+	conn := &Conn{Addr: addr}
 	cc, err := grpc.NewClient("passthrough:///"+addr, append([]grpc.DialOption{
 		grpc.WithContextDialer(func(ctx context.Context, a string) (net.Conn, error) { return d.DialContext(ctx, "tcp", a) }),
-		grpc.WithTransportCredentials(credentials.NewTLS(tc)),
+		grpc.WithTransportCredentials(heardCreds{credentials.NewTLS(tc), conn}),
 		grpc.WithConnectParams(grpc.ConnectParams{Backoff: bo, MinConnectTimeout: 5 * time.Second}),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 20 * time.Second}),
 	}, tgrpc.DialOptions("hub")...)...)
 	if err != nil {
 		return nil, err
 	}
-	return &Conn{ClientConn: cc, Addr: addr}, nil
+	conn.ClientConn = cc
+	return conn, nil
 }
 
 // Dial connects (lazily) to the hub with the node's bundle.

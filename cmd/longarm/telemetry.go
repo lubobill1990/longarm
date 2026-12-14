@@ -28,7 +28,8 @@ import (
 // its trace id goes to every worker and hub call (traceparent) and is
 // printed with errors ("(trace 4bf92f35)"). The run's items are queued in
 // <config>/telemetry and sent at exit only when a hub connection is open
-// anyway (tight timeout), otherwise by the next run or longarm daemon.
+// anyway (tight timeout) and no longarm daemon or mcp pushes the queue
+// (pusher.alive), otherwise by the next run or longarm daemon.
 // longarm daemon and longarm mcp push the queue every 30 s.
 var cli struct {
 	span  telemetry.Span
@@ -126,9 +127,11 @@ func errType(err error) string {
 }
 
 // keepHubForExit keeps an open hub connection for finishTelemetry instead
-// of closing it (reports whether it did).
+// of closing it (reports whether it did); not while a longarm daemon or mcp
+// pushes the same queue anyway (on a slow link the exit flush is a round
+// trip or two after the command's own work).
 func keepHubForExit(c *hubclient.Conn) bool {
-	if cli.tel == nil || cli.long || !cli.tel.Enabled() && !cli.tel.RecheckDue() || c.GetState() != connectivity.Ready {
+	if cli.tel == nil || cli.long || pusherAlive(cli.tel.Config().Dir, time.Now()) || !cli.tel.Enabled() && !cli.tel.RecheckDue() || c.GetState() != connectivity.Ready {
 		return false
 	}
 	cli.mu.Lock()
@@ -158,6 +161,9 @@ func runPusher(ctx context.Context, s *session) (wait func()) {
 	}
 	done := make(chan struct{})
 	go tel.Run(ctx)
+	if s.cfg.Hub.Enabled() && !noHub { // a pusher without a hub sends nothing
+		go beatPusher(ctx, tel.Config().Dir)
+	}
 	go func() {
 		defer close(done)
 		(&tgrpc.Pusher{Tel: tel, Conn: func(context.Context) grpc.ClientConnInterface {
@@ -280,4 +286,42 @@ Turn it off on this machine with "longarm telemetry off" or LONGARM_TELEMETRY=0.
 		}}
 	c.AddCommand(st, show, on, off, flush)
 	return c
+}
+
+// pusher.alive in the telemetry dir: touched every pusherBeat by a process
+// that pushes the queue (longarm daemon, longarm mcp), so short commands
+// leave their items to it instead of pushing before they exit.
+const (
+	pusherAliveFile = "pusher.alive"
+	pusherBeat      = 30 * time.Second
+)
+
+// beatPusher touches pusher.alive until ctx ends, then removes it unless
+// another pusher (daemon and mcp side by side) beat last.
+func beatPusher(ctx context.Context, dir string) {
+	p := filepath.Join(dir, pusherAliveFile)
+	me := strconv.Itoa(os.Getpid()) + "\n"
+	t := time.NewTicker(pusherBeat)
+	defer t.Stop()
+	for {
+		os.WriteFile(p, []byte(me), 0o600)
+		select {
+		case <-ctx.Done():
+			if b, err := os.ReadFile(p); err == nil && string(b) == me {
+				os.Remove(p)
+			}
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// pusherAlive reports whether a pusher touched pusher.alive within three
+// beats.
+func pusherAlive(dir string, now time.Time) bool {
+	if dir == "" {
+		return false
+	}
+	fi, err := os.Stat(filepath.Join(dir, pusherAliveFile))
+	return err == nil && now.Sub(fi.ModTime()) < 3*pusherBeat
 }

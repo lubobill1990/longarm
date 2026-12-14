@@ -48,13 +48,18 @@ var hubTimeout = 5 * time.Second
 
 // hubConnectTimeout bounds connecting to the hub when it is optional: a hub
 // that isn't there must not hold up commands that can do without it
-// (LONGARM_HUB_TIMEOUT overrides).
+// (LONGARM_HUB_TIMEOUT overrides). A hub that answers but is slow to finish
+// connecting - behind a VPN or a tunnel to another continent, TCP + TLS +
+// HTTP/2 take 1.2 s and more - gets up to maxHubConnectTimeout
+// (hubclient.WaitReadyOrHeard), so it isn't taken for down.
 var hubConnectTimeout = func() time.Duration {
 	if v, err := time.ParseDuration(os.Getenv("LONGARM_HUB_TIMEOUT")); err == nil && v > 0 {
 		return v
 	}
 	return 1500 * time.Millisecond
 }()
+
+const maxHubConnectTimeout = 5 * time.Second
 
 // hubStateFile remembers across longarm invocations that the hub was
 // unreachable, so the next commands within hubRetryAfter skip it at once.
@@ -177,7 +182,7 @@ func (s *session) optionalHub(ctx context.Context) *hubclient.Conn {
 		})
 		return nil
 	}
-	if err := h.WaitReady(ctx, hubConnectTimeout); err != nil {
+	if err := h.WaitReadyOrHeard(ctx, hubConnectTimeout, max(hubConnectTimeout, maxHubConnectTimeout)); err != nil {
 		if ctx.Err() == nil {
 			s.hubDown(err)
 		}
@@ -202,7 +207,7 @@ func (s *session) requireHub(ctx context.Context) (*hubclient.Conn, error) {
 		}
 		return nil, &exitError{code: exitHubUnavailable, msg: why}
 	}
-	if err := h.WaitReady(ctx, hubConnectTimeout); err != nil {
+	if err := h.WaitReadyOrHeard(ctx, hubConnectTimeout, max(hubConnectTimeout, maxHubConnectTimeout)); err != nil {
 		return nil, &exitError{code: exitHubUnavailable, msg: fmt.Sprintf("hub %s unreachable: %s", s.cfg.Hub.Address, oneLine(err))}
 	}
 	s.hubUp()
@@ -237,32 +242,50 @@ func hubUnavailable(err error) bool {
 }
 
 // hubNodes lists the hub's workers (all = every node). It caches workers
-// for offline use and renews this client's certificate when due. ok=false
-// when there is no usable hub.
+// for offline use and, at the same time, renews this client's certificate
+// when due. ok=false when there is no usable hub.
 func (s *session) hubNodes(ctx context.Context, all bool) ([]*pb.NodeInfo, bool) {
 	h := s.optionalHub(ctx)
 	if h == nil {
 		return nil, false
 	}
+	// The certificate check (Whoami, pairings, renewal) runs alongside the
+	// list, not after it: on a slow link each is a round trip of its own.
+	// It is waited for (a renewal must not be cut off by the exit), and
+	// stopped when the list finds the hub gone.
+	rctx, rcancel := context.WithCancel(ctx)
+	defer rcancel()
+	renewed := make(chan struct{})
+	go func() {
+		defer close(renewed)
+		s.renewMu.Lock()
+		defer s.renewMu.Unlock()
+		if s.renewDone {
+			return
+		}
+		who := s.maybeRenew(rctx, h)
+		s.renewDone = who != nil // nil: Whoami didn't get through
+		if who != nil && noticeOK {
+			maybeUpdateNotice(os.Stderr, s.cfg.Dir, who, s.cfg.Hub.Address, time.Now())
+		}
+	}()
 	cctx, cancel := context.WithTimeout(ctx, hubTimeout)
 	defer cancel()
 	resp, err := h.Fleet().ListNodes(cctx, &pb.ListNodesRequest{All: all, NodeIds: true})
 	if err != nil {
 		if hubUnavailable(err) {
+			rcancel()
 			s.hubDown(err)
 		} else {
 			fmt.Fprintf(os.Stderr, "longarm: hub: %s\n", oneLine(err))
 		}
+		<-renewed
 		return nil, false
 	}
 	if !all {
 		s.saveCache(resp.Nodes)
 	}
-	s.renewOnce.Do(func() {
-		if who := s.maybeRenew(ctx, h); who != nil && noticeOK {
-			maybeUpdateNotice(os.Stderr, s.cfg.Dir, who, s.cfg.Hub.Address, time.Now())
-		}
-	})
+	<-renewed
 	return resp.Nodes, true
 }
 
