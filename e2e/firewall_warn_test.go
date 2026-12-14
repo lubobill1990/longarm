@@ -82,10 +82,13 @@ advertise = ["longnet://%s?name=wa"]
 	// Without a firewall to check (not Windows, no fake rules): no note. ls
 	// takes the verdict of a daemon running the same program (the daemon sees
 	// the same firewall), and this daemon was started with the fake rules, so
-	// stop it first.
+	// stop it first (stop returns before the daemon has exited).
 	if r := h.longarmWith(nil, h.client, "daemon", "stop"); r.code != 0 {
 		t.Fatalf("longarm daemon stop: %+v", r)
 	}
+	waitFor(t, "the daemon has exited", 30*time.Second, func() bool {
+		return h.longarm(h.client, "daemon", "status").code != 0
+	})
 	r = h.longarm(h.client, "ls", "--direct", "-o", "wide")
 	if strings.Contains(r.stderr, "warning: relayed") && runtime.GOOS != "windows" {
 		t.Fatalf("longarm ls without a firewall problem: %+v", r)
