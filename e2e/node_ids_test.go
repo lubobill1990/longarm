@@ -82,9 +82,11 @@ func TestNodeIDs(t *testing.T) {
 		var js struct {
 			Jobs []map[string]any `json:"jobs"`
 		}
-		if err := json.Unmarshal([]byte(h.mustLongarm(h.client, "jobs", id[:8], "--json")), &js); err != nil || len(js.Jobs) == 0 {
-			t.Fatalf("jobs --json: %v %v", js, err)
-		}
+		// the worker reports the job to the hub's index after it ran
+		waitFor(t, "the job in the hub index", 20*time.Second, func() bool {
+			js.Jobs = nil
+			return json.Unmarshal([]byte(h.mustLongarm(h.client, "jobs", id[:8], "--json")), &js) == nil && len(js.Jobs) > 0
+		})
 		for _, j := range js.Jobs {
 			if j["workerId"] != id || j["worker"] != "idbox2" {
 				t.Fatalf("job %v", j)
