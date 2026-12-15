@@ -56,7 +56,7 @@ func newInjector() (Injector, error) {
 		return nil, err
 	}
 	if !axIsProcessTrusted() {
-		return nil, errors.New("macOS has not allowed Longarm to control the computer: System Settings > Privacy & Security > Accessibility (longarmd)")
+		return nil, errors.New("macOS has not allowed Longarm to control the computer: System Settings > Privacy & Security > Accessibility - add /usr/local/bin/longarmd with + (Cmd+Shift+G to type the path) and switch it on")
 	}
 	return &macInjector{mods: map[uint16]uint64{}}, nil
 }

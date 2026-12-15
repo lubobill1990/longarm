@@ -315,9 +315,13 @@ input calls, `Presenter`, `Window`) with a file per OS.
   another account's session. The pkg and install.sh install the agent
   with the worker; by hand: `sudo longarmd desktop-service install`
   (`status` says what the agent can do). The agent asks for both
-  permissions when it starts, which lists longarmd in System Settings >
-  Privacy & Security for its user to switch on. The login window and lock
-  screen stay out of reach (no agent runs there).
+  permissions when it starts: Screen Recording then lists longarmd in
+  System Settings > Privacy & Security to switch on; Accessibility does
+  not list a command-line tool - add `/usr/local/bin/longarmd` there with
+  + (Cmd+Shift+G types the path). macOS gives either grant only to new
+  processes: the agent checks every 15 s and restarts itself once one
+  arrives. The login window and lock screen stay out of reach (no agent
+  runs there).
 - **Linux X11:** MIT-SHM capture and XTest input over the X protocol in
   pure Go (`jezek/xgb`), XDamage for dirty rects. **Wayland:** only
   through xdg-desktop-portal ScreenCast + RemoteDesktop (D-Bus: `godbus`
