@@ -105,6 +105,7 @@ echo agent >> "$TEST_ROOT/actions"
 				"/Library/Preferences/com.longarm", bashPath(filepath.Join(root, "no-preferences")),
 				"/Library/Managed Preferences/com.longarm", bashPath(filepath.Join(root, "no-managed-preferences")),
 				"/usr/libexec/ApplicationFirewall/socketfilterfw", bashPath(filepath.Join(root, "no-firewall")),
+				"/Applications/Longarm.app", bashPath(filepath.Join(root, "no-tray-app")),
 			).Replace(string(src))
 			path := filepath.Join(root, "postinstall")
 			write(path, script)

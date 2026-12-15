@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -348,14 +349,24 @@ func (d *desktop) toggle() {
 // wailsShell implements tray.Shell.
 type wailsShell struct {
 	tray  *application.SystemTray
-	notes *notifications.NotificationService
+	notes *notifications.NotificationService // nil: no notifications (macOS outside Longarm.app)
 	seq   int
 	mu    sync.Mutex
+	authz sync.Once
 }
 
 func (s *wailsShell) SetIcon(png []byte)     { s.tray.SetIcon(png) }
 func (s *wailsShell) SetTooltip(text string) { s.tray.SetTooltip(text) }
 func (s *wailsShell) Notify(title, body string) {
+	if s.notes == nil {
+		fmt.Println("notification:", title, body)
+		return
+	}
+	if runtime.GOOS == "darwin" {
+		// macOS shows an app's notifications once the user allowed them:
+		// asked with the first one (the system's prompt, then remembered).
+		s.authz.Do(func() { s.notes.RequestNotificationAuthorization() })
+	}
 	s.mu.Lock()
 	s.seq++
 	id := fmt.Sprintf("longarm-tray-%d", s.seq)
@@ -487,13 +498,20 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	go srv.Serve()
 	defer srv.Close()
 
-	notes := notifications.New()
+	// macOS notifications need the app's bundle identifier: outside
+	// Longarm.app (a bare build) Wails' service would fail the whole start.
+	var notes *notifications.NotificationService
+	var services []application.Service
+	if self, _ := os.Executable(); runtime.GOOS != "darwin" || strings.Contains(self, ".app/Contents/MacOS/") {
+		notes = notifications.New()
+		services = append(services, application.NewService(notes))
+	}
 	app := application.New(application.Options{
 		Name:        "longarm-tray",
 		Description: "Longarm tray: worker pool, latency, jobs",
 		Logger:      o.Log, // Wails' own (WebView2 failures and recovery) into tray.log
 		Assets:      application.AssetOptions{Handler: http.NotFoundHandler()},
-		Services:    []application.Service{application.NewService(notes)},
+		Services:    services,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               "com.longarm.tray",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { d.show() },

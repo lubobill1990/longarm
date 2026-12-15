@@ -492,7 +492,7 @@ jobs:
   # Apple secrets; publish (and gather) take its release-unix.
   build-macos:
     name: build (macOS sign, notarize, pkg)
-    needs: [meta, build-unix]
+    needs: [meta, web, build-unix]
     runs-on: macos-latest
     timeout-minutes: 75
     defaults:
@@ -501,21 +501,34 @@ jobs:
     env:
       VERSION: ${{ needs.meta.outputs.version }}
     steps:
+      # the whole tree: the tray (Longarm.app) is built here - its WebView
+      # shell needs cgo, so not by GoReleaser on Linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # build-pkg.sh also copies LICENSE (root files are always in a
-          # sparse cone) and internal/notices/THIRD_PARTY_NOTICES.txt
-          sparse-checkout: |
-            .github/scripts
-            packaging/macos
-            internal/notices
+      - uses: ./.github/actions/go-setup
+        with:
+          cache: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-unix
           path: ${{ runner.temp }}/release-unix
+      # the web UI the tray embeds, from the job web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-dist
+          path: internal/webui/dist
+      - name: the tray, Longarm.app (darwin amd64 + arm64)
+        env:
+          LONGARM_UPDATE_PUBKEY: ${{ vars.LONGARM_UPDATE_PUBKEY }}
+          LONGARM_DEFAULT_HUB: ${{ vars.LONGARM_DEFAULT_HUB }}
+          LONGARM_DEFAULT_HUB_CA: ${{ vars.LONGARM_DEFAULT_HUB_CA }}
+        run: |
+          go run ./build -check-web
+          .github/scripts/macos-tray-app.sh "$RUNNER_TEMP/tray" "$VERSION"
       - name: sign, pkg, notarize (APPLE_* secrets; none in a dry run)
         env:
+          TRAY_APPS: ${{ runner.temp }}/tray
           APPLE_DEVELOPER_ID_APP_P12: ${{ needs.meta.outputs.dry_run == 'false' && secrets.APPLE_DEVELOPER_ID_APP_P12 || '' }}
           APPLE_DEVELOPER_ID_APP_P12_PASSWORD: ${{ needs.meta.outputs.dry_run == 'false' && secrets.APPLE_DEVELOPER_ID_APP_P12_PASSWORD || '' }}
           APPLE_DEVELOPER_ID_INSTALLER_P12: ${{ needs.meta.outputs.dry_run == 'false' && secrets.APPLE_DEVELOPER_ID_INSTALLER_P12 || '' }}

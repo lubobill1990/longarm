@@ -5,6 +5,7 @@
 # restart of an installed LaunchDaemon).
 #
 #   VERSION=1.2.3 ARCH=arm64 BINDIR=dir-with-longarm-and-longarmd OUT=longarm-darwin-arm64.pkg \
+#   [APP=path/to/Longarm.app] \
 #   [PKG_IDENTITY="Developer ID Installer: Your Name (TEAMID)" [KEYCHAIN=path]] \
 #   sh packaging/macos/build-pkg.sh
 #
@@ -45,11 +46,30 @@ chmod 0644 "$root/usr/local/share/longarm/LICENSE" "$root/usr/local/share/longar
 mkdir -p "$work/scripts"
 cp "$here/scripts/postinstall" "$work/scripts/postinstall"
 chmod 0755 "$work/scripts/postinstall"
+# APP (optional): the tray, Longarm.app (built and signed by
+# .github/scripts/macos-tray-app.sh, macos-sign.sh) into /Applications;
+# postinstall starts it at login
+set --
+if [ -n "${APP:-}" ]; then
+	mkdir -p "$root/Applications"
+	chmod 0775 "$root/Applications"
+	ditto "$APP" "$root/Applications/Longarm.app"
+	# not relocatable: the installer would otherwise update a copy of
+	# com.longarm.tray it finds elsewhere on the disk instead
+	pkgbuild --analyze --root "$root" "$work/component.plist" >/dev/null
+	i=0
+	while /usr/libexec/PlistBuddy -c "Print :$i" "$work/component.plist" >/dev/null 2>&1; do
+		/usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" "$work/component.plist" >/dev/null 2>&1 || true
+		/usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "$work/component.plist"
+		i=$((i + 1))
+	done
+	set -- --component-plist "$work/component.plist"
+fi
 
 # root:wheel, whoever builds it
 pkgbuild --root "$root" --identifier com.longarm.pkg --version "$VERSION" \
 	--ownership recommended --scripts "$work/scripts" --install-location / \
-	"$work/longarm-component.pkg"
+	${1+"$@"} "$work/longarm-component.pkg"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@HOSTARCH@/$host/g" "$here/distribution.xml" >"$work/distribution.xml"
 set -- --distribution "$work/distribution.xml" --package-path "$work"
 if [ -n "${PKG_IDENTITY:-}" ]; then

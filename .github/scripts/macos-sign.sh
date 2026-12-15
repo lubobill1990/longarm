@@ -16,6 +16,8 @@
 #   4. notarizes the binaries (one zip) and each pkg with notarytool (App
 #      Store Connect API key), staples the tickets to the pkgs and checks
 #      them with spctl.
+#   1b. with TRAY_APPS=<dir> (macos-tray-app.sh), signs <dir>/tray-<arch>/Longarm.app
+#      the same way (identifier com.longarm.tray) and puts it in the pkg.
 #
 # Env (all optional; whatever is missing is skipped with a warning, the
 # files then ship unsigned / not notarized; the pkgs are always built):
@@ -189,6 +191,27 @@ for a in $archs; do
 	done
 done
 
+# ---- 1b. the tray app (TRAY_APPS: macos-tray-app.sh's <outdir>) ---------------
+# Signed inside out - the executable, then the bundle (its Info.plist names
+# the identifier com.longarm.tray); the pkg carries it into /Applications and
+# its notarization covers it.
+for a in $archs; do
+	t=${TRAY_APPS:-}/tray-$a/Longarm.app
+	[[ -n ${TRAY_APPS:-} && -d $t ]] || continue
+	[[ $app == 1 ]] || continue
+	codesign --force --options runtime --timestamp --identifier com.longarm.tray \
+		--sign "$app_hash" --keychain "$app_kc" "$t/Contents/MacOS/longarm-tray"
+	codesign --force --options runtime --timestamp --sign "$app_hash" --keychain "$app_kc" "$t"
+	codesign --verify --deep --strict --verbose=2 "$t"
+	info=$(codesign -dv --verbose=2 "$t" 2>&1)
+	grep -q '^CodeDirectory .*flags=.*(runtime)' <<<"$info" || die "$t: no hardened runtime"
+	grep -q '^Identifier=com.longarm.tray$' <<<"$info" || die "$t: wrong identifier"
+	if [[ -n $team ]]; then
+		grep -q "^TeamIdentifier=$team\$" <<<"$info" || die "$t: TeamIdentifier is not $team"
+	fi
+	echo "signed tray-$a/Longarm.app"
+done
+
 # ---- 2. the archives -----------------------------------------------------------
 if [[ $app == 1 ]]; then
 	for a in $archs; do
@@ -223,6 +246,11 @@ for a in $archs; do
 	cp "$hub/longarm-darwin-$a" "$b/longarm"
 	cp "$hub/longarmd-darwin-$a" "$b/longarmd"
 	p=$hub/longarm-darwin-$a.pkg
+	APP=
+	if [[ -n ${TRAY_APPS:-} && -d ${TRAY_APPS:-}/tray-$a/Longarm.app ]]; then
+		APP=$TRAY_APPS/tray-$a/Longarm.app
+	fi
+	export APP
 	if [[ $inst == 1 ]]; then
 		VERSION=$v ARCH=$a BINDIR=$b OUT=$p PKG_IDENTITY=$inst_name KEYCHAIN=$inst_kc sh "$repo/packaging/macos/build-pkg.sh"
 		pkgutil --check-signature "$p" | tee "$sec/pkgsig"

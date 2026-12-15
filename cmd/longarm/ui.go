@@ -131,7 +131,8 @@ func openUI(ctx context.Context, dir string, req uipage.Request) (uipage.Result,
 	}
 }
 
-// trayExe is longarm-tray next to this longarm, else on PATH.
+// trayExe is longarm-tray next to this longarm, else on PATH (macOS:
+// else in /Applications/Longarm.app).
 func trayExe() (string, error) {
 	name := "longarm-tray"
 	if runtime.GOOS == "windows" {
@@ -145,6 +146,13 @@ func trayExe() (string, error) {
 	}
 	if p, err := exec.LookPath(strings.TrimSuffix(name, ".exe")); err == nil {
 		return p, nil
+	}
+	if runtime.GOOS == "darwin" {
+		// The pkg's app bundle (the tray needs its bundle identifier).
+		p := "/Applications/Longarm.app/Contents/MacOS/longarm-tray"
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
 	}
 	return "", notFoundf("longarm-tray is not installed here (not next to longarm, not on PATH): the UI comes with the desktop install")
 }

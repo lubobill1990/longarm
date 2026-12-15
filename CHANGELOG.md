@@ -111,6 +111,16 @@
 
 ### Added
 
+- **The tray on macOS: Longarm.app in the menu bar.** The pkg installs the
+  tray as `/Applications/Longarm.app` (a menu-bar app, no Dock icon) and
+  starts it at login with a LaunchAgent
+  (`/Library/LaunchAgents/com.longarm.tray.plist`; quitting it from its menu
+  keeps it closed). Its WebView shell needs cgo, so the release builds it on
+  its macOS runner (`.github/scripts/macos-tray-app.sh`) and signs it with
+  the CLI binaries; the pkg's notarization covers it. The tray finds
+  `longarm`/`longarmd` in `/usr/local/bin`, and `longarm ui open` finds the
+  app. Not yet: the app's self-update, install.sh, icons (todo/macos.md).
+
 - **Remote desktop on macOS workers.** longarmd runs as a LaunchDaemon,
   which cannot see the screen; it now relays `longarm desktop` to a
   desktop agent, as a Windows service worker does: a LaunchAgent
