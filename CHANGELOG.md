@@ -111,6 +111,18 @@
 
 ### Added
 
+- **Remote desktop on macOS workers.** longarmd runs as a LaunchDaemon,
+  which cannot see the screen; it now relays `longarm desktop` to a
+  desktop agent, as a Windows service worker does: a LaunchAgent
+  (`/Library/LaunchAgents/com.longarm.desktop-agent.plist`) runs
+  `longarmd desktop-agent` as the signed-in user in each login session,
+  serving the remote desktop on `~/.longarm/desktop-agent.sock`; both
+  ends check the other's uid, and longarmd uses only the agent of its own
+  user. The pkg and install.sh install it with the worker (by hand: `sudo
+  longarmd desktop-service install`; `status` says what the agent can
+  do). The agent asks macOS for Screen Recording and Accessibility when it
+  starts; switch longarmd on in System Settings > Privacy & Security.
+
 - **Worker instances: several workers on one machine** (docs/multi-hub.md
   section 6), for another hub or another account of the same hub:
   `longarmd --instance NAME` (`LONGARM_INSTANCE`), `longarmd instance

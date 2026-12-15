@@ -62,10 +62,13 @@ Screen Recording and Accessibility for the runner). Left out:
 - **Dirty rectangles.** SCStream reports them (SCStreamFrameInfoDirtyRects);
   the JPEG path diffs whole frames instead.
 - **Onboarding.** Screen Recording and Accessibility are granted by hand
-  (or an MDM PPPC profile); the tray should open the right System Settings
-  pane when `NativeReason` says one is missing.
-- **The login window and lock screen** cannot be captured from a
-  LaunchAgent; longarmd as a LaunchDaemon says so (`Available`).
+  (or an MDM PPPC profile); the desktop agent asks on start
+  (`screen.RequestAccess`), which lists longarmd in System Settings, but
+  a missing Accessibility grant shows only when input fails: `Displays`
+  could report it too, and a tray should open the right pane.
+- **The login window and lock screen** cannot be captured: the desktop
+  agent runs only in Aqua sessions (a LoginWindow-session agent would need
+  root and Apple's restrictions on it checked).
 - **A quality menu.** The macOS (and Linux) viewer has no bar: the picture
   quality is `--quality` only, fixed for the session. The Windows bar's
   menu (`qualityMenu`, bar_windows.go) is the model; `Chrome.SetQuality`

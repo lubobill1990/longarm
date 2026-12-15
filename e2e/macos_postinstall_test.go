@@ -24,16 +24,18 @@ func TestMacOSPostinstall(t *testing.T) {
 		installed, loaded, otherProgram  bool
 		want                             string
 	}{
-		{name: "loaded old plist", installed: true, loaded: true, want: "add\nbootout\nbootstrap\n"},
-		{name: "unloaded old plist", installed: true, want: "add\n"},
-		{name: "already migrated", installed: true, loaded: true, processType: "Interactive", want: "kickstart\n"},
-		{name: "explicit policy", installed: true, loaded: true, processType: "Background", want: "kickstart\n"},
-		{name: "unloaded current plist", installed: true, processType: "Interactive"},
+		// "agent": the desktop agent's LaunchAgent, installed or refreshed with the worker
+		{name: "loaded old plist", installed: true, loaded: true, want: "add\nbootout\nbootstrap\nagent\n"},
+		{name: "unloaded old plist", installed: true, want: "add\nagent\n"},
+		{name: "already migrated", installed: true, loaded: true, processType: "Interactive", want: "kickstart\nagent\n"},
+		{name: "explicit policy", installed: true, loaded: true, processType: "Background", want: "kickstart\nagent\n"},
+		{name: "unloaded current plist", installed: true, processType: "Interactive", want: "agent\n"},
 		{name: "no service"},
-		{name: "other program", installed: true, loaded: true, otherProgram: true, want: "add\n"},
-		{name: "add failure", installed: true, loaded: true, fail: "add", want: "add\nkickstart\n", warning: "could not add ProcessType"},
-		{name: "bootout failure", installed: true, loaded: true, fail: "bootout", want: "add\nbootout\nbootstrap\n"},
-		{name: "bootstrap failure", installed: true, loaded: true, fail: "bootstrap", want: "add\nbootout\n" + strings.Repeat("bootstrap\n", 5), warning: "could not reload"},
+		{name: "other program", installed: true, loaded: true, otherProgram: true, want: "add\nagent\n"},
+		{name: "add failure", installed: true, loaded: true, fail: "add", want: "add\nkickstart\nagent\n", warning: "could not add ProcessType"},
+		{name: "bootout failure", installed: true, loaded: true, fail: "bootout", want: "add\nbootout\nbootstrap\nagent\n"},
+		{name: "bootstrap failure", installed: true, loaded: true, fail: "bootstrap", want: "add\nbootout\n" + strings.Repeat("bootstrap\n", 5) + "agent\n", warning: "could not reload"},
+		{name: "agent failure", installed: true, processType: "Interactive", fail: "agent", want: "agent\n", warning: "could not install the desktop agent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -90,7 +92,13 @@ bootstrap)
 *) exit 2 ;;
 esac
 `)
+			write(filepath.Join(tools, "longarmd"), `#!/bin/sh
+[ "$1 $2" = "desktop-service install" ] || exit 2
+echo agent >> "$TEST_ROOT/actions"
+[ "$TEST_FAIL" != agent ]
+`)
 			script := strings.NewReplacer(
+				`agent_longarmd="$bin/longarmd"`, `agent_longarmd="$TEST_ROOT/tools/longarmd"`,
 				"PATH=/usr/bin:/bin:/usr/sbin:/sbin", `PATH="$TEST_ROOT/tools:/usr/bin:/bin:/usr/sbin:/sbin"`,
 				"/usr/libexec/PlistBuddy", `"$TEST_ROOT/tools/PlistBuddy"`,
 				"/Library/LaunchDaemons", bashPath(root),

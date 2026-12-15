@@ -304,8 +304,20 @@ input calls, `Presenter`, `Window`) with a file per OS.
   `ebitengine/purego`'s Objective-C runtime calls (already a dependency
   through Wails). longarmd needs Screen Recording and Accessibility
   permission, which macOS only grants interactively (or by MDM PPPC
-  profile for fleets). The tray guides through it. Session mode
-  (LaunchAgent) only: a LaunchDaemon cannot capture.
+  profile for fleets). A LaunchDaemon cannot capture, so longarmd (the
+  LaunchDaemon, which keeps jobs running without anybody signed in)
+  relays to a **desktop agent**, as a Windows service worker does: a
+  LaunchAgent (`/Library/LaunchAgents/com.longarm.desktop-agent.plist`,
+  Aqua sessions) runs `longarmd desktop-agent` as the signed-in user,
+  serving RemoteDesktop on `~/.longarm/desktop-agent.sock`. Both ends
+  check the other's uid (`LOCAL_PEERCRED`): longarmd uses only the agent
+  of the console user when that is its own user, so a worker never shows
+  another account's session. The pkg and install.sh install the agent
+  with the worker; by hand: `sudo longarmd desktop-service install`
+  (`status` says what the agent can do). The agent asks for both
+  permissions when it starts, which lists longarmd in System Settings >
+  Privacy & Security for its user to switch on. The login window and lock
+  screen stay out of reach (no agent runs there).
 - **Linux X11:** MIT-SHM capture and XTest input over the X protocol in
   pure Go (`jezek/xgb`), XDamage for dirty rects. **Wayland:** only
   through xdg-desktop-portal ScreenCast + RemoteDesktop (D-Bus: `godbus`

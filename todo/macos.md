@@ -12,11 +12,13 @@ longarm-tray"). Missing: a darwin tray build on a macOS runner (cgo, Wails),
 signed and notarized like the CLI binaries, in the pkg as an app bundle with
 a LaunchAgent (or a login item) that starts it at login.
 
-## longarmd as a LaunchAgent
+## The tray beside the LaunchDaemon
 
 `longarmd service install` on darwin writes a LaunchDaemon
-(`internal/platform/darwin/darwin.go`): it runs outside the login session,
-so it can't capture the screen (`longarm desktop`: todo/remote-desktop.md)
-and a tray couldn't talk to a desktop it can't see. A user-session mode
-like Windows' `longarmd session-mode` (`sessionmode_other.go` refuses on
-darwin) would write a LaunchAgent in `~/Library/LaunchAgents` instead.
+(`internal/platform/darwin/darwin.go`), outside the login session; the
+remote desktop gets around that with the desktop agent
+(`internal/desktopsvc/darwin.go`, a LaunchAgent). A macOS tray would start
+the same way (a LaunchAgent or a login item) and talk to longarmd over its
+local API; a user-session worker mode like Windows' `longarmd
+session-mode` (`sessionmode_other.go` refuses on darwin) is not needed
+for either.

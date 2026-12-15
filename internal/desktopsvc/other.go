@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package desktopsvc
 
@@ -19,7 +19,7 @@ func Clients() []string                                      { return nil }
 func RunningAsSystem() bool                                  { return false }
 func LogFile(string) (*os.File, error)                       { return nil, ErrUnsupported }
 
-// Agent: no agent outside Windows.
+// Agent: no agent outside Windows and macOS.
 func Agent(context.Context) (pb.RemoteDesktopClient, bool) { return nil, false }
 
 func AccountSID(string) (string, error) { return "", ErrUnsupported }

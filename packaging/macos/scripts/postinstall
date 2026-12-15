@@ -5,7 +5,8 @@
 #    longarmd (hole punching, direct tailscale paths), if the firewall is on.
 # 2. Upgrade: an installed longarmd LaunchDaemon (`longarmd service install`)
 #    is restarted so it runs the new binary (jobs keep running:
-#    AbandonProcessGroup).
+#    AbandonProcessGroup). With the worker installed, the desktop agent's
+#    LaunchAgent is installed or refreshed (`longarmd desktop-service install`).
 # 3. Optional unattended setup, read from the preference domain com.longarm:
 #    a configuration profile (MDM: /Library/Managed Preferences/com.longarm.plist)
 #    or the root-owned /Library/Preferences/com.longarm.plist written before
@@ -65,6 +66,19 @@ if launchctl print "system/$label" 2>/dev/null | grep -q "program = $bin/longarm
 	fi
 fi
 
+# 2b. the desktop agent (remote desktop: longarmd, a LaunchDaemon, can't see
+# the screen): with the worker installed, install or refresh its LaunchAgent,
+# which also restarts it with this longarmd in the current login session
+agent_longarmd="$bin/longarmd"
+desktop_agent() {
+	[ -x "$agent_longarmd" ] || return 0
+	"$agent_longarmd" desktop-service install >/dev/null 2>&1 ||
+		echo "longarm postinstall: could not install the desktop agent; run sudo longarmd desktop-service install" >&2
+}
+if [ -f "$plist" ]; then
+	desktop_agent
+fi
+
 # 3. unattended setup: a configuration profile's managed preferences (domain
 # com.longarm) take precedence over the local file
 if [ -f "/Library/Managed Preferences/com.longarm.plist" ]; then
@@ -106,6 +120,7 @@ worker | both)
 	if sudo -H -u "$user" "$bin/longarmd" join "$hub" "$code" --no-wait "$@"; then
 		if "$bin/longarmd" service install --user "$user" --data-dir "$home/.longarm"; then
 			"$bin/longarmd" service start || true
+			desktop_agent
 		fi
 	fi
 	;;

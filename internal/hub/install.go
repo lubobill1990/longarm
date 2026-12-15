@@ -365,6 +365,10 @@ start_service() {
   if [ "$SERVICE" = 1 ]; then
     "$PREFIX/longarmd" service install --user "$U" $DD && "$PREFIX/longarmd" service start
     echo "longarmd service started$1"
+    # macOS: the remote desktop's agent in the login session (best effort)
+    if [ "$OS" = darwin ] && [ "$(id -u)" = 0 ]; then
+      "$PREFIX/longarmd" desktop-service install >/dev/null 2>&1 || echo "no desktop agent: run sudo longarmd desktop-service install"
+    fi
   fi
 }
 if [ "$LOGIN" = 1 ]; then
