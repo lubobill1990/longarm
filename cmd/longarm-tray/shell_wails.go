@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -346,13 +347,32 @@ func (d *desktop) toggle() {
 	d.show()
 }
 
+// inAppBundle: this executable is an app bundle's (macOS: Contents/MacOS/
+// of a .app with an Info.plist; symlinks resolved).
+func inAppBundle() bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	if r, err := filepath.EvalSymlinks(self); err == nil {
+		self = r
+	}
+	macos := filepath.Dir(self)
+	contents := filepath.Dir(macos)
+	if filepath.Base(macos) != "MacOS" || filepath.Base(contents) != "Contents" || !strings.HasSuffix(filepath.Dir(contents), ".app") {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(contents, "Info.plist"))
+	return err == nil
+}
+
 // wailsShell implements tray.Shell.
 type wailsShell struct {
 	tray  *application.SystemTray
 	notes *notifications.NotificationService // nil: no notifications (macOS outside Longarm.app)
 	seq   int
 	mu    sync.Mutex
-	authz sync.Once
+	authz int // macOS: 0 not asked, 1 asking, 2 asked (s.mu)
 }
 
 func (s *wailsShell) SetIcon(png []byte)     { s.tray.SetIcon(png) }
@@ -365,7 +385,29 @@ func (s *wailsShell) Notify(title, body string) {
 	if runtime.GOOS == "darwin" {
 		// macOS shows an app's notifications once the user allowed them:
 		// asked with the first one (the system's prompt, then remembered).
-		s.authz.Do(func() { s.notes.RequestNotificationAuthorization() })
+		// In the background - the prompt waits for the user (Wails: up to
+		// 3 minutes) - and again with a later one if asking failed.
+		s.mu.Lock()
+		ask := s.authz == 0
+		if ask {
+			s.authz = 1
+		}
+		s.mu.Unlock()
+		if ask {
+			go func() {
+				ok, err := s.notes.RequestNotificationAuthorization()
+				s.mu.Lock()
+				if err != nil {
+					s.authz = 0
+				} else {
+					s.authz = 2
+				}
+				s.mu.Unlock()
+				if err != nil || !ok {
+					fmt.Println("notifications not allowed:", ok, err)
+				}
+			}()
+		}
 	}
 	s.mu.Lock()
 	s.seq++
@@ -502,7 +544,7 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	// Longarm.app (a bare build) Wails' service would fail the whole start.
 	var notes *notifications.NotificationService
 	var services []application.Service
-	if self, _ := os.Executable(); runtime.GOOS != "darwin" || strings.Contains(self, ".app/Contents/MacOS/") {
+	if runtime.GOOS != "darwin" || inAppBundle() {
 		notes = notifications.New()
 		services = append(services, application.NewService(notes))
 	}

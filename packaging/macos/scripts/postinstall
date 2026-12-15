@@ -103,6 +103,9 @@ EOF
 	uid=$(stat -f %u /dev/console 2>/dev/null || true)
 	if [ -n "$uid" ] && [ "$uid" != 0 ]; then
 		launchctl bootout "gui/$uid/com.longarm.tray" >/dev/null 2>&1 || true
+		# a tray started outside the LaunchAgent (longarm ui open) would keep
+		# the old version running: the new one leaves as a second instance
+		pkill -U "$uid" -f "^$tray_app/Contents/MacOS/longarm-tray" >/dev/null 2>&1 || true
 		# bootout returns before the job is gone
 		ok=""
 		for _ in 1 2 3 4 5; do

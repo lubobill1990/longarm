@@ -4,7 +4,7 @@
 # <outdir>/tray-<arch>/Longarm.app, unsigned: macos-sign.sh signs it (with
 # TRAY_APPS=<outdir>) and packaging/macos/build-pkg.sh installs it into
 # /Applications. The tray's WebView shell needs cgo (Cocoa, WKWebView), so
-# this runs on a Mac: release.yml's build-macos, macos-pkg.yml.
+# this runs on a Mac: release.yml's build-macos-tray (no secrets), macos-pkg.yml.
 # Env: LONGARM_DEFAULT_HUB, _CA, LONGARM_REPO_URL, LONGARM_MULTI_HUB,
 # LONGARM_UPDATE_PUBKEY - the same -X values as .goreleaser.yaml's tray.
 # internal/webui/dist holds the built web UI (the placeholder otherwise).
