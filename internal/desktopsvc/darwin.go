@@ -70,8 +70,8 @@ func RunAgent(ctx context.Context, log *slog.Logger) error {
 	log.Info("desktop agent: macOS permissions", "screen_recording", scr, "accessibility", in)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if !scr {
-		go restartWhenGranted(ctx, cancel, log)
+	if !scr || !in {
+		go restartWhenGranted(ctx, cancel, scr, in, log)
 	}
 	// A socket left by an earlier agent of this user (one agent per
 	// session: launchd starts the next only once this one is gone).
@@ -96,10 +96,10 @@ func RunAgent(ctx context.Context, log *slog.Logger) error {
 }
 
 // restartWhenGranted ends the agent (cancel; launchd starts it again) once
-// a new process would be allowed to record the screen: macOS decides that
-// once per process, so this one never sees a grant made after it started.
-// Accessibility needs no restart (AXIsProcessTrusted follows the switch).
-func restartWhenGranted(ctx context.Context, cancel context.CancelFunc, log *slog.Logger) {
+// a new process would have a permission this one lacks (scr: Screen
+// Recording, in: Accessibility): macOS decides both once per process, so
+// this one never sees a grant made after it started (seen on macOS 27).
+func restartWhenGranted(ctx context.Context, cancel context.CancelFunc, scr, in bool, log *slog.Logger) {
 	exe, err := os.Executable()
 	if err != nil {
 		return
@@ -113,8 +113,12 @@ func restartWhenGranted(ctx context.Context, cancel context.CancelFunc, log *slo
 		case <-t.C:
 		}
 		out, err := exec.CommandContext(ctx, exe, "desktop-agent", "--check-access").Output()
-		if err == nil && strings.Contains(string(out), "screen=true") {
-			log.Info("desktop agent: Screen Recording allowed now; restarting to use it")
+		if err != nil {
+			continue
+		}
+		s := string(out)
+		if (!scr && strings.Contains(s, "screen=true")) || (!in && strings.Contains(s, "input=true")) {
+			log.Info("desktop agent: a macOS permission was granted; restarting to use it", "now", strings.TrimSpace(s))
 			cancel()
 			return
 		}
