@@ -119,7 +119,7 @@ func available() string {
 	if d := cgSessionCopyCurrentDict(); d != 0 {
 		cfRelease(d)
 	} else {
-		return "longarmd runs outside a user's login session (a LaunchDaemon), which cannot see the screen: the remote desktop needs longarmd running as the signed-in user (LaunchAgent)"
+		return "longarmd runs outside a user's login session (a LaunchDaemon), which cannot see the screen, and the desktop agent does not answer: install it with sudo longarmd desktop-service install, then sign in to the Mac"
 	}
 	if err := sckLoad(); err != nil {
 		return err.Error()

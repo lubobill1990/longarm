@@ -15,11 +15,18 @@
 // owner's stream there (server.DesktopAgent). Windows takes Ctrl+Alt+Del
 // (SendSAS) only from session 0: the agent asks the service over SASPipe,
 // which only SYSTEM may open.
+//
+// macOS has no service: launchd starts the same agent as the signed-in
+// user in each login session (AgentPlist), on a unix socket; darwin.go.
 package desktopsvc
 
 import "errors"
 
 const (
+	// AgentLabel is the macOS LaunchAgent's launchd label.
+	AgentLabel = "com.longarm.desktop-agent"
+	// AgentPlist (macOS) starts the agent in every login session.
+	AgentPlist = "/Library/LaunchAgents/" + AgentLabel + ".plist"
 	// ServiceName of the Windows service.
 	ServiceName = "LongarmDesktop"
 	// AgentPipe: the agent's RemoteDesktop service.
@@ -33,4 +40,4 @@ const (
 )
 
 // ErrUnsupported: not on this OS.
-var ErrUnsupported = errors.New("the Longarm Desktop service is Windows only")
+var ErrUnsupported = errors.New("the Longarm Desktop service is Windows only (macOS: the desktop agent)")
