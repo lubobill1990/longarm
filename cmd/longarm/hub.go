@@ -298,10 +298,14 @@ func (s *session) hubNodes(ctx context.Context, all bool) ([]*pb.NodeInfo, bool)
 // IDs. They need no more trust in this file than the ID itself does - whoever
 // can write it can already change the ID (or the endpoints) a worker is held
 // to - and they only ever name certificates the hub reported for that node.
+// The hostname stays too: without it client.ReachableEndpoints keeps a
+// remote worker's loopback endpoints, and with the hub down the tcp leg
+// dials 127.0.0.1:7701 - this machine's own longarmd ("certificate is
+// valid for <this machine>, not <worker>").
 func (s *session) saveCache(nodes []*pb.NodeInfo) {
 	c := hubCache{Updated: time.Now()}
 	for _, n := range nodes {
-		slim := &pb.NodeInfo{Name: n.Name, Endpoints: n.Endpoints, Labels: n.Labels, Os: n.Os, Arch: n.Arch,
+		slim := &pb.NodeInfo{Name: n.Name, Hostname: n.Hostname, Endpoints: n.Endpoints, Labels: n.Labels, Os: n.Os, Arch: n.Arch,
 			Mirrors: n.Mirrors, WarmRepos: n.WarmRepos, State: n.State, Id: n.Id, CertName: n.CertName, Owner: n.Owner,
 			CompanionId: n.CompanionId, AdminWorker: n.AdminWorker, Companion: n.Companion, LegacySerials: n.LegacySerials}
 		b, err := protojson.Marshal(slim)

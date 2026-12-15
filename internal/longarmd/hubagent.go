@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -879,7 +881,10 @@ func (a *hubAgent) maybeRenew(ctx context.Context, conn *hubclient.Conn) {
 }
 
 // clientEndpoints turns longarmd's listener names into endpoints for clients
-// (no ssh listeners; loopback only when nothing else exists).
+// (no ssh listeners; loopback last). A wildcard listener (tcp://0.0.0.0:P,
+// tcp://[::]:P) is advertised as this machine's LAN addresses on port P plus
+// loopback, so a worker on DHCP is reached directly from its LAN without a
+// fixed address in [hub] advertise.
 func clientEndpoints(listeners []string) []string {
 	var out, loop []string
 	for _, l := range listeners {
@@ -891,8 +896,12 @@ func clientEndpoints(listeners []string) []string {
 			continue
 		}
 		u, err := url.Parse(l)
-		if err == nil && (u.Hostname() == "0.0.0.0" || u.Hostname() == "::") {
-			continue // not dialable: set [hub] advertise
+		if err == nil && wildcardHost(u.Hostname()) {
+			for _, ip := range lanAddrs(u.Hostname() != "0.0.0.0") {
+				out = append(out, u.Scheme+"://"+net.JoinHostPort(ip.String(), u.Port()))
+			}
+			loop = append(loop, u.Scheme+"://"+net.JoinHostPort("127.0.0.1", u.Port()))
+			continue
 		}
 		if err == nil && (strings.HasPrefix(u.Hostname(), "127.") || u.Hostname() == "::1" || u.Hostname() == "localhost") {
 			loop = append(loop, l)
@@ -901,6 +910,61 @@ func clientEndpoints(listeners []string) []string {
 		out = append(out, l)
 	}
 	return append(out, loop...)
+}
+
+// lanOverlays are never advertised for a wildcard listener: Tailscale's
+// CGNAT and ULA ranges have their own leg (as in longnet's candidates).
+var lanOverlays = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("fd7a:115c:a1e0::/48"),
+}
+
+// interfaceAddrs lists this machine's interface addresses (a var for tests).
+var interfaceAddrs = func() []netip.Addr {
+	var out []netip.Addr
+	ifs, _ := net.Interfaces()
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok {
+				if ip, ok := netip.AddrFromSlice(ipn.IP); ok {
+					out = append(out, ip.Unmap())
+				}
+			}
+		}
+	}
+	return out
+}
+
+// wildcardHost: a listen host that binds every interface ("" as in
+// tcp://:7701, 0.0.0.0, ::).
+func wildcardHost(h string) bool { return h == "" || h == "0.0.0.0" || h == "::" }
+
+// lanAddrs are the addresses a wildcard listener is advertised on: private
+// IPv4 first (the LAN), then other IPv4, then (v6) IPv6; no loopback,
+// link-local, overlay or duplicate addresses; at most 8.
+func lanAddrs(v6 bool) []netip.Addr {
+	var lan, v4s, v6s []netip.Addr
+	for _, ip := range interfaceAddrs() {
+		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() ||
+			slices.ContainsFunc(lanOverlays, func(p netip.Prefix) bool { return p.Contains(ip) }) ||
+			slices.Contains(lan, ip) || slices.Contains(v4s, ip) || slices.Contains(v6s, ip) {
+			continue
+		}
+		switch {
+		case ip.Is4() && ip.IsPrivate():
+			lan = append(lan, ip)
+		case ip.Is4():
+			v4s = append(v4s, ip)
+		case v6:
+			v6s = append(v6s, ip)
+		}
+	}
+	out := slices.Concat(lan, v4s, v6s)
+	return out[:min(len(out), 8)]
 }
 
 // watchJobs turns job state changes into local events (LocalWorker.Events),

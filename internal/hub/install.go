@@ -343,6 +343,16 @@ for tool in longarm longarmd; do
   chmod 0755 "$TMP/$f"; mv "$TMP/$f" "$PREFIX/$tool"
 done
 echo "installed longarm and longarmd into $PREFIX"
+# macOS application firewall: allow incoming connections (LAN listeners,
+# hole punching), as the pkg's postinstall does. Best effort: a managed Mac
+# refuses (its profile decides), and only root may change it.
+FW=/usr/libexec/ApplicationFirewall/socketfilterfw
+if [ "$OS" = darwin ] && [ "$(id -u)" = 0 ] && [ -x "$FW" ] && "$FW" --getglobalstate 2>/dev/null | grep -q enabled; then
+  for tool in longarmd longarm; do
+    "$FW" --add "$PREFIX/$tool" >/dev/null 2>&1 || true
+    "$FW" --unblockapp "$PREFIX/$tool" >/dev/null 2>&1 || true
+  done
+fi
 [ -n "$JOIN" ] || [ "$LOGIN" = 1 ] || { echo "no --join code given: join later with: longarmd join $HUB_ADDR <code> --ca-fingerprint $CA_FP (or longarmd login $HUB_ADDR)"; exit 0; }
 NAMEARG=''; [ -n "$NAME" ] && NAMEARG="--name $NAME"
 DD=''; [ -n "$DATA_DIR" ] && DD="--data-dir $DATA_DIR"

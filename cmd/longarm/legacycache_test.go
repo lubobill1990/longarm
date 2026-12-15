@@ -66,3 +66,21 @@ func TestCachedLegacySerials(t *testing.T) {
 		}
 	}
 }
+
+// A remote worker's loopback endpoint must not survive the cache: with the
+// hub down, the tcp leg would dial this machine's own longarmd.
+func TestCachedNodeKeepsHostname(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &client.Config{Dir: dir, Hub: hubclient.Config{Address: "127.0.0.1:1"}}
+	(&session{cfg: cfg}).saveCache([]*pb.NodeInfo{{Name: "mac", Hostname: "not-this-machine-7f3a", State: "approved", Role: "worker",
+		Endpoints: []string{"tcp://192.0.2.5:7701", "tcp://127.0.0.1:7701", "longnet://hub.example:7443?name=mac"}}})
+	nodes := cachedNodesIn(dir)
+	if len(nodes) != 1 || nodes[0].Hostname != "not-this-machine-7f3a" {
+		t.Fatalf("cached nodes: %v", nodes)
+	}
+	for _, leg := range client.NodeLegsOf(nodes[0]) {
+		if leg.Address == "127.0.0.1:7701" {
+			t.Fatalf("a remote worker's loopback leg from the cache: %+v", leg)
+		}
+	}
+}

@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -329,22 +330,27 @@ func (d *Dialer) race(ctx context.Context, w Worker, explicit bool) (*tls.Conn, 
 			live = d.LiveLegs(lctx, w.Name)
 			lcancel()
 		}
-		head := ""
+		head, headKind := "", transport.PathKind("")
 		if c, ok := d.cache.get(w.Name); ok && d.reEvaluate > 0 && time.Since(c.At) < d.reEvaluate &&
 			containsKey(legs, c.Leg) && stickyDrop(c, live, legs) == "" {
-			sticky, head = &c, c.Leg
+			sticky, head, headKind = &c, c.Leg, pathKindOf(c.Path)
 			delay = time.Duration(2 * c.TookMs * float64(time.Millisecond))
 		} else if best, ok := bestLive(live, legs); ok {
 			// No (trusted) sticky winner, but the daemon measures every
 			// leg: the fastest one gets the head start. A blind race
 			// favours legs the daemon already holds open (only the mTLS
 			// handshake left) over faster ones that still need a connect.
-			head = best.Leg
+			head, headKind = best.Leg, transport.PathKind(best.Kind)
 			delay = time.Duration(3 * best.RTTMs * float64(time.Millisecond))
 		}
 		if head != "" {
+			// A relayed head start must not keep the worker's LAN tcp legs
+			// from ever being tried (one that got a LAN listener after the
+			// relay won): they start with it - a connect attempt each, and
+			// off that LAN the relay still wins.
+			relayed := pathRank(headKind) > pathRank(transport.PathDirect)
 			for i, e := range legs {
-				if e.Key() != head {
+				if e.Key() != head && !(relayed && isLANLeg(e)) {
 					tier[i] = 1
 				}
 			}
@@ -768,6 +774,23 @@ func pathRank(k transport.PathKind) int {
 func downgraded(old, now transport.PathKind) bool {
 	o, n := pathRank(old), pathRank(now)
 	return o >= 0 && n >= 0 && n > o
+}
+
+// isLANLeg is lanTCP (a var for tests: their listeners are loopback).
+var isLANLeg = lanTCP
+
+// lanTCP: a tcp leg on a private address (RFC 1918, IPv6 ULA; not a
+// tailnet one) - direct if this client is on that LAN.
+func lanTCP(e Endpoint) bool {
+	if e.Transport != "tcp" || tailnetIP(e.Address) {
+		return false
+	}
+	host, _, err := net.SplitHostPort(e.Address)
+	if err != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsPrivate()
 }
 
 // pathKindOf extracts the kind from a PathInfo.String() ("longnet/direct 77ms (...)").

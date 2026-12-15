@@ -45,6 +45,27 @@
 
 ### Fixed
 
+- **Workers on the client's LAN are reached directly, not through the
+  relay.** These kept a worker on the same LAN on the longnet relay
+  (a Mac at 700 ms instead of 12 ms):
+  - With the hub down, the client's cached worker list had no hostnames,
+    so a remote worker's loopback endpoint was dialled - this machine's
+    own longarmd ("certificate is valid for <this machine>, not
+    <worker>"). The cache keeps the hostname.
+  - A wildcard listener (`listen = ["tcp://0.0.0.0:7701"]`, `tcp://:7701`,
+    `tcp://[::]:7701`) was not advertised at all. It is advertised as the
+    machine's LAN addresses (private IPv4 first, no link-local or tailnet
+    ones, at most 8) and loopback, so a worker on DHCP needs no fixed
+    `[hub] advertise`.
+  - Any non-loopback listener turned the automatic relay legs off, so a
+    LAN listener cut the worker off from every machine off the LAN.
+    Private (RFC 1918, ULA) and wildcard listeners keep the relay.
+  - A relayed sticky winner (transport-cache.json) kept its head start and
+    the worker's LAN tcp legs were never tried. They now start with a
+    relayed head leg; off the LAN the relay still wins.
+  - `install.sh` on macOS adds the application-firewall exception, as the
+    pkg does (best effort: a managed Mac refuses).
+
 - **`longarm ls` behind a slow link: the hub is no longer taken for down,
   and the list comes 1.5-2 s sooner.** Behind a VPN or a Global Secure
   Access tunnel to another continent (0.4 s round trips) connecting to the
