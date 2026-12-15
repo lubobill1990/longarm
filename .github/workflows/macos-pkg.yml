@@ -185,7 +185,13 @@ jobs:
           done
           [ "$(stat -f '%Lp' /usr/local/share/longarm/com.longarm.longarmd.plist.example)" = 644 ]
           # the tray: in /Applications, signed, started at login by its LaunchAgent
-          codesign --verify --deep --strict --verbose=2 /Applications/Longarm.app
+          if ! codesign --verify --deep --strict --verbose=4 /Applications/Longarm.app; then
+            # what differs from the app that was signed and packaged
+            diff -r "$RUNNER_TEMP/tray/tray-arm64/Longarm.app" /Applications/Longarm.app || true
+            find /Applications/Longarm.app -ls
+            xattr -lr /Applications/Longarm.app || true
+            exit 1
+          fi
           [ "$(stat -f '%Su:%Sg %Lp' /Applications)" = "$apps" ] || { echo "::error::/Applications changed: $(stat -f '%Su:%Sg %Lp' /Applications), was $apps"; exit 1; }
           plutil -lint /Library/LaunchAgents/com.longarm.tray.plist
           [ "$(stat -f '%Su:%Sg %Lp' /Library/LaunchAgents/com.longarm.tray.plist)" = "root:wheel 644" ]

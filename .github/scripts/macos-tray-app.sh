@@ -38,7 +38,9 @@ for a in amd64 arm64; do
 	esac
 	app=$out/tray-$a/Longarm.app
 	rm -rf "$app"
-	mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+	# no Contents/Resources: an empty one is sealed by the signature but not
+	# carried by the installer (the installed app then fails verification)
+	mkdir -p "$app/Contents/MacOS"
 	(cd "$repo" && GOOS=darwin GOARCH=$a CC=$cc go build -tags production -trimpath \
 		-ldflags "$ld" -o "$app/Contents/MacOS/longarm-tray" ./cmd/longarm-tray)
 	sed -e "s/@VERSION@/$short/g" "$repo/packaging/macos/Info.plist" >"$app/Contents/Info.plist"
