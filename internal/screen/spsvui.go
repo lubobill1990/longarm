@@ -19,10 +19,18 @@ func noReorderSPS(nal []byte) []byte {
 	}
 	rbsp := unescapeRBSP(nal[1:])
 	sps, ok := parseSPS(rbsp)
-	if !ok || sps.restriction >= 0 {
+	if !ok || sps.restriction == 0 {
 		return nal
 	}
 	w := &bitWriter{}
+	if sps.restriction > 0 {
+		// A restriction that allows reordering: the same, but none.
+		w.copyBits(rbsp, 0, sps.reorderAt)
+		w.ue(0)                // max_num_reorder_frames
+		w.ue(sps.decBuffering) // max_dec_frame_buffering as it was
+		w.u(1, 1)              // rbsp_stop_one_bit
+		return append([]byte{nal[0]}, escapeRBSP(w.bytes())...)
+	}
 	w.copyBits(rbsp, 0, sps.vuiFlag)
 	w.u(1, 1) // vui_parameters_present_flag
 	if sps.vuiStart >= 0 {
@@ -51,6 +59,8 @@ type spsInfo struct {
 	vuiStart        int // the VUI's first bit (-1: no VUI)
 	restrictionFlag int // bitstream_restriction_flag (-1: no VUI)
 	restriction     int // max_num_reorder_frames (-1: no restriction)
+	reorderAt       int // where max_num_reorder_frames starts
+	decBuffering    int // max_dec_frame_buffering
 }
 
 // parseSPS reads seq_parameter_set_data (ITU-T H.264 7.3.2.1.1, E.1.1)
@@ -162,11 +172,22 @@ func parseSPS(rbsp []byte) (spsInfo, bool) {
 			r.ue()
 			r.ue()
 			r.ue()
-			s.restriction = r.ue() // max_num_reorder_frames
-			r.ue()                 // max_dec_frame_buffering
+			s.reorderAt = r.pos
+			s.restriction = r.ue()  // max_num_reorder_frames
+			s.decBuffering = r.ue() // max_dec_frame_buffering
 		}
 	}
-	return s, !r.bad
+	// rbsp_trailing_bits and nothing after: anything else is syntax this
+	// parser does not know (an SPS extension), so it must not be rewritten.
+	if r.u(1) != 1 {
+		return s, false
+	}
+	for r.pos%8 != 0 {
+		if r.u(1) != 0 {
+			return s, false
+		}
+	}
+	return s, !r.bad && r.pos == len(rbsp)*8
 }
 
 func skipScalingList(r *bitReader, size int) {
