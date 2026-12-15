@@ -36,7 +36,13 @@ func TestAutoRelayLeg(t *testing.T) {
 		{Config{Listen: []string{"tcp://127.0.0.1:7701"}, Hub: HubConfig{Relay: "off"}}, false},
 		{Config{Listen: []string{"tcp://127.0.0.1:7701"}, Hub: HubConfig{Advertise: []string{"tcp://10.0.0.1:7701"}}}, false},
 		{Config{Listen: []string{"tcp://127.0.0.1:7701", "longnet://hub:7445?name=w"}}, false},
-		{Config{Listen: []string{"tcp://0.0.0.0:7701"}}, false},
+		{Config{Listen: []string{"tcp://0.0.0.0:7701"}}, true},                              // LAN addresses only: keep the relay
+		{Config{Listen: []string{"tcp://127.0.0.1:7701", "tcp://192.168.0.94:7701"}}, true}, // a LAN listener added
+		{Config{Listen: []string{"tcp://:7701"}}, true},                                     // wildcard, empty host
+		{Config{Listen: []string{"tcp://[::]:7701"}}, true},
+		{Config{Listen: []string{"tcp://[fd00::5]:7701"}}, true},
+		{Config{Listen: []string{"tcp://203.0.113.7:7701"}}, false}, // public
+		{Config{Listen: []string{"tcp://100.64.0.11:7701"}}, false}, // tailnet
 		{Config{Listen: []string{"tailscale://w1"}}, false},
 	} {
 		if got := autoRelayLeg(c.cfg); got != c.want {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -36,8 +37,10 @@ import (
 // The last set is kept in relay-set.json: a worker that starts while the
 // hub is down listens on the external relays at once.
 //
-// Off with [hub] relay = "off", with a longnet or a non-loopback listener
-// of its own, or with [hub] advertise (the endpoints are configured).
+// Off with [hub] relay = "off", with a longnet listener or one other
+// machines reach from beyond the LAN (a public or tailnet address,
+// tailscale://; a private or wildcard one keeps the relay: lanOnly),
+// or with [hub] advertise (the endpoints are configured).
 
 // RelaySetFile caches the last relay set (in the data dir).
 const RelaySetFile = "relay-set.json"
@@ -71,11 +74,26 @@ func autoRelayLeg(cfg Config) bool {
 		if err != nil {
 			return false
 		}
-		if h := pu.Hostname(); !strings.HasPrefix(h, "127.") && h != "::1" && h != "localhost" {
-			return false // reachable by itself (0.0.0.0, a LAN or tailnet address, tailscale://)
+		if h := pu.Hostname(); !strings.HasPrefix(h, "127.") && h != "::1" && h != "localhost" &&
+			!(pu.Scheme == "tcp" && (wildcardHost(h) || lanOnly(h))) {
+			return false // reachable by itself (a public or tailnet address, tailscale://)
 		}
 	}
 	return true
+}
+
+// lanOnly: a listen address other machines reach only from the same LAN
+// (RFC 1918, IPv6 ULA; not a tailnet one). Such a worker - like one on a
+// wildcard, which advertises its LAN addresses (clientEndpoints) - keeps
+// the relay legs, or adding a LAN listener would cut it off from every
+// machine off the LAN.
+func lanOnly(h string) bool {
+	ip, err := netip.ParseAddr(h)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsPrivate() && !slices.ContainsFunc(lanOverlays, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
 // relayListenURL is the listen URL on the hub's relay: relay is the

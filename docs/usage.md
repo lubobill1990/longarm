@@ -3165,10 +3165,13 @@ longarm forward --list; longarm forward --stop 3000|all
 [hub]
 address = "hub.example.com:7443"     # usually written to hub.toml by longarmd join
 labels = { region = "eu" }           # scheduler constraints (longarm run --require region=eu)
-# advertise = ["tcp://100.64.0.11:7701"]   # endpoints clients get (default: the listeners)
+# advertise = ["tcp://100.64.0.11:7701"]   # endpoints clients get (default: the listeners; a
+#                                  # wildcard listen = ["tcp://0.0.0.0:7701"] is advertised as this
+#                                  # machine's LAN addresses, so LAN clients connect directly)
 # relay = "auto"                   # auto (default): when every listen URL is loopback (sign-in
 #                                  # installs: longarmd login, the tray, the MSI's session and admin
-#                                  # workers), also listen on the hub's longnet relay - the address
+#                                  # workers) or LAN-only (a private address, 0.0.0.0), also
+#                                  # listen on the hub's longnet relay - the address
 #                                  # comes with each hub session, so nothing to configure, also after
 #                                  # an upgrade - with hole punching for a direct path; "off": never
 # remote_jobs = "control"          # what the hub (web panel, longarm admin kill|logs|run) may do here:

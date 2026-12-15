@@ -184,8 +184,9 @@ type HubConfig struct {
 	// jobs, which makes the hub able to run commands here) or "none".
 	RemoteJobs string `toml:"remote_jobs"`
 	// Relay: "auto" (default) also listens on the hub's longnet relay when
-	// every listen URL is loopback (sign-in installs), so other machines
-	// reach this worker; "off" never does (relayleg.go).
+	// every listen URL is loopback (sign-in installs) or LAN-only (a private
+	// address, 0.0.0.0), so machines off the LAN reach this worker; "off"
+	// never does (relayleg.go).
 	Relay string `toml:"relay"`
 }
 
