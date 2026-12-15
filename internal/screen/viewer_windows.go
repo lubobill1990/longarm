@@ -3,13 +3,19 @@
 package screen
 
 import (
+	"fmt"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// traceFrames (LONGARM_DESKTOP_TRACE=1): a line per picture on stderr -
+// its age when shown, whether the decoder gave a picture for it.
+var traceFrames = os.Getenv("LONGARM_DESKTOP_TRACE") != ""
 
 var (
 	modGDI32               = windows.NewLazySystemDLL("gdi32.dll")
@@ -266,6 +272,7 @@ func runViewer(o ViewerOptions) error {
 			return
 		}
 		shown := false
+		t0 := time.Now()
 		switch {
 		case cfg.Codec == "h264" && gpu != nil:
 			ok, err := gpu.Decode(p.Data)
@@ -296,6 +303,12 @@ func runViewer(o ViewerOptions) error {
 		}
 		if shown {
 			waiting = false
+		}
+		if traceFrames {
+			// LONGARM_DESKTOP_TRACE: where a picture's time goes (the
+			// worker's clock: compare the ages with each other).
+			fmt.Fprintf(os.Stderr, "frame seq=%d key=%v bytes=%d age=%dms shown=%v decode=%dms\n", p.Seq, p.Key, len(p.Data),
+				time.Since(p.Captured).Milliseconds(), shown, time.Since(t0).Milliseconds())
 		}
 		if shown && o.Shown != nil {
 			o.Shown(p.Seq)

@@ -210,7 +210,9 @@ func vtEncoded(refcon, _ uintptr, status int32, _ uint32, sb uintptr) {
 			var n uintptr
 			if cmVideoFormatDescGetH264ParamSet(fd, i, &p, &n, nil, nil) == 0 && p != nil {
 				e.out = append(e.out, 0, 0, 0, 1)
-				e.out = append(e.out, unsafe.Slice(p, n)...)
+				// The SPS says the stream never reorders: decoders show a
+				// picture as soon as it is decoded (spsvui.go).
+				e.out = append(e.out, noReorderSPS(unsafe.Slice(p, n))...)
 			}
 		}
 	}
