@@ -202,6 +202,11 @@ for a in $archs; do
 	codesign --force --options runtime --timestamp --identifier com.longarm.tray \
 		--sign "$app_hash" --keychain "$app_kc" "$t/Contents/MacOS/longarm-tray"
 	codesign --force --options runtime --timestamp --sign "$app_hash" --keychain "$app_kc" "$t"
+	# codesign wrote _CodeSignature under this script's umask 077: readable by
+	# everybody again, as the pkg installs modes as they are - an owner-only
+	# CodeResources makes the installed app fail verification for every user
+	# (the modes are not part of the signature)
+	chmod -R u=rwX,go=rX "$t"
 	codesign --verify --deep --strict --verbose=2 "$t"
 	info=$(codesign -dv --verbose=2 "$t" 2>&1)
 	grep -q '^CodeDirectory .*flags=.*(runtime)' <<<"$info" || die "$t: no hardened runtime"
