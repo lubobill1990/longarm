@@ -287,6 +287,16 @@ export function DeskBar({ worker }: { worker: string }) {
   // unreadable), turned with the phone when it follows; or a fixed size
   const [vd, setVd] = useState<string>('off')
   const [follow, setFollow] = useState(true)
+  // what the worker reports: a virtual display on that this bar didn't
+  // add (an earlier session's, taken over) shows as on, so it can be
+  // turned off; one gone (off there, or it failed) shows as off
+  const vdOn = info.options?.virtual_display
+  useEffect(() => {
+    if (vdOn === undefined) return
+    if (vdOn && vd === 'off') setVd('on')
+    if (!vdOn && vd !== 'off') setVd('off')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vdOn])
   const phoneSize = (landscape: boolean): [number, number] => {
     const long = Math.max(screen.width, screen.height) * 2
     const short = Math.min(screen.width, screen.height) * 2
@@ -443,6 +453,7 @@ export function DeskBar({ worker }: { worker: string }) {
               (v) => vd === v,
               (v) => chooseVd(v),
             )}
+            {vd === 'on' && <div className="m-hint">A virtual display is on there (from an earlier session): "This computer's" removes it.</div>}
             {vd === 'phone' && <Toggle label="Turn with the phone" note="Held sideways, the display is too" on={follow} set={setFollow} />}
           </div>
         ) : (

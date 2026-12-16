@@ -76,3 +76,9 @@ func clamp(m Mode) Mode {
 	m.H = min(max(m.H, 480), 4320) &^ 1
 	return m
 }
+
+// Attached is the virtual display's device name while it is part of the
+// desktop ("": off, or none). A session that starts while one is on (a
+// viewer's that ended without turning it off: its agent ended) takes it
+// over, so it can be turned off, and goes with it.
+func Attached() string { return attached() }

@@ -45,6 +45,15 @@
 
 ### Fixed
 
+- **A virtual display that stayed on can be turned off again.** It is
+  off when its viewer leaves - but when the desktop agent ended first (a
+  session switch, an update, a crash) it stayed on, and the next session
+  showed "off" with no way to remove it. A session now takes over a
+  virtual display that is on (shown on in the viewer's Actions and the
+  phone's Screen sheet, turned off from there, and off when that viewer
+  leaves); one that comes up after its viewer went, or after a "did not
+  come up" error, is turned off.
+
 - **Workers on the client's LAN are reached directly, not through the
   relay.** These kept a worker on the same LAN on the longnet relay
   (a Mac at 700 ms instead of 12 ms):

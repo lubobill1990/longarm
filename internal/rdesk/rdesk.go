@@ -112,9 +112,17 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 		s.canSound = true
 	}
 	s.canMic = screen.MicFeedAvailable()
+	// A virtual display already on (the last viewer's, its agent gone before
+	// it could turn it off) is this viewer's now: reported on, so it can be
+	// turned off, and off when this viewer goes.
+	if VirtualDisplays && vdisplay.Attached() != "" {
+		s.vdisp = true
+	}
 	defer s.leave()
 	if o := start.GetOptions(); o != nil {
 		s.setOptions(o)
+	} else if s.vdisp {
+		s.setOptions(&pb.DesktopOptions{}) // tells the viewer it is on
 	}
 	go func() { s.recv(ctx); cancel() }()
 	err := s.capture(ctx)
@@ -163,6 +171,7 @@ type session struct {
 	micFormat   screen.AudioFormat
 	canMic      bool // the Longarm audio driver is here (screen.MicFeedAvailable)
 	vdisp       bool // a virtual display is on for this viewer
+	left        bool // leave ran (optMu): a virtual display coming up after it goes off
 	vdMu        sync.Mutex
 }
 
@@ -357,11 +366,24 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 		s.send(&pb.DesktopServerMessage{Msg: &pb.DesktopServerMessage_State{State: &pb.DesktopState{
 			Note: fmt.Sprintf("no virtual display: %v", err)}}})
 		if name == "" {
+			if !on {
+				// it may have come up after all ("did not come up" in
+				// time): not left on for nobody
+				vdisplay.Disable()
+			}
 			return
 		}
 	}
 	s.log.Info("remote desktop: virtual display on", "display", name, "width", m.W, "height", m.H)
 	s.optMu.Lock()
+	if s.left {
+		// the viewer went while it came up (seconds): its leave saw none
+		s.optMu.Unlock()
+		if err := vdisplay.Disable(); err != nil {
+			s.log.Info("remote desktop: virtual display off", "err", err)
+		}
+		return
+	}
 	s.vdisp = true
 	s.optMu.Unlock()
 	// show it once the capture lists it
@@ -381,6 +403,7 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 func (s *session) leave() {
 	s.optMu.Lock()
 	defer s.optMu.Unlock()
+	s.left = true
 	if s.curtain != nil {
 		s.curtain.Close()
 		s.curtain = nil
