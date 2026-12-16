@@ -336,21 +336,42 @@ func Install(exe string, _ []string) error {
 	}
 	var first error
 	for _, uid := range agentSessions() {
-		domain := "gui/" + strconv.FormatUint(uint64(uid), 10)
-		_ = launchctl("bootout", domain+"/"+AgentLabel)
-		// bootout returns before the job is gone: bootstrap may fail for a moment.
-		for i := 0; ; i++ {
-			err := launchctl("bootstrap", domain, AgentPlist)
-			if err == nil || i == 4 {
-				if first == nil {
-					first = err
-				}
-				break
-			}
-			time.Sleep(time.Second)
+		if err := restartAgent("gui/" + strconv.FormatUint(uint64(uid), 10)); err != nil && first == nil {
+			first = err
 		}
 	}
 	return first // nobody signed in: the next login starts it
+}
+
+// restartAgent boots the agent out of domain (gui/<uid>) and in again.
+// bootout returns before the job is gone, and a bootstrap while launchd
+// still removes it went with it (an upgrade left no agent running): wait
+// until the job is gone, then bootstrap until launchd has it. A job that
+// does not go within 10 s keeps running (the old agent, not none).
+func restartAgent(domain string) error {
+	service := domain + "/" + AgentLabel
+	loaded := func() bool { return exec.Command("launchctl", "print", service).Run() == nil }
+	if loaded() {
+		berr := launchctl("bootout", service)
+		for i := 0; i < 50 && loaded(); i++ {
+			time.Sleep(200 * time.Millisecond)
+		}
+		if loaded() {
+			return fmt.Errorf("%s did not stop for the new one (%v): it keeps running; try again", service, berr)
+		}
+	}
+	var err error
+	for i := 0; i < 5; i++ {
+		if err = launchctl("bootstrap", domain, AgentPlist); err == nil {
+			time.Sleep(500 * time.Millisecond)
+			if loaded() {
+				return nil
+			}
+			err = fmt.Errorf("%s: not loaded after bootstrap", service)
+		}
+		time.Sleep(time.Second)
+	}
+	return err
 }
 
 // Uninstall stops the agent in every session and removes the LaunchAgent.
