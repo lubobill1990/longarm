@@ -133,7 +133,7 @@ func NewNode(opts Options) (*Node, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	pc, err := net.ListenPacket("udp", opts.Bind)
+	pc, err := listenNode(opts.Bind) // sock.go: two sockets on macOS
 	if err != nil {
 		return nil, fmt.Errorf("longnet: bind %s: %w", opts.Bind, err)
 	}
@@ -480,10 +480,13 @@ func skipLocalIP(ip netip.Addr) bool {
 // localCandidates lists the socket's LAN addresses (and loopback, which lets
 // two nodes on one host go direct).
 func (n *Node) localCandidates() []netip.AddrPort {
-	if ua, ok := n.sock.LocalAddr().(*net.UDPAddr); ok && ua.IP != nil && !ua.IP.IsUnspecified() {
+	ua, ok := n.sock.LocalAddr().(*net.UDPAddr)
+	if ok && ua.IP != nil && !ua.IP.IsUnspecified() {
 		ap := ua.AddrPort()
 		return []netip.AddrPort{netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())}
 	}
+	// An IPv4-only socket (0.0.0.0: splitConn without IPv6) reaches no IPv6 candidate.
+	v4only := ok && ua.IP.To4() != nil
 	var out []netip.AddrPort
 	ifs, _ := net.Interfaces()
 	for _, ifc := range ifs {
@@ -500,7 +503,7 @@ func (n *Node) localCandidates() []netip.AddrPort {
 			if !ok {
 				continue
 			}
-			if ip = ip.Unmap(); skipLocalIP(ip) {
+			if ip = ip.Unmap(); skipLocalIP(ip) || (v4only && !ip.Is4()) {
 				continue
 			}
 			out = append(out, netip.AddrPortFrom(ip, n.port))
