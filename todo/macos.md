@@ -33,3 +33,12 @@ follows a light or dark menu bar.
 Nothing removes `/Applications/Longarm.app`, the LaunchAgents
 (`com.longarm.tray`, `com.longarm.desktop-agent`) or the LaunchDaemon on a
 Mac (todo/install-scripts.md: uninstall.sh for Linux/macOS).
+
+## The tray ignores SIGTERM on macOS
+
+On a real Mac the tray (Longarm.app) kept running for over 10 s after
+launchd's bootout and pkill's SIGTERM, though it calls `app.Quit()` when
+its context ends on SIGTERM (`cmd/longarm-tray/main.go`,
+`shell_wails.go`): likely Wails' Quit called off the main thread does not
+end the Cocoa run loop. postinstall kills it after 5 s; a clean quit
+(dispatch Quit to the main thread) would let it save what it keeps.
