@@ -1,24 +1,35 @@
 # todo: macOS workers and clients
 
-## No tray on macOS
+The pkg installs the tray as `/Applications/Longarm.app` (built on the
+release's macOS runner: `.github/scripts/macos-tray-app.sh`, signed by
+`macos-sign.sh`) and starts it at login (`/Library/LaunchAgents/com.longarm.tray.plist`,
+postinstall). Left:
 
-`cmd/longarm-tray` builds for darwin with cgo (`shell_wails.go`,
-`internal/tray/os_darwin.go`), but no release ships it: `.goreleaser.yaml`
-builds the tray for Windows only, `packaging/macos/build-pkg.sh` packages
-only `longarm` and `longarmd`, and the hub's `install.sh` installs those two
-(`internal/hub/install.go`). A Mac therefore has no menu-bar entry, unlike
-docs/design.md §11.2 ("one package installs longarm, longarmd and
-longarm-tray"). Missing: a darwin tray build on a macOS runner (cgo, Wails),
-signed and notarized like the CLI binaries, in the pkg as an app bundle with
-a LaunchAgent (or a login item) that starts it at login.
+## Longarm.app does not update itself
 
-## The tray beside the LaunchDaemon
+Self-update (`internal/update/apply.go`) swaps `longarm-tray` only next to
+longarmd; on a Mac the tray lives in the app bundle, so a self-updated
+worker runs a newer longarm/longarmd than its tray until the next pkg. The
+app has to be replaced whole (its signature covers the bundle), e.g. by
+installing the release's pkg (`installer -pkg`, root: longarmd as a
+LaunchDaemon could), and the tray's "Update to" banner is Windows-only
+(`cmd/longarm-tray/update.go`).
 
-`longarmd service install` on darwin writes a LaunchDaemon
-(`internal/platform/darwin/darwin.go`), outside the login session; the
-remote desktop gets around that with the desktop agent
-(`internal/desktopsvc/darwin.go`, a LaunchAgent). A macOS tray would start
-the same way (a LaunchAgent or a login item) and talk to longarmd over its
-local API; a user-session worker mode like Windows' `longarmd
-session-mode` (`sessionmode_other.go` refuses on darwin) is not needed
-for either.
+## install.sh installs no tray
+
+The hub's `install.sh` (`internal/hub/install.go`) downloads the bare
+`longarm`/`longarmd` on darwin; only the pkg has Longarm.app. As root it could
+install the pkg instead (also the right way for the firewall exception and
+the desktop agent).
+
+## Icons
+
+The app has no `.icns` (Finder and System Settings show a generic icon) and
+the menu bar icon is the coloured `tray.IconPNG`, not a template image that
+follows a light or dark menu bar.
+
+## No uninstall
+
+Nothing removes `/Applications/Longarm.app`, the LaunchAgents
+(`com.longarm.tray`, `com.longarm.desktop-agent`) or the LaunchDaemon on a
+Mac (todo/install-scripts.md: uninstall.sh for Linux/macOS).

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- packaging/macos/build-pkg.sh fills in @VERSION@ and @HOSTARCH@ (x86_64 or arm64).
-     macOS 12: the oldest macOS the Go toolchain of go.mod supports. -->
+<!-- packaging/macos/build-pkg.sh fills in @VERSION@ and @HOSTARCH@ (x86_64 or arm64),
+     and with the tray (APP) its component's lines @TRAYREF@ and @TRAYPKG@ (empty
+     without; first in the choice: Longarm.app is in place when com.longarm.pkg's
+     postinstall starts it). macOS 12: the oldest macOS the Go toolchain of go.mod supports. -->
 <installer-gui-script minSpecVersion="2">
   <title>Longarm @VERSION@</title>
   <options customize="never" require-scripts="true" hostArchitectures="@HOSTARCH@" />
@@ -15,7 +17,9 @@
     <line choice="default" />
   </choices-outline>
   <choice id="default" title="Longarm">
+@TRAYREF@
     <pkg-ref id="com.longarm.pkg" />
   </choice>
+@TRAYPKG@
   <pkg-ref id="com.longarm.pkg" version="@VERSION@" onConclusion="none">longarm-component.pkg</pkg-ref>
 </installer-gui-script>

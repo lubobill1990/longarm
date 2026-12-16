@@ -15,6 +15,8 @@ on:
     paths:
       - packaging/macos/**
       - .github/scripts/macos-sign.sh
+      - .github/scripts/macos-tray-app.sh
+      - cmd/longarm-tray/**
       - .github/scripts/release-files.sh
       - .github/workflows/macos-pkg.yml
       - .github/workflows/release.yml
@@ -70,10 +72,12 @@ jobs:
           echo "0000000000000000000000000000000000000000000000000000000000000000  longarm_${V}_linux_amd64.tar.gz" >>"$d/checksums/unix.txt"
           echo x >"$d/extra/x"
           for c in nosign sign team; do cp -R "$d" "$RUNNER_TEMP/rel-$c"; done
+      - name: the tray, Longarm.app (cgo, so built here; the web UI placeholder)
+        run: .github/scripts/macos-tray-app.sh "$RUNNER_TEMP/tray" "$V"
       - name: no secrets - unsigned, pkgs built, a warning
         run: |
           d=$RUNNER_TEMP/rel-nosign o=$RUNNER_TEMP/rel
-          .github/scripts/macos-sign.sh "$d" "$V" | tee "$RUNNER_TEMP/nosign.log"
+          TRAY_APPS=$RUNNER_TEMP/tray .github/scripts/macos-sign.sh "$d" "$V" | tee "$RUNNER_TEMP/nosign.log"
           grep -q 'NOT signed or notarized' "$RUNNER_TEMP/nosign.log"
           for a in amd64 arm64; do
             for f in longarm-darwin-$a longarmd-darwin-$a longarm-darwin-$a.tar.gz; do
@@ -85,6 +89,9 @@ jobs:
             pkgutil --expand "$p" "$x"
             lsbom -s "$x/longarm-component.pkg/Bom" | tee "$RUNNER_TEMP/bom"
             grep -qx './usr/local/bin/longarmd' "$RUNNER_TEMP/bom"
+            lsbom -s "$x/longarm-tray.pkg/Bom" | grep -qx './Longarm.app/Contents/MacOS/longarm-tray'
+            grep -q 'install-location="/Applications"' "$x/longarm-tray.pkg/PackageInfo"
+            if grep -q 'Applications' "$RUNNER_TEMP/bom"; then echo '::error::com.longarm.pkg describes /Applications'; exit 1; fi
             grep -q "hostArchitectures=\"$([ $a = amd64 ] && echo x86_64 || echo arm64)\"" "$x/Distribution"
           done
           cmp "$o/checksums/unix.txt" "$d/checksums/unix.txt"
@@ -116,8 +123,19 @@ jobs:
           APPLE_DEVELOPER_ID_APP_P12_PASSWORD=$(cat "$c/app.pw") \
           APPLE_DEVELOPER_ID_INSTALLER_P12=$(cat "$c/installer.p12.b64") \
           APPLE_DEVELOPER_ID_INSTALLER_P12_PASSWORD=$(cat "$c/installer.pw") \
+          TRAY_APPS=$RUNNER_TEMP/tray \
             .github/scripts/macos-sign.sh "$d" "$V"
           for a in amd64 arm64; do
+            # the tray: signed inside out, hardened runtime, in the pkg's /Applications, not relocatable
+            t=$RUNNER_TEMP/tray/tray-$a/Longarm.app
+            codesign --verify --deep --strict --verbose=2 "$t"
+            codesign -dv --verbose=4 "$t" 2>&1 | tee "$RUNNER_TEMP/cs"
+            grep -q '^Identifier=com.longarm.tray$' "$RUNNER_TEMP/cs"
+            grep -q 'flags=.*(runtime)' "$RUNNER_TEMP/cs"
+            x=$(mktemp -d)/x
+            pkgutil --expand "$d/hub/longarm-darwin-$a.pkg" "$x"
+            lsbom -s "$x/longarm-tray.pkg/Bom" | grep -qx './Longarm.app/Contents/MacOS/longarm-tray'
+            grep -q '<relocate/>' "$x/longarm-tray.pkg/PackageInfo" || { echo "::error::Longarm.app is relocatable"; exit 1; }
             for t in longarm longarmd; do
               f=$d/hub/$t-darwin-$a
               codesign --verify --strict --verbose=2 "$f"
@@ -152,6 +170,7 @@ jobs:
         run: |
           d=$RUNNER_TEMP/rel-sign
           before=$(stat -f '%Su:%Sg %Lp' /usr/local/bin)
+          apps=$(stat -f '%Su:%Sg %Lp' /Applications)
           sudo installer -pkg "$d/hub/longarm-darwin-arm64.pkg" -target / -allowUntrusted -verboseR
           pkgutil --pkg-info com.longarm.pkg
           /usr/local/bin/longarm version
@@ -165,6 +184,17 @@ jobs:
             [ "$(stat -f '%Su:%Sg %Lp' "$f")" = "root:wheel 755" ] || { echo "::error::$f: $(stat -f '%Su:%Sg %Lp' "$f")"; exit 1; }
           done
           [ "$(stat -f '%Lp' /usr/local/share/longarm/com.longarm.longarmd.plist.example)" = 644 ]
+          # the tray: in /Applications, signed, started at login by its LaunchAgent
+          if ! codesign --verify --deep --strict --verbose=4 /Applications/Longarm.app; then
+            # what differs from the app that was signed and packaged
+            diff -r "$RUNNER_TEMP/tray/tray-arm64/Longarm.app" /Applications/Longarm.app || true
+            find /Applications/Longarm.app -ls
+            xattr -lr /Applications/Longarm.app || true
+            exit 1
+          fi
+          [ "$(stat -f '%Su:%Sg %Lp' /Applications)" = "$apps" ] || { echo "::error::/Applications changed: $(stat -f '%Su:%Sg %Lp' /Applications), was $apps"; exit 1; }
+          plutil -lint /Library/LaunchAgents/com.longarm.tray.plist
+          [ "$(stat -f '%Su:%Sg %Lp' /Library/LaunchAgents/com.longarm.tray.plist)" = "root:wheel 644" ]
       - name: a wrong APPLE_TEAM_ID stops the signing
         run: |
           c=$RUNNER_TEMP/certs d=$RUNNER_TEMP/rel-team

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -345,17 +347,68 @@ func (d *desktop) toggle() {
 	d.show()
 }
 
+// inAppBundle: this executable is an app bundle's (macOS: Contents/MacOS/
+// of a .app with an Info.plist; symlinks resolved).
+func inAppBundle() bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	if r, err := filepath.EvalSymlinks(self); err == nil {
+		self = r
+	}
+	macos := filepath.Dir(self)
+	contents := filepath.Dir(macos)
+	if filepath.Base(macos) != "MacOS" || filepath.Base(contents) != "Contents" || !strings.HasSuffix(filepath.Dir(contents), ".app") {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(contents, "Info.plist"))
+	return err == nil
+}
+
 // wailsShell implements tray.Shell.
 type wailsShell struct {
 	tray  *application.SystemTray
-	notes *notifications.NotificationService
+	notes *notifications.NotificationService // nil: no notifications (macOS outside Longarm.app)
 	seq   int
 	mu    sync.Mutex
+	authz int // macOS: 0 not asked, 1 asking, 2 asked (s.mu)
 }
 
 func (s *wailsShell) SetIcon(png []byte)     { s.tray.SetIcon(png) }
 func (s *wailsShell) SetTooltip(text string) { s.tray.SetTooltip(text) }
 func (s *wailsShell) Notify(title, body string) {
+	if s.notes == nil {
+		fmt.Println("notification:", title, body)
+		return
+	}
+	if runtime.GOOS == "darwin" {
+		// macOS shows an app's notifications once the user allowed them:
+		// asked with the first one (the system's prompt, then remembered).
+		// In the background - the prompt waits for the user (Wails: up to
+		// 3 minutes) - and again with a later one if asking failed.
+		s.mu.Lock()
+		ask := s.authz == 0
+		if ask {
+			s.authz = 1
+		}
+		s.mu.Unlock()
+		if ask {
+			go func() {
+				ok, err := s.notes.RequestNotificationAuthorization()
+				s.mu.Lock()
+				if err != nil {
+					s.authz = 0
+				} else {
+					s.authz = 2
+				}
+				s.mu.Unlock()
+				if err != nil || !ok {
+					fmt.Println("notifications not allowed:", ok, err)
+				}
+			}()
+		}
+	}
 	s.mu.Lock()
 	s.seq++
 	id := fmt.Sprintf("longarm-tray-%d", s.seq)
@@ -487,13 +540,20 @@ func runGUI(ctx context.Context, o tray.Options, startDaemon func() error) error
 	go srv.Serve()
 	defer srv.Close()
 
-	notes := notifications.New()
+	// macOS notifications need the app's bundle identifier: outside
+	// Longarm.app (a bare build) Wails' service would fail the whole start.
+	var notes *notifications.NotificationService
+	var services []application.Service
+	if runtime.GOOS != "darwin" || inAppBundle() {
+		notes = notifications.New()
+		services = append(services, application.NewService(notes))
+	}
 	app := application.New(application.Options{
 		Name:        "longarm-tray",
 		Description: "Longarm tray: worker pool, latency, jobs",
 		Logger:      o.Log, // Wails' own (WebView2 failures and recovery) into tray.log
 		Assets:      application.AssetOptions{Handler: http.NotFoundHandler()},
-		Services:    []application.Service{application.NewService(notes)},
+		Services:    services,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               "com.longarm.tray",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { d.show() },

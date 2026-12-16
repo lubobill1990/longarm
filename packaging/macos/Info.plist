@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Longarm.app: the tray (longarm-tray) as a menu-bar app - no Dock icon
+     (LSUIElement). @VERSION@ is X.Y.Z (macOS wants numbers only); built by
+     .github/scripts/macos-tray-app.sh. -->
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.longarm.tray</string>
+<key>CFBundleExecutable</key><string>longarm-tray</string>
+<key>CFBundleName</key><string>Longarm</string>
+<key>CFBundleDisplayName</key><string>Longarm</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+<key>CFBundleVersion</key><string>@VERSION@</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>

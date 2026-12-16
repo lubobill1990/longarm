@@ -172,7 +172,9 @@ func trayLog(dir string) io.Writer {
 	return io.MultiWriter(lw, os.Stderr) // the file first: stderr may be invalid
 }
 
-// sibling finds longarm / longarmd next to longarm-tray, else on PATH.
+// sibling finds longarm / longarmd next to longarm-tray, else on PATH -
+// on macOS also in /usr/local/bin, where the pkg puts them: the tray runs
+// from /Applications/Longarm.app, and launchd's PATH lacks that directory.
 func sibling(name string) string {
 	exe := name
 	if runtime.GOOS == "windows" {
@@ -186,6 +188,12 @@ func sibling(name string) string {
 	}
 	if p, err := exec.LookPath(name); err == nil {
 		return p
+	}
+	if runtime.GOOS == "darwin" {
+		p := filepath.Join("/usr/local/bin", name)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
 	}
 	return name
 }

@@ -487,12 +487,55 @@ jobs:
           if-no-files-found: error
           retention-days: 14 # lets a failed publish be re-run
 
+  # The tray as Longarm.app (darwin amd64 + arm64): its WebView shell needs
+  # cgo, so not GoReleaser on Linux but a macOS runner - without secrets;
+  # build-macos signs what it built.
+  build-macos-tray:
+    name: build (macOS tray app)
+    needs: [meta, web]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/go-setup
+        with:
+          cache: "false"
+      # the web UI the tray embeds, from the job web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-dist
+          path: internal/webui/dist
+      - name: Longarm.app
+        env:
+          LONGARM_UPDATE_PUBKEY: ${{ vars.LONGARM_UPDATE_PUBKEY }}
+          LONGARM_DEFAULT_HUB: ${{ vars.LONGARM_DEFAULT_HUB }}
+          LONGARM_DEFAULT_HUB_CA: ${{ vars.LONGARM_DEFAULT_HUB_CA }}
+        run: |
+          go run ./build -check-web
+          .github/scripts/macos-tray-app.sh "$RUNNER_TEMP/tray" "$VERSION"
+          # a tarball: artifacts keep no file modes
+          tar -czf "$RUNNER_TEMP/macos-tray.tar.gz" -C "$RUNNER_TEMP/tray" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-tray
+          path: ${{ runner.temp }}/macos-tray.tar.gz
+          if-no-files-found: error
+          retention-days: 14 # lets a failed build job be re-run
+
   # The macOS files of release-unix, signed and notarized in place (secrets:
-  # docs/ci-cd.md 2.8). A separate job: only it runs on macOS and sees the
-  # Apple secrets; publish (and gather) take its release-unix.
+  # docs/ci-cd.md 2.8), with the tray app of build-macos-tray. A separate
+  # job: only it runs on macOS and sees the Apple secrets; publish (and
+  # gather) take its release-unix.
   build-macos:
     name: build (macOS sign, notarize, pkg)
-    needs: [meta, build-unix]
+    needs: [meta, build-unix, build-macos-tray]
     runs-on: macos-latest
     timeout-minutes: 75
     defaults:
@@ -514,8 +557,17 @@ jobs:
         with:
           name: release-unix
           path: ${{ runner.temp }}/release-unix
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-tray
+          path: ${{ runner.temp }}
+      - name: the tray app
+        run: |
+          mkdir "$RUNNER_TEMP/tray"
+          tar -xzf "$RUNNER_TEMP/macos-tray.tar.gz" -C "$RUNNER_TEMP/tray"
       - name: sign, pkg, notarize (APPLE_* secrets; none in a dry run)
         env:
+          TRAY_APPS: ${{ runner.temp }}/tray
           APPLE_DEVELOPER_ID_APP_P12: ${{ needs.meta.outputs.dry_run == 'false' && secrets.APPLE_DEVELOPER_ID_APP_P12 || '' }}
           APPLE_DEVELOPER_ID_APP_P12_PASSWORD: ${{ needs.meta.outputs.dry_run == 'false' && secrets.APPLE_DEVELOPER_ID_APP_P12_PASSWORD || '' }}
           APPLE_DEVELOPER_ID_INSTALLER_P12: ${{ needs.meta.outputs.dry_run == 'false' && secrets.APPLE_DEVELOPER_ID_INSTALLER_P12 || '' }}

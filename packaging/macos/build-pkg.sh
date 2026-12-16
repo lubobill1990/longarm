@@ -5,6 +5,7 @@
 # restart of an installed LaunchDaemon).
 #
 #   VERSION=1.2.3 ARCH=arm64 BINDIR=dir-with-longarm-and-longarmd OUT=longarm-darwin-arm64.pkg \
+#   [APP=path/to/Longarm.app] \
 #   [PKG_IDENTITY="Developer ID Installer: Your Name (TEAMID)" [KEYCHAIN=path]] \
 #   sh packaging/macos/build-pkg.sh
 #
@@ -45,12 +46,38 @@ chmod 0644 "$root/usr/local/share/longarm/LICENSE" "$root/usr/local/share/longar
 mkdir -p "$work/scripts"
 cp "$here/scripts/postinstall" "$work/scripts/postinstall"
 chmod 0755 "$work/scripts/postinstall"
-
 # root:wheel, whoever builds it
 pkgbuild --root "$root" --identifier com.longarm.pkg --version "$VERSION" \
 	--ownership recommended --scripts "$work/scripts" --install-location / \
 	"$work/longarm-component.pkg"
-sed -e "s/@VERSION@/$VERSION/g" -e "s/@HOSTARCH@/$host/g" "$here/distribution.xml" >"$work/distribution.xml"
+# APP (optional): the tray, Longarm.app (built and signed by
+# .github/scripts/macos-tray-app.sh, macos-sign.sh) - a component of its
+# own installed at /Applications, so the payload never describes
+# /Applications itself (root:admin; --ownership would make it root:wheel);
+# com.longarm.pkg's postinstall starts it at login
+trayref='' traypkg=''
+if [ -n "${APP:-}" ]; then
+	mkdir "$work/approot"
+	ditto "$APP" "$work/approot/Longarm.app"
+	# not relocatable: the installer would otherwise update a copy of
+	# com.longarm.tray it finds elsewhere on the disk instead
+	pkgbuild --analyze --root "$work/approot" "$work/component.plist" >/dev/null
+	i=0
+	while /usr/libexec/PlistBuddy -c "Print :$i" "$work/component.plist" >/dev/null 2>&1; do
+		/usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" "$work/component.plist" >/dev/null 2>&1 || true
+		/usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "$work/component.plist"
+		i=$((i + 1))
+	done
+	pkgbuild --root "$work/approot" --component-plist "$work/component.plist" \
+		--identifier com.longarm.tray.pkg --version "$VERSION" \
+		--ownership recommended --install-location /Applications \
+		"$work/longarm-tray.pkg"
+	trayref='    <pkg-ref id="com.longarm.tray.pkg" />'
+	traypkg="  <pkg-ref id=\"com.longarm.tray.pkg\" version=\"$VERSION\" onConclusion=\"none\">longarm-tray.pkg</pkg-ref>"
+fi
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@HOSTARCH@/$host/g" \
+	-e "s|^@TRAYREF@\$|$trayref|" -e "s|^@TRAYPKG@\$|$traypkg|" \
+	"$here/distribution.xml" >"$work/distribution.xml"
 set -- --distribution "$work/distribution.xml" --package-path "$work"
 if [ -n "${PKG_IDENTITY:-}" ]; then
 	set -- "$@" --sign "$PKG_IDENTITY" --timestamp

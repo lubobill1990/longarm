@@ -7,6 +7,7 @@
 #    is restarted so it runs the new binary (jobs keep running:
 #    AbandonProcessGroup). With the worker installed, the desktop agent's
 #    LaunchAgent is installed or refreshed (`longarmd desktop-service install`).
+#    With Longarm.app (the tray) in the package: its login LaunchAgent.
 # 3. Optional unattended setup, read from the preference domain com.longarm:
 #    a configuration profile (MDM: /Library/Managed Preferences/com.longarm.plist)
 #    or the root-owned /Library/Preferences/com.longarm.plist written before
@@ -77,6 +78,45 @@ desktop_agent() {
 }
 if [ -f "$plist" ]; then
 	desktop_agent
+fi
+
+# 2c. the tray (Longarm.app, when the package has it): a LaunchAgent starts
+# it in every login session; quitting it from its menu keeps it closed
+# (KeepAlive only after a crash). Restarted now for whoever is at the screen,
+# so an upgrade runs the new one.
+tray_app=/Applications/Longarm.app
+tray_plist=/Library/LaunchAgents/com.longarm.tray.plist
+if [ -x "$tray_app/Contents/MacOS/longarm-tray" ]; then
+	cat >"$tray_plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.longarm.tray</string>
+<key>ProgramArguments</key><array><string>$tray_app/Contents/MacOS/longarm-tray</string></array>
+<key>LimitLoadToSessionType</key><string>Aqua</string>
+<key>ProcessType</key><string>Interactive</string>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+</dict></plist>
+EOF
+	chmod 0644 "$tray_plist"
+	uid=$(stat -f %u /dev/console 2>/dev/null || true)
+	if [ -n "$uid" ] && [ "$uid" != 0 ]; then
+		launchctl bootout "gui/$uid/com.longarm.tray" >/dev/null 2>&1 || true
+		# a tray started outside the LaunchAgent (longarm ui open) would keep
+		# the old version running: the new one leaves as a second instance
+		pkill -U "$uid" -f "^$tray_app/Contents/MacOS/longarm-tray" >/dev/null 2>&1 || true
+		# bootout returns before the job is gone
+		ok=""
+		for _ in 1 2 3 4 5; do
+			if launchctl bootstrap "gui/$uid" "$tray_plist" >/dev/null 2>&1; then
+				ok=1
+				break
+			fi
+			sleep 1
+		done
+		[ -n "$ok" ] || echo "longarm postinstall: could not start the tray now; it starts at the next login" >&2
+	fi
 fi
 
 # 3. unattended setup: a configuration profile's managed preferences (domain
