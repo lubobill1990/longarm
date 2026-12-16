@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	pb "longarm/proto/longarm/v1"
 )
 
 // The theme outlives the core: a new start (a new port, the page's storage
@@ -47,5 +49,28 @@ func TestPrefs(t *testing.T) {
 	defer c2.Stop()
 	if p := do(c2, "GET", ""); p["theme"] != "dark" {
 		t.Errorf("after a restart: %v", p)
+	}
+}
+
+// The privacy options in force are kept per hub and worker and start the
+// next session; reports without them keep what was there.
+func TestRememberDesktopOptions(t *testing.T) {
+	c := &Core{dir: t.TempDir()}
+	if c.savedDesktopOptions("h", "w1") != nil {
+		t.Fatal("options before any were in force")
+	}
+	on, off := true, false
+	c.rememberDesktopOptions("h", "w1", &pb.DesktopOptions{Privacy: &on, LockOnLeave: &off})
+	c.rememberDesktopOptions("h", "w1", &pb.DesktopOptions{Sound: &on})
+	o := c.savedDesktopOptions("h", "w1")
+	if o == nil || !o.GetPrivacy() || o.LockOnLeave == nil || o.GetLockOnLeave() {
+		t.Fatalf("saved %v", o)
+	}
+	if c.savedDesktopOptions("h", "w2") != nil || c.savedDesktopOptions("other", "w1") != nil {
+		t.Fatal("another worker or hub got them")
+	}
+	c.rememberDesktopOptions("h", "w1", &pb.DesktopOptions{Privacy: &off})
+	if o := c.savedDesktopOptions("h", "w1"); o.GetPrivacy() {
+		t.Fatalf("privacy still on: %v", o)
 	}
 }

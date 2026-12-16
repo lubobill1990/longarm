@@ -1701,7 +1701,10 @@ screen, the next screen, Ctrl+Alt+Del; the picture quality; the screens
 and a virtual display of this screen's size; the Windows sessions;
 privacy mode (Windows workers: their own screen shows black while you
 work, the picture here does not) and lock the worker when you
-disconnect; the worker's sound (Windows workers with speakers and
+disconnect - both remembered per worker (`<config>/desktop.json`, also
+when set with `--privacy` / `--lock-on-leave`) and on again from the first
+picture of the next connect, unless a flag says otherwise (not for
+`--screenshot`, `--input` or `--view-only`); the worker's sound (Windows workers with speakers and
 viewers: it plays here unless `--no-sound` or the switch turns it off)
 and your microphone; Windows' shortcuts (Task Manager, Lock - the worker
 locks itself, Windows refuses Win+L as injected keys - Show the desktop,

@@ -74,6 +74,13 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	screenshotPath := o.screenshot // o is shadowed by the options in force below
+	// The privacy options in force are remembered for the next connect
+	// (desktopStore.Viewers) - not those of a scripted or view-only run,
+	// which does not take them.
+	remember := o.screenshot == "" && o.input == "" && !o.viewOnly
+	var workerCan []string             // DesktopStarted.can (the receiving goroutine's)
+	var canKnown bool                  // a Started came
+	var pendingOpts *pb.DesktopOptions // options reported before it
 	st, err := conn.RemoteDesktop().Stream(ctx, grpc.WaitForReady(true))
 	if err != nil {
 		return err
@@ -203,6 +210,13 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 			switch v := m.Msg.(type) {
 			case *pb.DesktopServerMessage_Started:
 				s := v.Started
+				// What the worker can do: only those options are kept
+				// (its first report of them came before this).
+				workerCan, canKnown = s.Can, true
+				if remember && pendingOpts != nil {
+					rememberViewer(worker, supportedPrivacy(pendingOpts, workerCan))
+					pendingOpts = nil
+				}
 				p = screen.VideoPacket{Config: true, Width: int(s.Width), Height: int(s.Height), Codec: s.Codec,
 					Display: int(s.GetDisplay().GetIndex()), Can: s.Can, Quality: s.Quality, QualityLevel: s.QualityLevel}
 				for _, d := range s.Displays {
@@ -259,6 +273,13 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 					optMu.Lock()
 					inForce = o
 					optMu.Unlock()
+					if remember {
+						if canKnown {
+							rememberViewer(worker, supportedPrivacy(o, workerCan))
+						} else {
+							pendingOpts = o
+						}
+					}
 					// The options in force (an answer to ours): nothing else.
 					p.Options = map[string]bool{}
 					for name, on := range map[string]*bool{"privacy": o.Privacy, "lock_on_leave": o.LockOnLeave, "sound": o.Sound, "microphone": o.Microphone, "virtual_display": o.VirtualDisplay} {

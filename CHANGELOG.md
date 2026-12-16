@@ -4,6 +4,16 @@
 
 ### Changed
 
+- **Privacy mode and lock on leave are remembered per worker** by
+  `longarm desktop` (`<config>/desktop.json`) and the phone app (its
+  `mobile-prefs.json`, per hub and worker), and the next session starts
+  with them: privacy mode is on before the first picture, so the worker's
+  own screen is not shown there at the start of the next connect. A flag
+  (`--privacy=false`, `--lock-on-leave`) still wins; `--screenshot`,
+  `--input` and view-only sessions neither take nor change them. Before,
+  the phone could only turn privacy mode on once the picture was already
+  streaming.
+
 - **One build command; the built web UI is no longer committed.**
   `go run ./build` builds the web UI and then every binary into `bin/`,
   the same on Windows, macOS, Linux and in CI (`go run ./build web`, named
