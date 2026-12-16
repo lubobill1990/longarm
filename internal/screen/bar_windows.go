@@ -51,18 +51,20 @@ var (
 )
 
 const (
-	wmPaint         = 0x000F
-	wmTimer         = 0x0113
-	wmLButtonDblClk = 0x0203
-	wmNCLButtonDown = 0x00A1
-	htCaption       = 2
-	wsExToolWin     = 0x00000080
-	wsExNoActive    = 0x08000000
-	swHide          = 0
-	swShowNA        = 8 // shown, not activated
-	swMinimize      = 6
-	csDblClks       = 0x0008
-	idcSizeWE       = 32644
+	wmPaint          = 0x000F
+	wmTimer          = 0x0113
+	wmLButtonDblClk  = 0x0203
+	wmNCLButtonDown  = 0x00A1
+	htCaption        = 2
+	wsExToolWin      = 0x00000080
+	wsExNoActive     = 0x08000000
+	swHide           = 0
+	swShowNA         = 8 // shown, not activated
+	swMinimize       = 6
+	csDblClks        = 0x0008
+	idcSizeWE        = 32644
+	wmCaptureChanged = 0x0215
+	wmDPIChanged     = 0x02E0
 
 	barFullW     = 520 // full screen strip, at 96 DPI (until dragged to another width)
 	barMinW      = 260 // the narrowest strip: the buttons, the icons, a little of the name
@@ -140,6 +142,10 @@ type bar struct {
 	// (0: left, 1: right); kept in the registry
 	fullW int32
 	pos   float64
+	// fullW0, pos0: the kept geometry when the drag began (saved only if
+	// the drag changed it)
+	fullW0 int32
+	pos0   float64
 	// a press in the strip: what it moves, where it began (screen x), the
 	// strip's left and width then; moved: it did (no click then)
 	drag                     int
@@ -218,11 +224,31 @@ func (b *bar) area() (left, top, width int32) {
 	return tl.X, tl.Y, r.Right - r.Left
 }
 
-// stripWidth is the full screen strip's width in pixels within w: as kept,
-// at least barMinW.
-func (b *bar) stripWidth(w int32) int32 {
+// minWidth is the narrowest strip in pixels: its buttons and icons, and a
+// little of the name (at least barMinW).
+func (b *bar) minWidth() int32 {
 	s := b.scale()
-	return min(max(int32(float64(b.fullW)*s), int32(barMinW*s)), w)
+	btns := 4 // close, window, minimize, pin (full screen)
+	if b.owner.Chrome != nil {
+		btns++ // Actions
+	}
+	icons := 1
+	if c := b.owner.Chrome; c != nil && c.Path != nil {
+		icons++
+	}
+	return max(int32(float64(btns*barBtnW+icons*barInfoW+8+60)*s+0.5), int32(barMinW*s+0.5))
+}
+
+// stripWidth is the full screen strip's width in pixels within w: as kept,
+// at least minWidth.
+func (b *bar) stripWidth(w int32) int32 {
+	return min(max(int32(float64(b.fullW)*b.scale()+0.5), b.minWidth()), w)
+}
+
+// cancelTip: no tooltip now, nor one about to come.
+func (b *bar) cancelTip() {
+	procKillTimer.Call(b.hwnd, timerTip)
+	b.tip.hide()
 }
 
 // place puts the bar where it belongs: across the top of the window's
@@ -256,7 +282,7 @@ func (b *bar) hide() {
 		return
 	}
 	b.shown = false
-	b.tip.hide()
+	b.cancelTip()
 	procKillTimer.Call(b.hwnd, timerHide)
 	procShowWindow.Call(b.hwnd, swHide)
 }
@@ -286,8 +312,7 @@ func (b *bar) setHover(id string) {
 		return
 	}
 	b.hover = id
-	b.tip.hide()
-	procKillTimer.Call(b.hwnd, timerTip)
+	b.cancelTip()
 	if id != "" && b.drag == dragNone {
 		procSetTimer.Call(b.hwnd, timerTip, uintptr(barTipAfter/time.Millisecond), 0)
 	}
@@ -364,7 +389,8 @@ func (b *bar) layout() {
 	if c != nil && c.Security != nil {
 		nameTip += "  ·  " + c.Security()
 	}
-	info = append(info, barButton{id: "name", tip: nameTip, r: rect{ix + int32(4*s), 0, x - int32(6*s), h}})
+	nl, nr := ix+int32(4*s), x-int32(6*s)
+	info = append(info, barButton{id: "name", tip: nameTip, r: rect{nl, 0, max(nr, nl), h}})
 	b.info = info
 }
 
@@ -489,7 +515,7 @@ func (b *bar) tipFor(id string) string {
 }
 
 func (b *bar) click(id string) {
-	b.tip.hide()
+	b.cancelTip()
 	switch id {
 	case "close":
 		b.owner.Close()
@@ -524,7 +550,8 @@ func (b *bar) startDrag(x int32) {
 		b.drag = dragMove
 	}
 	b.dragX, b.dragLeft0, b.dragW0, b.moved = p.X, r.Left, r.Right-r.Left, false
-	b.tip.hide()
+	b.fullW0, b.pos0 = b.fullW, b.pos
+	b.cancelTip()
 	procSetCapture.Call(b.hwnd)
 }
 
@@ -539,7 +566,7 @@ func (b *bar) dragTo() {
 	}
 	b.moved = true
 	ax, ay, aw := b.area()
-	minW := int32(barMinW * b.scale())
+	minW := b.minWidth()
 	left, w := b.dragLeft0, b.dragW0
 	switch b.drag {
 	case dragMove:
@@ -550,11 +577,11 @@ func (b *bar) dragTo() {
 	case dragRight:
 		w = min(max(b.dragW0+dx, minW), ax+aw-b.dragLeft0)
 	}
-	b.fullW = int32(float64(w) / b.scale())
-	if aw > w {
+	if b.drag != dragMove { // a move keeps the width as kept
+		b.fullW = int32(float64(w)/b.scale() + 0.5)
+	}
+	if aw > w { // one as wide as the viewer has nowhere to go: its place stays
 		b.pos = float64(left-ax) / float64(aw-w)
-	} else {
-		b.pos = 0.5
 	}
 	const swpNoActivate = 0x0010
 	procSetWindowPos.Call(b.hwnd, 0, uintptr(left), uintptr(ay), uintptr(w), uintptr(b.height()), swpNoActivate)
@@ -568,9 +595,17 @@ func (b *bar) endDrag() {
 	}
 	b.drag = dragNone
 	procReleaseCapture.Call()
-	if b.moved {
+	b.dragDone()
+}
+
+// dragDone: the drag is over (released, or the capture went elsewhere) -
+// kept if it changed the strip.
+func (b *bar) dragDone() {
+	b.drag = dragNone
+	if b.moved && (b.fullW != b.fullW0 || b.pos != b.pos0) {
 		b.save()
 	}
+	b.moved = false
 	procInvalidateRect.Call(b.hwnd, 0, 0)
 }
 
@@ -632,6 +667,19 @@ func barProc(hwnd, message, wParam, lParam uintptr) uintptr {
 				procSetCursor.Call(c)
 				return 1
 			}
+		case wmCaptureChanged:
+			// the capture went elsewhere: the drag is over (not ours to release)
+			if b.drag != dragNone {
+				b.dragDone()
+			}
+			return 0
+		case wmDisplayChange, wmDPIChanged:
+			// another display size or scale: the strip in its place again
+			if b.shown {
+				b.cancelTip()
+				b.place()
+			}
+			return 0
 		case wmPaint:
 			b.paint()
 			return 0
@@ -641,7 +689,12 @@ func barProc(hwnd, message, wParam, lParam uintptr) uintptr {
 			switch wParam {
 			case timerTip:
 				procKillTimer.Call(b.hwnd, timerTip)
-				if t := b.tipFor(b.hover); t != "" && b.drag == dragNone {
+				// still over it, the bar still there (a click, a hide or a
+				// change of full screen came between)
+				var p point
+				procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+				procScreenToClient.Call(b.hwnd, uintptr(unsafe.Pointer(&p)))
+				if t := b.tipFor(b.hover); t != "" && b.drag == dragNone && b.shown && b.hit(p.X, p.Y) == b.hover {
 					b.tip.show(t)
 				}
 			default:
@@ -730,15 +783,16 @@ func (t *barTip) show(text string) {
 	dc, _, _ := procGetDC.Call(t.hwnd)
 	procSelectObject.Call(dc, b.font)
 	u, _ := windows.UTF16FromString(text)
-	tr := rect{0, 0, 1000, 100}
+	tr := rect{0, 0, 4000, 100}
 	procDrawTextW.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&tr)), dtCalcRect|dtSingle)
 	procReleaseDC.Call(t.hwnd, dc)
-	w, h := tr.Right+2*pad, tr.Bottom+pad
+	ax, _, aw := b.area()
+	// no wider than the viewer (painted with an ellipsis then)
+	w, h := min(tr.Right+2*pad, aw), tr.Bottom+pad
 	var p point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
 	var br rect
 	procGetWindowRect.Call(b.hwnd, uintptr(unsafe.Pointer(&br)))
-	ax, _, aw := b.area()
 	x := min(max(p.X-w/2, ax), ax+aw-w)
 	const swpNoActivate, swpShowWindow = 0x0010, 0x0040
 	const hwndTopmost = ^uintptr(0) // (HWND)-1
@@ -778,7 +832,7 @@ func tipProc(hwnd, message, wParam, lParam uintptr) uintptr {
 				procSelectObject.Call(dc, t.bar.font)
 				procSetTextColor.Call(dc, 0xE8E8E8)
 				u, _ := windows.UTF16FromString(t.text)
-				procDrawTextW.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&r)), dtCenter|dtVCenter|dtSingle)
+				procDrawTextW.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&r)), dtCenter|dtVCenter|dtSingle|dtEllipsis)
 			}
 			procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 			return 0
