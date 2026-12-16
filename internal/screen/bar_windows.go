@@ -3,23 +3,30 @@
 package screen
 
 import (
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // The viewer's own title bar (Chrome). In a window it is the window's title
 // bar - across the top, the video below it; drag it to move the window,
 // double-click for full screen. In full screen it is Remote Desktop's
-// connection bar: a strip at the top centre with a pin; unpinned it hides a
-// moment after the pointer leaves and comes back at the top edge. Left: the
-// connection's security; right: Actions (panel_windows.go: the picture,
-// the screens, security, sound, shortcuts - the phone's Actions), then
-// minimize, full screen / window, close. Hovering a button says what it
-// does. It never takes the keyboard (WS_EX_NOACTIVATE):
-// keys keep going to the worker.
+// connection bar: a strip at the top with a pin; unpinned it hides a moment
+// after the pointer leaves and comes back at the top edge. There, drag its
+// edges to make it wider or narrower and drag it to move it along the top;
+// both are kept for the next session (HKCU\Software\Longarm\Viewer).
+//
+// Few words: icons say what is what, each with a tooltip - left the
+// connection's security (a shield: end-to-end TLS, the owner only), how it
+// goes (a link: direct; a cloud: through a relay) and the worker's name;
+// right Actions (panel_windows.go: the picture, the screens, security,
+// sound, shortcuts - the phone's Actions), then minimize, full screen /
+// window, close. It never takes the keyboard (WS_EX_NOACTIVATE): keys keep
+// going to the worker.
 
 var (
 	procCreateFontW      = modGDI32.NewProc("CreateFontW")
@@ -29,6 +36,7 @@ var (
 	procCreateSolidBrush = modGDI32.NewProc("CreateSolidBrush")
 	procDrawTextW        = modUser32.NewProc("DrawTextW")
 	procFillRect         = modUser32.NewProc("FillRect")
+	procFrameRect        = modUser32.NewProc("FrameRect")
 	procBeginPaint       = modUser32.NewProc("BeginPaint")
 	procEndPaint         = modUser32.NewProc("EndPaint")
 	procInvalidateRect   = modUser32.NewProc("InvalidateRect")
@@ -38,6 +46,7 @@ var (
 	procKillTimer        = modUser32.NewProc("KillTimer")
 	procSendMessageW     = modUser32.NewProc("SendMessageW")
 	procClientToScreen   = modUser32.NewProc("ClientToScreen")
+	procScreenToClient   = modUser32.NewProc("ScreenToClient")
 	procMessageBoxW      = modUser32.NewProc("MessageBoxW")
 )
 
@@ -53,19 +62,30 @@ const (
 	swShowNA        = 8 // shown, not activated
 	swMinimize      = 6
 	csDblClks       = 0x0008
+	idcSizeWE       = 32644
 
-	barFullW     = 640 // full screen strip, at 96 DPI
+	barFullW     = 520 // full screen strip, at 96 DPI (until dragged to another width)
+	barMinW      = 260 // the narrowest strip: the buttons, the icons, a little of the name
 	barH         = 32  // at 96 DPI
 	barBtnW      = 44
-	barActionsW  = 96
+	barInfoW     = 28 // an icon at the left
+	barEdge      = 6  // the grip at each end of the full screen strip
 	barHideAfter = 1500 * time.Millisecond
+	barTipAfter  = 400 * time.Millisecond
+
+	timerHide = 1
+	timerTip  = 2
 
 	accent = 0xD47800 // BGR of #0078D4
+	green  = 0x7AC77A // BGR: the shield, a direct path
+	amber  = 0x3CA3E8 // BGR of #E8A33C: a relayed path
 )
 
 // Segoe MDL2 Assets glyphs.
 const (
 	glyphShield     = string(rune(0xEA18))
+	glyphLink       = string(rune(0xE71B))
+	glyphCloud      = string(rune(0xE753))
 	glyphPin        = string(rune(0xE718))
 	glyphPinned     = string(rune(0xE840))
 	glyphMinimize   = string(rune(0xE921))
@@ -85,14 +105,24 @@ type paintStruct struct {
 
 type point struct{ X, Y int32 }
 
-// barButton is one button: what it does, its glyph, whether it is on.
+// barButton is one button - or, at the left, an icon that says something
+// (info): what it is, its glyph and colour, whether it is on, its tooltip.
 type barButton struct {
 	id    string
 	glyph string
+	color uint32 // info icons
 	on    bool
 	tip   string
 	r     rect
 }
+
+// barDrag: what a press in the full screen strip does as the pointer moves.
+const (
+	dragNone = iota
+	dragMove
+	dragLeft
+	dragRight
+)
 
 type bar struct {
 	owner       *Window
@@ -100,10 +130,23 @@ type bar struct {
 	pinned      bool
 	shown       bool
 	lastInside  time.Time
-	hover       string // the button under the pointer
+	hover       string // the button or icon under the pointer
 	buttons     []barButton
+	info        []barButton // the icons at the left, then the name (id "name")
 	font, icons uintptr
 	fontDPI     uint32
+
+	// full screen: the strip's width (DIPs) and where along the top
+	// (0: left, 1: right); kept in the registry
+	fullW int32
+	pos   float64
+	// a press in the strip: what it moves, where it began (screen x), the
+	// strip's left and width then; moved: it did (no click then)
+	drag                     int
+	dragX, dragLeft0, dragW0 int32
+	moved                    bool
+
+	tip *barTip
 }
 
 var theBar *bar
@@ -124,7 +167,8 @@ func newBar(owner *Window) *bar {
 	if theBar != nil {
 		return theBar
 	}
-	b := &bar{owner: owner, pinned: true}
+	b := &bar{owner: owner, pinned: true, fullW: barFullW, pos: 0.5}
+	b.load()
 	cls, _ := windows.UTF16PtrFromString("LongarmDesktopBar")
 	cursor, _, _ := procLoadCursorW.Call(0, idcArrow)
 	wc := wndClassEx{Style: csDblClks, WndProc: windows.NewCallback(barProc), Cursor: cursor, ClassName: cls}
@@ -133,28 +177,68 @@ func newBar(owner *Window) *bar {
 	// Owned by the viewer: always above it, minimized and gone with it.
 	b.hwnd, _, _ = procCreateWindowExW.Call(wsExToolWin|wsExNoActive, uintptr(unsafe.Pointer(cls)), 0, wsPopup,
 		0, 0, barFullW, barH, uintptr(owner.HWND), 0, 0, 0)
+	b.tip = newBarTip(b)
 	theBar = b
 	return b
 }
 
-// place puts the bar where it belongs: across the top of the window's
-// client area, or the top centre of the screen in full screen.
-func (b *bar) place() {
-	if b.hwnd == 0 {
+// The full screen strip's width and place, for the next session.
+const barKey = `Software\Longarm\Viewer`
+
+func (b *bar) load() {
+	k, err := registry.OpenKey(registry.CURRENT_USER, barKey, registry.QUERY_VALUE)
+	if err != nil {
 		return
 	}
+	defer k.Close()
+	if w, _, err := k.GetIntegerValue("BarWidth"); err == nil && w >= barMinW && w < 10000 {
+		b.fullW = int32(w)
+	}
+	if p, _, err := k.GetIntegerValue("BarPos"); err == nil && p <= 1000 {
+		b.pos = float64(p) / 1000
+	}
+}
+
+func (b *bar) save() {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, barKey, registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	k.SetDWordValue("BarWidth", uint32(b.fullW))
+	k.SetDWordValue("BarPos", uint32(b.pos*1000+0.5))
+}
+
+// area is where the bar goes, in screen pixels: the viewer's client area.
+func (b *bar) area() (left, top, width int32) {
 	var r rect
 	procGetClientRect.Call(uintptr(b.owner.HWND), uintptr(unsafe.Pointer(&r)))
 	var tl point
 	procClientToScreen.Call(uintptr(b.owner.HWND), uintptr(unsafe.Pointer(&tl)))
-	w, h := r.Right-r.Left, b.height()
-	x := tl.X
+	return tl.X, tl.Y, r.Right - r.Left
+}
+
+// stripWidth is the full screen strip's width in pixels within w: as kept,
+// at least barMinW.
+func (b *bar) stripWidth(w int32) int32 {
+	s := b.scale()
+	return min(max(int32(float64(b.fullW)*s), int32(barMinW*s)), w)
+}
+
+// place puts the bar where it belongs: across the top of the window's
+// client area, or the strip at the top of the screen in full screen.
+func (b *bar) place() {
+	if b.hwnd == 0 {
+		return
+	}
+	x, y, w := b.area()
+	h := b.height()
 	if b.owner.fullscreen {
-		fw := min(int32(barFullW*b.scale()), w)
-		x, w = tl.X+(w-fw)/2, fw
+		fw := b.stripWidth(w)
+		x, w = x+int32(b.pos*float64(w-fw)+0.5), fw
 	}
 	const swpNoActivate, swpShowWindow = 0x0010, 0x0040
-	procSetWindowPos.Call(b.hwnd, 0, uintptr(x), uintptr(tl.Y), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
+	procSetWindowPos.Call(b.hwnd, 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
 	b.shown = true
 	b.layout()
 	procInvalidateRect.Call(b.hwnd, 0, 0)
@@ -164,7 +248,7 @@ func (b *bar) place() {
 func (b *bar) show() {
 	b.lastInside = time.Now()
 	b.place()
-	procSetTimer.Call(b.hwnd, 1, 200, 0)
+	procSetTimer.Call(b.hwnd, timerHide, 200, 0)
 }
 
 func (b *bar) hide() {
@@ -172,7 +256,8 @@ func (b *bar) hide() {
 		return
 	}
 	b.shown = false
-	procKillTimer.Call(b.hwnd, 1)
+	b.tip.hide()
+	procKillTimer.Call(b.hwnd, timerHide)
 	procShowWindow.Call(b.hwnd, swHide)
 }
 
@@ -184,23 +269,55 @@ func (b *bar) tick() {
 	var r rect
 	procGetWindowRect.Call(b.hwnd, uintptr(unsafe.Pointer(&r)))
 	inside := p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom+4
-	if inside {
+	if inside || b.drag != dragNone {
 		b.lastInside = time.Now()
 	} else if b.hover != "" {
-		b.hover = ""
-		procInvalidateRect.Call(b.hwnd, 0, 0)
+		b.setHover("")
 	}
-	if b.owner.fullscreen && !b.pinned && !inside && time.Since(b.lastInside) > barHideAfter {
+	if b.owner.fullscreen && !b.pinned && !inside && b.drag == dragNone && time.Since(b.lastInside) > barHideAfter {
 		b.hide()
 	}
 }
 
-// layout decides the buttons and their places, right to left.
+// setHover: the pointer is over id now ("": none) - redrawn, its tooltip
+// a moment later.
+func (b *bar) setHover(id string) {
+	if id == b.hover {
+		return
+	}
+	b.hover = id
+	b.tip.hide()
+	procKillTimer.Call(b.hwnd, timerTip)
+	if id != "" && b.drag == dragNone {
+		procSetTimer.Call(b.hwnd, timerTip, uintptr(barTipAfter/time.Millisecond), 0)
+	}
+	procInvalidateRect.Call(b.hwnd, 0, 0)
+}
+
+// pathIcon: the path's glyph, colour and tooltip ("": no icon).
+func pathIcon(kind string) (glyph string, color uint32, tip string) {
+	switch kind {
+	case "":
+		return "", 0, ""
+	case "direct":
+		return glyphLink, green, "Direct: straight to the worker"
+	}
+	return glyphCloud, amber, "Through a relay (" + kind + "): end-to-end encrypted, slower than a direct path"
+}
+
+// workerName: the window title without "Longarm - ".
+func (b *bar) workerName() string {
+	return strings.TrimPrefix(b.owner.Name, "Longarm - ")
+}
+
+// layout decides the buttons and their places (right to left) and the
+// icons at the left.
 func (b *bar) layout() {
 	c := b.owner.Chrome
 	var r rect
 	procGetClientRect.Call(b.hwnd, uintptr(unsafe.Pointer(&r)))
-	h, bw := r.Bottom, int32(barBtnW*b.scale())
+	s := b.scale()
+	h, bw := r.Bottom, int32(barBtnW*s)
 	var btns []barButton
 	add := func(id, glyph string, on bool, tip string) {
 		btns = append(btns, barButton{id: id, glyph: glyph, on: on, tip: tip})
@@ -224,14 +341,31 @@ func (b *bar) layout() {
 	}
 	x := r.Right
 	for i := range btns {
-		w := bw
-		if btns[i].id == "actions" {
-			w = int32(barActionsW * b.scale())
-		}
-		btns[i].r = rect{x - w, 0, x, h}
-		x -= w
+		btns[i].r = rect{x - bw, 0, x, h}
+		x -= bw
 	}
 	b.buttons = btns
+
+	// The left: security, the path, the name.
+	var info []barButton
+	ix := int32(4 * s)
+	icon := func(id, glyph string, color uint32, tip string) {
+		w := int32(barInfoW * s)
+		info = append(info, barButton{id: id, glyph: glyph, color: color, tip: tip, r: rect{ix, 0, ix + w, h}})
+		ix += w
+	}
+	icon("security", glyphShield, green, "End-to-end TLS: only you, the worker's owner, see and use it")
+	if c != nil && c.Path != nil {
+		if g, col, tip := pathIcon(c.Path()); g != "" {
+			icon("path", g, col, tip)
+		}
+	}
+	nameTip := b.workerName()
+	if c != nil && c.Security != nil {
+		nameTip += "  ·  " + c.Security()
+	}
+	info = append(info, barButton{id: "name", tip: nameTip, r: rect{ix + int32(4*s), 0, x - int32(6*s), h}})
+	b.info = info
 }
 
 func (b *bar) fonts() {
@@ -252,6 +386,8 @@ func (b *bar) fonts() {
 	}
 	b.font, b.icons = face("Segoe UI", 12), face("Segoe MDL2 Assets", 11)
 }
+
+const dtCenter, dtVCenter, dtSingle, dtCalcRect, dtEllipsis = 0x1, 0x4, 0x20, 0x400, 0x8000
 
 func (b *bar) paint() {
 	var ps paintStruct
@@ -276,9 +412,6 @@ func (b *bar) paint() {
 		procSetTextColor.Call(dc, uintptr(color))
 		procDrawTextW.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&r)), flags)
 	}
-	const dtCenter, dtVCenter, dtSingle, dtEllipsis = 0x1, 0x4, 0x20, 0x8000
-	left := r.Right
-	tip := ""
 	for _, btn := range b.buttons {
 		switch {
 		case btn.id == b.hover && btn.id == "close":
@@ -290,42 +423,73 @@ func (b *bar) paint() {
 		case btn.id == b.hover:
 			fill(btn.r, 0x3C3C3C)
 		}
-		if btn.id == "actions" { // a word with it: what the button is
-			g := int32(30 * b.scale())
-			text(btn.glyph, rect{btn.r.Left + int32(6*b.scale()), 0, btn.r.Left + g, btn.r.Bottom}, b.icons, 0xF0F0F0, dtCenter|dtVCenter|dtSingle)
-			text("Actions", rect{btn.r.Left + g, 0, btn.r.Right, btn.r.Bottom}, b.font, 0xF0F0F0, dtVCenter|dtSingle)
-		} else {
-			text(btn.glyph, btn.r, b.icons, 0xF0F0F0, dtCenter|dtVCenter|dtSingle)
+		text(btn.glyph, btn.r, b.icons, 0xF0F0F0, dtCenter|dtVCenter|dtSingle)
+	}
+	for _, it := range b.info {
+		if it.id == "name" {
+			text(b.workerName(), it.r, b.font, 0xD8D8D8, dtVCenter|dtSingle|dtEllipsis)
+			continue
 		}
-		if btn.id == b.hover {
-			tip = btn.tip
+		if it.id == b.hover {
+			fill(it.r, 0x2C2C2C)
 		}
-		left = min(left, btn.r.Left)
+		text(it.glyph, it.r, b.icons, it.color, dtCenter|dtVCenter|dtSingle)
 	}
-	// Left: the security (or what the hovered button does).
-	pad := int32(10 * b.scale())
-	shieldW := int32(28 * b.scale())
-	text(glyphShield, rect{pad / 2, 0, pad/2 + shieldW, r.Bottom}, b.icons, 0x7AC77A, dtCenter|dtVCenter|dtSingle)
-	label := b.owner.Name
-	if c := b.owner.Chrome; c != nil && c.Security != nil {
-		label += "   ·   " + c.Security()
+	if b.owner.fullscreen && (b.hover == "edge" || b.drag != dragNone) {
+		// the grips: the strip can be dragged wider or narrower
+		e := int32(2 * b.scale())
+		fill(rect{0, r.Top + e*3, e, r.Bottom - e*3}, 0x5A5A5A)
+		fill(rect{r.Right - e, r.Top + e*3, r.Right, r.Bottom - e*3}, 0x5A5A5A)
 	}
-	if tip != "" {
-		label = tip
-	}
-	text(label, rect{pad/2 + shieldW, 0, left - pad, r.Bottom}, b.font, 0xD8D8D8, dtVCenter|dtSingle|dtEllipsis)
 }
 
+// hit is the button or icon at x, y ("edge": a grip of the full screen
+// strip, "": none).
 func (b *bar) hit(x, y int32) string {
-	for _, btn := range b.buttons {
-		if x >= btn.r.Left && x < btn.r.Right && y >= btn.r.Top && y < btn.r.Bottom {
-			return btn.id
+	if b.owner.fullscreen {
+		var r rect
+		procGetClientRect.Call(b.hwnd, uintptr(unsafe.Pointer(&r)))
+		if e := int32(barEdge * b.scale()); x < e || x >= r.Right-e {
+			return "edge"
+		}
+	}
+	for _, list := range [][]barButton{b.buttons, b.info} {
+		for _, btn := range list {
+			if x >= btn.r.Left && x < btn.r.Right && y >= btn.r.Top && y < btn.r.Bottom {
+				return btn.id
+			}
 		}
 	}
 	return ""
 }
 
+// clickable: a button (the icons and the name only say something).
+func (b *bar) clickable(id string) bool {
+	for _, btn := range b.buttons {
+		if btn.id == id {
+			return true
+		}
+	}
+	return false
+}
+
+// tipFor is the tooltip of id ("": none).
+func (b *bar) tipFor(id string) string {
+	for _, list := range [][]barButton{b.buttons, b.info} {
+		for _, btn := range list {
+			if btn.id == id {
+				return btn.tip
+			}
+		}
+	}
+	if id == "edge" {
+		return "Drag to make the bar wider or narrower"
+	}
+	return ""
+}
+
 func (b *bar) click(id string) {
+	b.tip.hide()
 	switch id {
 	case "close":
 		b.owner.Close()
@@ -341,6 +505,72 @@ func (b *bar) click(id string) {
 		newPanel(b.owner).toggle()
 	}
 	b.layout()
+	procInvalidateRect.Call(b.hwnd, 0, 0)
+}
+
+// startDrag: a press at client x of the full screen strip - a grip
+// resizes it, elsewhere (not a button) it moves along the top.
+func (b *bar) startDrag(x int32) {
+	var r rect
+	procGetWindowRect.Call(b.hwnd, uintptr(unsafe.Pointer(&r)))
+	var p point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	switch e := int32(barEdge * b.scale()); {
+	case x < e:
+		b.drag = dragLeft
+	case x >= r.Right-r.Left-e:
+		b.drag = dragRight
+	default:
+		b.drag = dragMove
+	}
+	b.dragX, b.dragLeft0, b.dragW0, b.moved = p.X, r.Left, r.Right-r.Left, false
+	b.tip.hide()
+	procSetCapture.Call(b.hwnd)
+}
+
+// dragTo follows the pointer during a drag: the strip's new place and
+// width within the viewer, kept as fullW and pos.
+func (b *bar) dragTo() {
+	var p point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	dx := p.X - b.dragX
+	if !b.moved && dx > -3 && dx < 3 {
+		return
+	}
+	b.moved = true
+	ax, ay, aw := b.area()
+	minW := int32(barMinW * b.scale())
+	left, w := b.dragLeft0, b.dragW0
+	switch b.drag {
+	case dragMove:
+		left = min(max(b.dragLeft0+dx, ax), ax+aw-w)
+	case dragLeft:
+		left = min(max(b.dragLeft0+dx, ax), b.dragLeft0+b.dragW0-minW)
+		w = b.dragLeft0 + b.dragW0 - left
+	case dragRight:
+		w = min(max(b.dragW0+dx, minW), ax+aw-b.dragLeft0)
+	}
+	b.fullW = int32(float64(w) / b.scale())
+	if aw > w {
+		b.pos = float64(left-ax) / float64(aw-w)
+	} else {
+		b.pos = 0.5
+	}
+	const swpNoActivate = 0x0010
+	procSetWindowPos.Call(b.hwnd, 0, uintptr(left), uintptr(ay), uintptr(w), uintptr(b.height()), swpNoActivate)
+	b.layout()
+	procInvalidateRect.Call(b.hwnd, 0, 0)
+}
+
+func (b *bar) endDrag() {
+	if b.drag == dragNone {
+		return
+	}
+	b.drag = dragNone
+	procReleaseCapture.Call()
+	if b.moved {
+		b.save()
+	}
 	procInvalidateRect.Call(b.hwnd, 0, 0)
 }
 
@@ -393,42 +623,164 @@ func barProc(hwnd, message, wParam, lParam uintptr) uintptr {
 					return htTransp
 				}
 			}
+		case wmSetCursor:
+			var p point
+			procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+			procScreenToClient.Call(b.hwnd, uintptr(unsafe.Pointer(&p)))
+			if b.drag == dragLeft || b.drag == dragRight || (b.drag == dragNone && b.hit(p.X, p.Y) == "edge") {
+				c, _, _ := procLoadCursorW.Call(0, idcSizeWE)
+				procSetCursor.Call(c)
+				return 1
+			}
 		case wmPaint:
 			b.paint()
 			return 0
 		case wmEraseBkgnd:
 			return 1
 		case wmTimer:
-			b.tick()
+			switch wParam {
+			case timerTip:
+				procKillTimer.Call(b.hwnd, timerTip)
+				if t := b.tipFor(b.hover); t != "" && b.drag == dragNone {
+					b.tip.show(t)
+				}
+			default:
+				b.tick()
+			}
 			return 0
 		case wmMouseMove:
-			x, y := lparamXY(lParam)
-			if h := b.hit(int32(x), int32(y)); h != b.hover {
-				b.hover = h
-				procInvalidateRect.Call(b.hwnd, 0, 0)
+			if b.drag != dragNone {
+				b.dragTo()
+				return 0
 			}
+			x, y := lparamXY(lParam)
+			b.setHover(b.hit(int32(x), int32(y)))
 			b.lastInside = time.Now()
-			procSetTimer.Call(b.hwnd, 1, 200, 0) // notices the pointer leaving
+			procSetTimer.Call(b.hwnd, timerHide, 200, 0) // notices the pointer leaving
 			return 0
 		case wmLButtonDown:
 			x, y := lparamXY(lParam)
-			if b.hit(int32(x), int32(y)) == "" && !b.owner.fullscreen {
+			h := b.hit(int32(x), int32(y))
+			switch {
+			case b.owner.fullscreen && !b.clickable(h):
+				// the strip: its grips resize it, the rest moves it along the top
+				b.startDrag(int32(x))
+			case !b.clickable(h) && !b.owner.fullscreen:
 				// The bar is the window's title bar: drag the window.
 				procReleaseCapture.Call()
 				procSendMessageW.Call(uintptr(b.owner.HWND), wmNCLButtonDown, htCaption, 0)
 			}
 			return 0
 		case wmLButtonUp:
+			if b.drag != dragNone {
+				b.endDrag()
+				return 0
+			}
 			x, y := lparamXY(lParam)
-			if h := b.hit(int32(x), int32(y)); h != "" {
+			if h := b.hit(int32(x), int32(y)); b.clickable(h) {
 				b.click(h)
 			}
 			return 0
 		case wmLButtonDblClk:
 			x, y := lparamXY(lParam)
-			if b.hit(int32(x), int32(y)) == "" {
+			if h := b.hit(int32(x), int32(y)); !b.clickable(h) && h != "edge" {
+				b.endDrag()
 				b.owner.ToggleFullscreen()
 			}
+			return 0
+		}
+	}
+	r, _, _ := syscall.SyscallN(procDefWindowProcW.Addr(), hwnd, message, wParam, lParam)
+	return r
+}
+
+// barTip is the bar's tooltip: a small dark box under the pointer with
+// what an icon or button is. Never activated, the pointer goes through it.
+type barTip struct {
+	bar  *bar
+	hwnd uintptr
+	text string
+}
+
+var theTip *barTip
+
+func newBarTip(b *bar) *barTip {
+	t := &barTip{bar: b}
+	cls, _ := windows.UTF16PtrFromString("LongarmDesktopTip")
+	wc := wndClassEx{WndProc: windows.NewCallback(tipProc), ClassName: cls}
+	wc.Size = uint32(unsafe.Sizeof(wc))
+	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
+	t.hwnd, _, _ = procCreateWindowExW.Call(wsExToolWin|wsExNoActive|wsExTopmost|wsExTransparent, uintptr(unsafe.Pointer(cls)), 0, wsPopup,
+		0, 0, 10, 10, b.hwnd, 0, 0, 0)
+	theTip = t
+	return t
+}
+
+// show puts text under the pointer, below the bar, inside the viewer.
+func (t *barTip) show(text string) {
+	if t == nil || t.hwnd == 0 {
+		return
+	}
+	t.text = text
+	b := t.bar
+	b.fonts()
+	s := b.scale()
+	pad := int32(8 * s)
+	// its size: the text's, one line
+	dc, _, _ := procGetDC.Call(t.hwnd)
+	procSelectObject.Call(dc, b.font)
+	u, _ := windows.UTF16FromString(text)
+	tr := rect{0, 0, 1000, 100}
+	procDrawTextW.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&tr)), dtCalcRect|dtSingle)
+	procReleaseDC.Call(t.hwnd, dc)
+	w, h := tr.Right+2*pad, tr.Bottom+pad
+	var p point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	var br rect
+	procGetWindowRect.Call(b.hwnd, uintptr(unsafe.Pointer(&br)))
+	ax, _, aw := b.area()
+	x := min(max(p.X-w/2, ax), ax+aw-w)
+	const swpNoActivate, swpShowWindow = 0x0010, 0x0040
+	const hwndTopmost = ^uintptr(0) // (HWND)-1
+	procSetWindowPos.Call(t.hwnd, hwndTopmost, uintptr(x), uintptr(br.Bottom+int32(4*s)), uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
+	procInvalidateRect.Call(t.hwnd, 0, 0)
+}
+
+func (t *barTip) hide() {
+	if t == nil || t.hwnd == 0 || t.text == "" {
+		return
+	}
+	t.text = ""
+	procShowWindow.Call(t.hwnd, swHide)
+}
+
+func tipProc(hwnd, message, wParam, lParam uintptr) uintptr {
+	t := theTip
+	if t != nil && hwnd == t.hwnd {
+		switch message {
+		case wmNCHitTest:
+			return htTransp
+		case wmEraseBkgnd:
+			return 1
+		case wmPaint:
+			var ps paintStruct
+			dc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+			var r rect
+			procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+			bg, _, _ := procCreateSolidBrush.Call(0x2B2B2B)
+			procFillRect.Call(dc, uintptr(unsafe.Pointer(&r)), bg)
+			procDeleteObject.Call(bg)
+			edge, _, _ := procCreateSolidBrush.Call(0x4A4A4A)
+			procFrameRect.Call(dc, uintptr(unsafe.Pointer(&r)), edge)
+			procDeleteObject.Call(edge)
+			if t.text != "" {
+				procSetBkMode.Call(dc, 1)
+				procSelectObject.Call(dc, t.bar.font)
+				procSetTextColor.Call(dc, 0xE8E8E8)
+				u, _ := windows.UTF16FromString(t.text)
+				procDrawTextW.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&r)), dtCenter|dtVCenter|dtSingle)
+			}
+			procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 			return 0
 		}
 	}

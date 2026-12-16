@@ -14,6 +14,17 @@
   the phone could only turn privacy mode on once the picture was already
   streaming.
 
+- **The remote desktop's title bar (Windows viewer): icons, tooltips, a
+  strip to move and resize.** "Longarm - w1 · relay · end-to-end TLS ·
+  owner only" is a green shield, a path icon (a green link: direct; an
+  amber cloud: relayed) and the worker's name; Actions is ⋯. Every icon
+  and button has a tooltip (a box under the pointer; before, the hovered
+  button's text replaced the bar's label). In full screen, drag the strip's
+  ends to make it wider or narrower and the strip to move it along the
+  top; its width and place are kept for the next session
+  (`HKCU\Software\Longarm\Viewer`). `screen.Chrome.Path` gives the bar
+  the path.
+
 - **One build command; the built web UI is no longer committed.**
   `go run ./build` builds the web UI and then every binary into `bin/`,
   the same on Windows, macOS, Linux and in CI (`go run ./build web`, named

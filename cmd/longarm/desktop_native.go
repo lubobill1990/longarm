@@ -359,6 +359,7 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 	// The title bar: how the worker is reached, its options and displays.
 	vo.Chrome = &screen.Chrome{
 		Security: func() string { return string(conn.Path().Kind) + " · end-to-end TLS · owner only" },
+		Path:     func() string { return string(conn.Path().Kind) },
 		SetOption: func(name string, on bool) {
 			opt := &pb.DesktopOptions{}
 			switch name {
