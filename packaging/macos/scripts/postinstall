@@ -113,6 +113,12 @@ EOF
 		n=0
 		while [ $n -lt 20 ] && { launchctl print "gui/$uid/com.longarm.tray" >/dev/null 2>&1 ||
 			pgrep -U "$uid" -f "^$tray_app/Contents/MacOS/longarm-tray" >/dev/null 2>&1; }; do
+			if [ $n -eq 10 ]; then
+				# still there after 5 s (an upgrade from 0.1.47-rc.2 left the
+				# old tray running past SIGTERM): it goes - it holds nothing
+				# but its window and a menu bar icon
+				pkill -KILL -U "$uid" -f "^$tray_app/Contents/MacOS/longarm-tray" >/dev/null 2>&1 || true
+			fi
 			sleep 0.5
 			n=$((n + 1))
 		done
