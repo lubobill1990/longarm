@@ -346,13 +346,19 @@ func Install(exe string, _ []string) error {
 // restartAgent boots the agent out of domain (gui/<uid>) and in again.
 // bootout returns before the job is gone, and a bootstrap while launchd
 // still removes it went with it (an upgrade left no agent running): wait
-// until the job is gone, then bootstrap until launchd has it.
+// until the job is gone, then bootstrap until launchd has it. A job that
+// does not go within 10 s keeps running (the old agent, not none).
 func restartAgent(domain string) error {
 	service := domain + "/" + AgentLabel
 	loaded := func() bool { return exec.Command("launchctl", "print", service).Run() == nil }
-	_ = launchctl("bootout", service)
-	for i := 0; i < 50 && loaded(); i++ {
-		time.Sleep(200 * time.Millisecond)
+	if loaded() {
+		berr := launchctl("bootout", service)
+		for i := 0; i < 50 && loaded(); i++ {
+			time.Sleep(200 * time.Millisecond)
+		}
+		if loaded() {
+			return fmt.Errorf("%s did not stop for the new one (%v): it keeps running; try again", service, berr)
+		}
 	}
 	var err error
 	for i := 0; i < 5; i++ {

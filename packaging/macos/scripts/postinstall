@@ -107,15 +107,19 @@ EOF
 		# the old version running: the new one leaves as a second instance
 		pkill -U "$uid" -f "^$tray_app/Contents/MacOS/longarm-tray" >/dev/null 2>&1 || true
 		# bootout returns before the job is gone, and a bootstrap while launchd
-		# still removes it goes with it: wait until it is gone (10 s at most),
-		# then bootstrap until launchd has it
+		# still removes it goes with it: wait until the job and the old tray
+		# process are gone (10 s at most; else the tray starts at the next
+		# login), then bootstrap until launchd has it
 		n=0
-		while [ $n -lt 20 ] && launchctl print "gui/$uid/com.longarm.tray" >/dev/null 2>&1; do
+		while [ $n -lt 20 ] && { launchctl print "gui/$uid/com.longarm.tray" >/dev/null 2>&1 ||
+			pgrep -U "$uid" -f "^$tray_app/Contents/MacOS/longarm-tray" >/dev/null 2>&1; }; do
 			sleep 0.5
 			n=$((n + 1))
 		done
 		ok=""
-		for _ in 1 2 3 4 5; do
+		tries="1 2 3 4 5"
+		[ $n -lt 20 ] || tries=""
+		for _ in $tries; do
 			if launchctl bootstrap "gui/$uid" "$tray_plist" >/dev/null 2>&1; then
 				sleep 0.5
 				if launchctl print "gui/$uid/com.longarm.tray" >/dev/null 2>&1; then
