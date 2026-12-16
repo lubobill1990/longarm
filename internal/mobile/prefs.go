@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 
 	pb "longarm/proto/longarm/v1"
 )
@@ -117,4 +118,21 @@ func (c *Core) rememberDesktopOptions(hub, worker string, o *pb.DesktopOptions) 
 		data, _ := json.Marshal(p)
 		os.WriteFile(filepath.Join(c.dir, prefsFile), data, 0o600)
 	}
+}
+
+// supportedPrivacy is o's privacy options the worker can do (its
+// DesktopStarted.can): one that can't reports privacy off, which must not
+// overwrite what a worker that can was left with.
+func supportedPrivacy(o *pb.DesktopOptions, can []string) *pb.DesktopOptions {
+	if o == nil {
+		return nil
+	}
+	out := &pb.DesktopOptions{}
+	if slices.Contains(can, "privacy") {
+		out.Privacy = o.Privacy
+	}
+	if slices.Contains(can, "lock_on_leave") {
+		out.LockOnLeave = o.LockOnLeave
+	}
+	return out
 }

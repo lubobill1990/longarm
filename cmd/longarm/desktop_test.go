@@ -144,3 +144,26 @@ func TestRememberViewer(t *testing.T) {
 		t.Fatal("the viewer's choices went with the Dev Box")
 	}
 }
+
+// A view-only run takes no remembered option (watching must not lock the
+// worker); a worker that can't do privacy doesn't overwrite what was kept.
+func TestRememberViewerGuards(t *testing.T) {
+	old := configDir
+	defer func() { configDir = old }()
+	configDir = t.TempDir()
+	on, off := true, false
+	v := desktopViewer{Privacy: &on, LockOnLeave: &on}
+	if o := withSavedViewer(nativeOpts{viewOnly: true}, v, false, false); o.privacy || o.lockLeave {
+		t.Fatalf("a view-only run took them: %+v", o)
+	}
+	rememberViewer("w1", &pb.DesktopOptions{Privacy: &on, LockOnLeave: &on})
+	// a macOS worker: no "privacy" in can, reports it off
+	rememberViewer("w1", supportedPrivacy(&pb.DesktopOptions{Privacy: &off, LockOnLeave: &off}, []string{"quality", "sound"}))
+	if got := loadDesktopStore().Viewers["w1"]; !*got.Privacy || !*got.LockOnLeave {
+		t.Fatalf("an unsupported report overwrote them: %+v", got)
+	}
+	rememberViewer("w1", supportedPrivacy(&pb.DesktopOptions{Privacy: &off}, []string{"privacy", "lock_on_leave"}))
+	if got := loadDesktopStore().Viewers["w1"]; *got.Privacy {
+		t.Fatalf("a supported report did not: %+v", got)
+	}
+}

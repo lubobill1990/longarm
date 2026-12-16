@@ -75,6 +75,9 @@ type Desktop struct {
 	kbps   int
 	worker string
 	info   DesktopInfo // the settings as last told (Info); under mu
+	// opts: the privacy options last in force (a reconnect starts with
+	// them, not with a re-read of the prefs); under mu
+	opts *pb.DesktopOptions
 }
 
 // DesktopInfo: what the viewer's settings sheet shows (Info's JSON).
@@ -165,14 +168,25 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 			}
 		}
 	}()
+	// The privacy options last in force there (prefs, read once): the first
+	// session starts with them - on before the first picture, as the worker
+	// applies them before it captures - a reconnect with those in force.
+	var saved *pb.DesktopOptions
+	if !o.ViewOnly {
+		saved = c.savedDesktopOptions(hub, worker)
+	}
+	var workerCan []string             // DesktopStarted.can (the receiving goroutine's)
+	var canKnown bool                  // a Started came
+	var pendingOpts *pb.DesktopOptions // options reported before it
 	open := func() (pb.RemoteDesktop_StreamClient, error) {
 		d.mu.Lock()
 		start := &pb.DesktopStart{Display: int32(o.Display), Codecs: []string{"h264"}, MaxFps: int32(o.MaxFPS),
 			BitrateKbps: int32(o.BitrateKbps), ViewOnly: o.ViewOnly}
 		if !o.ViewOnly {
-			// The privacy options last in force there: on before the first
-			// picture, as the worker applies them before it captures.
-			start.Options = c.savedDesktopOptions(hub, worker)
+			start.Options = d.opts
+			if start.Options == nil {
+				start.Options = saved
+			}
 		}
 		start.Quality = d.qualityLocked()
 		d.mu.Unlock()
@@ -258,6 +272,13 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 					i.Can = s.Can
 					i.Quality, i.Level = s.Quality, s.QualityLevel
 				})
+				// What the worker can do: only those options are kept (its
+				// first report of them came before this).
+				workerCan, canKnown = s.Can, true
+				if pendingOpts != nil {
+					c.rememberDesktopOptions(hub, worker, supportedPrivacy(pendingOpts, workerCan))
+					pendingOpts = nil
+				}
 			case *pb.DesktopServerMessage_Frame:
 				f := v.Frame
 				if len(f.Data) > 0 {
@@ -273,7 +294,23 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 				if s.GetOptions() != nil {
 					d.tell(ev, func(i *DesktopInfo) { options(s.GetOptions(), i.Options) })
 					if !o.ViewOnly {
-						c.rememberDesktopOptions(hub, worker, s.GetOptions())
+						in := s.GetOptions()
+						d.mu.Lock()
+						if d.opts == nil {
+							d.opts = &pb.DesktopOptions{}
+						}
+						if in.Privacy != nil {
+							d.opts.Privacy = in.Privacy
+						}
+						if in.LockOnLeave != nil {
+							d.opts.LockOnLeave = in.LockOnLeave
+						}
+						d.mu.Unlock()
+						if canKnown {
+							c.rememberDesktopOptions(hub, worker, supportedPrivacy(in, workerCan))
+						} else {
+							pendingOpts = in
+						}
 					}
 				}
 				switch {
