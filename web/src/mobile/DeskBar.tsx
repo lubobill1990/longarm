@@ -287,6 +287,28 @@ export function DeskBar({ worker }: { worker: string }) {
   // unreadable), turned with the phone when it follows; or a fixed size
   const [vd, setVd] = useState<string>('off')
   const [follow, setFollow] = useState(true)
+  // what the worker reports - it answers every request with it, done or
+  // failed: a virtual display on that this bar didn't add (an earlier
+  // session's, taken over) shows as on, so it can be turned off; one gone
+  // (off there, or it failed) shows as off. A choice waits for its answer.
+  const vdOn = info.options?.virtual_display
+  // a choice made: its time (0: none); it waits for "on" (turning one on
+  // takes up to ~15 s, and the picture restarts on the way: reports of
+  // "off" in between are not the answer), at most 20 s
+  const vdPending = useRef(0)
+  const [vdTick, setVdTick] = useState(0)
+  useEffect(() => {
+    if (vdOn === undefined) return
+    if (vdPending.current) {
+      if (vdOn || Date.now() - vdPending.current > 20000) vdPending.current = 0
+      if (vdOn) return // on as asked (its size is the choice)
+      if (vdPending.current) return
+    }
+    if (vdOn && vd === 'off') setVd('on')
+    if (!vdOn && vd !== 'off') setVd('off')
+    // every report, also one that says the same again (a failure after
+    // the choice); eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info.options, vdTick])
   const phoneSize = (landscape: boolean): [number, number] => {
     const long = Math.max(screen.width, screen.height) * 2
     const short = Math.min(screen.width, screen.height) * 2
@@ -295,6 +317,8 @@ export function DeskBar({ worker }: { worker: string }) {
   }
   const chooseVd = (v: string, landscape = !!state.landscape) => {
     setVd(v)
+    vdPending.current = v === 'off' ? 0 : Date.now()
+    if (v !== 'off') setTimeout(() => setVdTick((t) => t + 1), 20500) // no answer: what the worker says
     const [w, h] = v === 'phone' ? phoneSize(landscape) : (v.split('x').map(Number) as [number, number])
     post({ t: 'note', text: v === 'off' ? "This computer's display" : `Adding a ${w}×${h} display… a few seconds` })
     mobileApi.virtualDisplay(worker, v !== 'off', w || 0, h || 0).catch((e) => post({ t: 'note', text: e instanceof Error ? e.message : String(e) }))
@@ -443,6 +467,7 @@ export function DeskBar({ worker }: { worker: string }) {
               (v) => vd === v,
               (v) => chooseVd(v),
             )}
+            {vd === 'on' && <div className="m-hint">A virtual display is on there (from an earlier session): "This computer's" removes it.</div>}
             {vd === 'phone' && <Toggle label="Turn with the phone" note="Held sideways, the display is too" on={follow} set={setFollow} />}
           </div>
         ) : (

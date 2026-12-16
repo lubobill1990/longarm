@@ -112,9 +112,19 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 		s.canSound = true
 	}
 	s.canMic = screen.MicFeedAvailable()
+	// A virtual display already on (the last viewer's, its agent gone before
+	// it could turn it off, or the one this viewer takes over) is this
+	// viewer's now - if it may control it (not watching only): reported
+	// on, so it can be turned off, and off when this viewer goes.
+	controls := VirtualDisplays && vdisplay.Supported() && !start.GetViewOnly()
+	if controls {
+		s.adoptVirtualDisplay()
+	}
 	defer s.leave()
 	if o := start.GetOptions(); o != nil {
 		s.setOptions(o)
+	} else if controls {
+		s.setOptions(&pb.DesktopOptions{}) // virtual_display as it is, on or off
 	}
 	go func() { s.recv(ctx); cancel() }()
 	err := s.capture(ctx)
@@ -163,7 +173,7 @@ type session struct {
 	micFormat   screen.AudioFormat
 	canMic      bool // the Longarm audio driver is here (screen.MicFeedAvailable)
 	vdisp       bool // a virtual display is on for this viewer
-	vdMu        sync.Mutex
+	left        bool // leave ran (optMu): a virtual display coming up after it goes off
 }
 
 // micPacket plays a packet of the viewer's microphone into the Longarm
@@ -321,15 +331,51 @@ func (s *session) frameRate() int {
 // Desktop service's agent: SYSTEM, on the console; internal/vdisplay).
 var VirtualDisplays bool
 
+// vdOwner: the session the virtual display is for (one per machine: the
+// agent's sessions share it). Only its owner turns it off; a session that
+// takes over (a new viewer, the next one after an agent that ended) becomes
+// the owner, so the previous one's late leave leaves it alone. mu also
+// serializes the driver's operations (turning it on takes seconds).
+var vdOwner struct {
+	mu sync.Mutex
+	s  *session
+}
+
+// adoptVirtualDisplay: at the start of a session that may control it, a
+// virtual display already on is this session's now.
+func (s *session) adoptVirtualDisplay() {
+	vdOwner.mu.Lock()
+	defer vdOwner.mu.Unlock()
+	if vdisplay.Attached() == "" {
+		return
+	}
+	vdOwner.s = s
+	s.optMu.Lock()
+	s.vdisp = true
+	s.optMu.Unlock()
+}
+
+// disableOwnedLocked turns the virtual display off if s owns it (or nobody
+// does); vdOwner.mu held.
+func (s *session) disableOwnedLocked() {
+	if vdOwner.s != nil && vdOwner.s != s {
+		return
+	}
+	if err := vdisplay.Disable(); err != nil {
+		s.log.Info("remote desktop: virtual display off", "err", err)
+	}
+	vdOwner.s = nil
+}
+
 // virtualDisplay turns the worker's virtual display on (at the viewer's
-// size, then shows it) or off (back to the first display).
+// size, then shows it) or off (back to the first display). Every outcome
+// ends in a State with virtual_display as it is, so the viewer's choice
+// follows it (also after a failure).
 func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
-	s.vdMu.Lock() // one at a time: turning it on takes seconds
-	defer s.vdMu.Unlock()
+	vdOwner.mu.Lock()
+	defer vdOwner.mu.Unlock()
 	if !v.On {
-		if err := vdisplay.Disable(); err != nil {
-			s.log.Info("remote desktop: virtual display off", "err", err)
-		}
+		s.disableOwnedLocked()
 		s.optMu.Lock()
 		s.vdisp = false
 		s.optMu.Unlock()
@@ -347,6 +393,7 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 	s.optMu.Lock()
 	on := s.vdisp
 	s.optMu.Unlock()
+	wasAttached := vdisplay.Attached() != ""
 	enable := vdisplay.Enable
 	if on {
 		enable = vdisplay.Resize
@@ -357,11 +404,25 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 		s.send(&pb.DesktopServerMessage{Msg: &pb.DesktopServerMessage_State{State: &pb.DesktopState{
 			Note: fmt.Sprintf("no virtual display: %v", err)}}})
 		if name == "" {
+			// It may have come up after all ("did not come up" in time):
+			// off again - only one this attempt turned on, not one that
+			// was on before it.
+			if !wasAttached && vdisplay.Attached() != "" {
+				s.disableOwnedLocked()
+			}
+			s.setOptions(&pb.DesktopOptions{})
 			return
 		}
 	}
 	s.log.Info("remote desktop: virtual display on", "display", name, "width", m.W, "height", m.H)
+	vdOwner.s = s
 	s.optMu.Lock()
+	if s.left {
+		// the viewer went while it came up (seconds): its leave saw none
+		s.optMu.Unlock()
+		s.disableOwnedLocked()
+		return
+	}
 	s.vdisp = true
 	s.optMu.Unlock()
 	// show it once the capture lists it
@@ -377,8 +438,22 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 	s.setOptions(&pb.DesktopOptions{})
 }
 
-// leave: the viewer went - privacy mode ends, the session locks if asked.
+// leave: the viewer went - privacy mode ends, the virtual display it owns
+// goes, the session locks if asked.
 func (s *session) leave() {
+	// the virtual display was for this viewer: nobody else sees it (one
+	// another session took over stays); before optMu - virtualDisplay
+	// takes vdOwner.mu, then optMu
+	vdOwner.mu.Lock()
+	s.optMu.Lock()
+	s.left = true
+	vd := s.vdisp
+	s.vdisp = false
+	s.optMu.Unlock()
+	if vd && vdOwner.s == s {
+		s.disableOwnedLocked()
+	}
+	vdOwner.mu.Unlock()
 	s.optMu.Lock()
 	defer s.optMu.Unlock()
 	if s.curtain != nil {
@@ -392,13 +467,6 @@ func (s *session) leave() {
 	if s.micFeed != nil {
 		s.micFeed.Close()
 		s.micFeed = nil
-	}
-	// the virtual display was for this viewer: nobody else sees it
-	if s.vdisp {
-		if err := vdisplay.Disable(); err != nil {
-			s.log.Info("remote desktop: virtual display off", "err", err)
-		}
-		s.vdisp = false
 	}
 	if s.lockOnLeave {
 		if err := screen.LockSession(); err != nil {

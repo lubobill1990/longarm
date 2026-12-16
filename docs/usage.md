@@ -1744,10 +1744,14 @@ fewer pixels, frames and bits keep the desktop usable. The bar's Actions
 quality presets ignore it.
 
 **A virtual display** (Windows workers with the Longarm Desktop service,
-Windows 10 2004 or newer): the bar's display menu adds one of this screen's
-size to the worker and shows it - a screen for a machine without a monitor
+Windows 10 2004 or newer): Actions' screens add one of this screen's
+size to the worker and show it - a screen for a machine without a monitor
 (a VM, a Cloud PC), or a second one at the size you want. It goes when you
-disconnect. `longarm desktop w1 --virtual-display 2560x1600` does the same
+disconnect, or when you turn it off there. One still on - its viewer's
+session ended before it could turn it off (a session switch, an update of
+the agent) - is the next viewer's: shown on in Actions (and the phone's
+Screen sheet), off from there or when that viewer disconnects (a view-only
+viewer leaves it alone). `longarm desktop w1 --virtual-display 2560x1600` does the same
 from the start (with `--screenshot`, the picture is of it). The first time,
 the agent installs Virtual-Display-Driver (github.com/VirtualDrivers, MIT;
 embedded in longarmd) - a user-mode display driver, which Windows loads

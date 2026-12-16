@@ -354,3 +354,5 @@ func setMode(name string, m Mode) error {
 	}
 	return nil
 }
+
+func attached() string { return attachedDisplay() }
