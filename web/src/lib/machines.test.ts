@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeInfo, PoolWorker } from '../api/types'
-import { fmtLastSeen, groupMachines, LONG_OFFLINE_S, nodeMachines, poolMachines, sameMachine } from './machines'
+import { fmtLastSeen, groupMachines, labelEdits, labelsText, LONG_OFFLINE_S, nodeMachines, poolMachines, sameMachine } from './machines'
 
 const now = Date.parse('2026-10-28T12:00:00Z')
 const ago = (s: number) => new Date(now - s * 1000).toISOString()
@@ -138,5 +138,22 @@ describe('groupMachines with node IDs', () => {
     )
     const view = gs.map((g) => `${g.session?.id?.slice(-1) ?? '-'}+${g.admin?.id?.slice(-1) ?? '-'}`)
     expect(view).toEqual(['1+-', '2+3', '4+-', '-+5'])
+  })
+})
+
+describe('labelEdits', () => {
+  const labels = { pool: 'devbox', os: 'windows', arch: 'amd64', 'longarm.io/admin': 'true', gpu: 'rtx5060' }
+  it('edits only what the owner may: not os, arch nor longarm.io/...', () => {
+    expect(labelsText(labels)).toBe('gpu=rtx5060 pool=devbox')
+  })
+  it('a label left out is deleted; new and changed ones are set; spaces or commas', () => {
+    expect(labelEdits(labels, 'pool=big, zone=eu')).toEqual({ gpu: '', pool: 'big', zone: 'eu' })
+    expect(labelEdits(labels, '')).toEqual({ gpu: '', pool: '' })
+  })
+  it('says what is wrong with a malformed or reserved label', () => {
+    expect(labelEdits(labels, 'gpu')).toMatch(/"gpu": want KEY=VALUE/)
+    expect(labelEdits(labels, 'pool=')).toMatch(/want KEY=VALUE/)
+    expect(labelEdits(labels, 'os=linux')).toMatch(/os: set by the worker or the hub/)
+    expect(labelEdits(labels, 'longarm.io/admin=false')).toMatch(/set by the worker or the hub/)
   })
 })

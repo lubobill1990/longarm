@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { longarmApi, trayApi, type TrayInfo, type WorkerUpdateJob } from '../api/local'
 import type { PoolView, PoolWorker } from '../api/types'
-import { ask } from '../components/confirm'
+import { ask, askText } from '../components/confirm'
 import { ErrorBox, useAction } from '../components/common'
 import { OfflineRow, WorkerCard, type CardActions } from '../components/WorkerCard'
 import { docsURL, repoURL } from '../lib/feedback'
 import { updateRunning } from '../lib/update'
 import { fmtAgo, since } from '../lib/format'
-import { poolMachines } from '../lib/machines'
+import { labelEdits, labelsText, poolMachines } from '../lib/machines'
 import { IconPlus, IconServers, IconUser } from '../components/icons'
 import { AddMachine } from './AddMachine'
 import { transportLabel } from './ClientTab'
@@ -177,6 +177,36 @@ export function PoolTab({
         }
       : undefined,
     canRemove: (w: PoolWorker) => admin || (!!me && !!w.node?.owner && w.node.owner === me),
+    // the owner, or an admin (any worker): longarm worker rename / label
+    rename: hubUp
+      ? async (w) => {
+          const name = (await askText(`New name for ${w.name} (it keeps its ID${w.node?.id ? ' ' + w.node.id.slice(0, 8) : ''}, so jobs, links and shares stay):`, w.name, { ok: 'Rename' }))?.trim()
+          if (!name || name === w.name) return
+          run(() => longarmApi.renameWorker(w.name, name), `${w.name} renamed to ${name}`)
+        }
+      : undefined,
+    editLabels: hubUp
+      ? async (w) => {
+          const text = await askText(
+            `Labels of ${w.name}, KEY=VALUE separated by spaces (leave one out to delete it). Jobs pick workers by them: longarm run --require pool=devbox`,
+            labelsText(w.node?.labels),
+            { ok: 'Save', placeholder: 'pool=devbox gpu=rtx5060' },
+          )
+          if (text === null) return
+          const edits = labelEdits(w.node?.labels, text)
+          if (typeof edits === 'string') return run(() => Promise.reject(new Error(edits)))
+          if (Object.keys(edits).length === 0) return
+          run(
+            () => longarmApi.setWorkerLabels(w.name, edits),
+            (n) => {
+              // labels the worker reports itself (longarmd.toml [hub] labels) stay
+              const kept = Object.keys(edits).filter((k) => edits[k] === '' && n.labels?.[k] !== undefined)
+              return kept.length ? `labels saved; ${kept.join(', ')} stays: set in longarmd.toml on the machine` : 'labels saved'
+            },
+          )
+        }
+      : undefined,
+    canEdit: (w: PoolWorker) => admin || (!!me && !!w.node?.owner && w.node.owner === me),
     // the owner only (an admin certificate is no exception): longarm worker update
     update: hubUp
       ? async (name, version) => {

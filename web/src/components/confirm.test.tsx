@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ask, ConfirmHost } from './confirm'
+import { ask, askText, ConfirmHost } from './confirm'
 
 afterEach(() => {
   cleanup()
@@ -37,5 +37,39 @@ describe('ask', () => {
     const no3 = ask('Remove?')
     fireEvent.mouseDown(await screen.findByTestId('ask'))
     expect(await no3).toBe(false)
+  })
+})
+
+describe('askText', () => {
+  it('without a host: window.prompt', async () => {
+    const native = vi.spyOn(window, 'prompt').mockReturnValue('w2')
+    expect(await askText('New name?', 'w1')).toBe('w2')
+    expect(native).toHaveBeenCalledWith('New name?', 'w1')
+  })
+
+  it('with a host: a field in our dialog; Enter submits, Cancel and Esc give null', async () => {
+    const native = vi.spyOn(window, 'prompt')
+    render(<ConfirmHost />)
+    const a = askText('New name for w1:', 'w1', { ok: 'Rename' })
+    const input = (await screen.findByTestId('ask-input')) as HTMLInputElement
+    expect(input.value).toBe('w1')
+    fireEvent.change(input, { target: { value: 'devbox-1' } })
+    fireEvent.submit(input)
+    expect(await a).toBe('devbox-1')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    const b = askText('Labels:', 'pool=x')
+    fireEvent.click(await screen.findByText('Cancel'))
+    expect(await b).toBeNull()
+    const c = askText('Labels:')
+    await screen.findByRole('alertdialog')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(await c).toBeNull()
+    // ask() has no field
+    const d = ask('Sure?')
+    await screen.findByRole('alertdialog')
+    expect(screen.queryByTestId('ask-input')).toBeNull()
+    fireEvent.click(screen.getByText('OK'))
+    expect(await d).toBe(true)
+    expect(native).not.toHaveBeenCalled()
   })
 })

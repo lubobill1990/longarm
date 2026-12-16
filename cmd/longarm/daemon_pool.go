@@ -24,9 +24,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"longarm/internal/client"
+	"longarm/internal/hubclient"
 	"longarm/internal/localapi"
 	"longarm/internal/memcap"
 	"longarm/internal/pool"
+	"longarm/internal/sched"
 	"longarm/internal/transport"
 	pb "longarm/proto/longarm/v1"
 )
@@ -517,6 +519,8 @@ func (d *daemon) SetSettings(ctx context.Context, req *pb.ClientSettings) (*pb.C
 //	GET  /v1/settings ; POST /v1/settings {"transport": "race"}
 //	POST /v1/workers/{name}/drain {"draining": true}   (longarm admin drain; admin role)
 //	POST /v1/workers/{name}/remove                     (longarm worker remove: the owner; admins: fleet workers)
+//	POST /v1/workers/{name}/rename {"new_name": "w2"}  (longarm worker rename: the owner; admins: fleet workers)
+//	POST /v1/workers/{name}/labels {"labels": {"pool": "devbox", "gone": ""}}  (longarm worker label: likewise)
 func (d *daemon) poolGateway(mux *http.ServeMux) {
 	flag := func(r *http.Request, k string) bool { v := r.URL.Query().Get(k); return v == "1" || v == "true" }
 	mux.HandleFunc("GET /v1/pool", func(w http.ResponseWriter, r *http.Request) {
@@ -566,6 +570,26 @@ func (d *daemon) poolGateway(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/workers/{name}/remove", func(w http.ResponseWriter, r *http.Request) {
 		n, err := d.RemoveWorker(r.Context(), &pb.NodeRequest{Name: r.PathValue("name")})
 		localapi.WriteProto(w, n, err)
+	})
+	mux.HandleFunc("POST /v1/workers/{name}/rename", func(w http.ResponseWriter, r *http.Request) {
+		req := &pb.RenameNodeRequest{}
+		if err := localapi.ReadProto(r, req); err != nil {
+			localapi.WriteProto(w, nil, err)
+			return
+		}
+		req.Target = r.PathValue("name")
+		n, err := d.RenameWorker(r.Context(), req)
+		localapi.WriteProto(w, n, errMessage(err))
+	})
+	mux.HandleFunc("POST /v1/workers/{name}/labels", func(w http.ResponseWriter, r *http.Request) {
+		req := &pb.SetLabelsRequest{}
+		if err := localapi.ReadProto(r, req); err != nil {
+			localapi.WriteProto(w, nil, err)
+			return
+		}
+		req.Name = r.PathValue("name")
+		n, err := d.SetWorkerLabels(r.Context(), req)
+		localapi.WriteProto(w, n, errMessage(err))
 	})
 	mux.HandleFunc("GET /v1/settings", func(w http.ResponseWriter, r *http.Request) {
 		s, err := d.GetSettings(r.Context(), nil)
@@ -768,6 +792,70 @@ func (d *daemon) RemoveWorker(ctx context.Context, req *pb.NodeRequest) (*pb.Nod
 	n, err := h.Fleet().RemoveWorker(cctx, req)
 	if err == nil {
 		d.mon.HubNode(n) // revoked: gone from the pool view at once
+	}
+	return n, err
+}
+
+// RenameWorker changes a worker's display name through the hub (longarm
+// worker rename): this user's own worker (admins: a fleet worker); it keeps
+// its ID.
+func (d *daemon) RenameWorker(ctx context.Context, req *pb.RenameNodeRequest) (*pb.NodeInfo, error) {
+	if req.GetTarget() == "" || req.GetNewName() == "" {
+		return nil, status.Error(codes.InvalidArgument, "want a worker and its new name")
+	}
+	n, err := d.workerEdit(ctx, func(ctx context.Context, h *hubclient.Conn) (*pb.NodeInfo, error) {
+		return h.Fleet().RenameWorker(ctx, req)
+	}, "this hub is too old to rename workers (update it)")
+	if err == nil {
+		// the pool view is by name: re-read the targets, so the old name goes
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), hubTimeout)
+			defer cancel()
+			d.mon.Refresh(ctx)
+		}()
+	}
+	return n, err
+}
+
+// SetWorkerLabels merges labels into a worker's ("" deletes) through the
+// hub (longarm worker label): this user's own worker (admins: a fleet
+// worker). Labels the worker reports itself stay.
+func (d *daemon) SetWorkerLabels(ctx context.Context, req *pb.SetLabelsRequest) (*pb.NodeInfo, error) {
+	if req.GetName() == "" {
+		return nil, status.Error(codes.InvalidArgument, "no worker named")
+	}
+	if err := sched.ValidateLabels(req.GetLabels(), true); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	return d.workerEdit(ctx, func(ctx context.Context, h *hubclient.Conn) (*pb.NodeInfo, error) {
+		return h.Fleet().SetWorkerLabels(ctx, req)
+	}, "this hub is too old for worker labels (update it)")
+}
+
+// errMessage is err's message without "rpc error: code = ... desc =" (the
+// tray shows it as it is: "name w2 is in use").
+func errMessage(err error) error {
+	if err == nil {
+		return nil
+	}
+	return errors.New(status.Convert(err).Message())
+}
+
+// workerEdit runs one hub call that changes a worker's record and shows
+// the result in the pool view at once (not at the next hub event).
+func (d *daemon) workerEdit(ctx context.Context, call func(context.Context, *hubclient.Conn) (*pb.NodeInfo, error), tooOld string) (*pb.NodeInfo, error) {
+	h := d.s.hub()
+	if h == nil {
+		return nil, status.Error(codes.FailedPrecondition, "no hub configured")
+	}
+	cctx, cancel := context.WithTimeout(ctx, hubTimeout)
+	defer cancel()
+	n, err := call(cctx, h)
+	if status.Code(err) == codes.Unimplemented {
+		return nil, status.Error(codes.Unimplemented, tooOld)
+	}
+	if err == nil {
+		d.mon.HubNode(n)
 	}
 	return n, err
 }

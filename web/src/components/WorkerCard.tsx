@@ -48,6 +48,12 @@ export interface CardActions {
   remove?: (names: string[]) => void
   /** whether this user may remove the worker (its owner, or an admin) */
   canRemove?: (w: PoolWorker) => boolean
+  /** longarm worker rename: asks for the new name (it keeps its ID) */
+  rename?: (w: PoolWorker) => void
+  /** longarm worker label: asks for the labels */
+  editLabels?: (w: PoolWorker) => void
+  /** whether this user may rename and label the worker (its owner, or an admin) */
+  canEdit?: (w: PoolWorker) => boolean
   /** "Update to X": longarm worker update (the worker's owner only; the caller runs and tracks it) */
   update?: (w: string, version: string) => void
   /** whether this user may update the worker's machine (its owner) */
@@ -261,6 +267,13 @@ export function WorkerCard({ w, m, actions, now = Date.now() }: { w?: PoolWorker
     menuItems.push([session.node?.admin_drain ? 'Resume (take jobs again)' : 'Drain (no new jobs)', () => actions.drain!(session.name, !session.node?.admin_drain)])
   if (admin && actions?.attach) menuItems.push([`Run as admin (attach ${admin.name})`, () => actions.attach!(admin.name)])
   if (admin && actions?.ssh) menuItems.push([`SSH as admin (${admin.name})`, () => actions.ssh!(admin.name)])
+  // the machine's name and labels are its session worker's (an admin worker
+  // alone: its own); the admin worker keeps its name - the hub pairs them by ID
+  const named = session ?? admin
+  if (named && (actions?.canEdit?.(named) ?? false)) {
+    if (actions?.rename) menuItems.push([`Rename ${named.name}…`, () => actions.rename!(named)])
+    if (actions?.editLabels) menuItems.push(['Labels…', () => actions.editLabels!(named)])
+  }
   for (const x of [session, admin]) if (x && canRemove(x)) menuItems.push([`Remove ${x.name}…`, () => actions!.remove!([x.name])])
   const version = machineVersion(session, admin)
   const target = updateTarget(session, admin)
