@@ -2643,7 +2643,9 @@ worker might not report inventory or support owner-only reconciliation.
 your own worker are yours to set: at registration (`longarm worker add
 --label`, `longarmd login --label`, the install scripts' `--login --label
 k=v` / `-Label 'k=v,k2=v2'` / `LONGARM_LABELS`, the MSI's `LABELS` with
-`LOGIN=1`) and later with `longarm worker label` - the same rules as
+`LOGIN=1`) and later with `longarm worker label` or the tray (a worker
+card's **⋯ > Labels…**, next to **Rename…**: `longarm worker rename`) -
+the same rules as
 `longarm admin label`, which stays the admins' tool for any node. Labels the
 worker reports itself (`longarmd.toml` `[hub] labels`) are changed there;
 the hub's win on a conflict. An older hub ignores sign-in labels
@@ -3289,7 +3291,10 @@ RTT. The charts' legend adds disk space used and network traffic (bytes per seco
 loopback excluded) on request, remembered on this computer; hovering a chart shows every series'
 value at that moment. Data
 comes from `longarm daemon` (hub events when the hub is reachable, otherwise
-streamed from the workers; the popup shows which). Tabs: workers, my jobs
+streamed from the workers; the popup shows which). Tabs: workers (a
+card's ⋯ menu: SSH, desktop, and for your own workers - an admin's: any -
+**Rename…** and **Labels…**, as `longarm worker rename` / `label`, and
+remove), my jobs
 (the jobs started from this computer, like `longarm jobs --mine`: a click
 opens a job's command, times and output right under it; kill; there is no
 "everyone" switch - `longarm jobs --all` lists your jobs from other

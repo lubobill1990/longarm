@@ -262,6 +262,10 @@
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
+  & .ask-input {
+    width: 100%;
+    margin: 0 0 var(--sp-4);
+  }
   & .ask-buttons {
     display: flex;
     justify-content: flex-end;

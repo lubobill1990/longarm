@@ -253,6 +253,10 @@ export const longarmApi = {
   drainWorker: (name: string, draining: boolean) => post(`/local/longarm/v1/workers/${enc(name)}/drain`, { draining }),
   /** longarm worker remove through the daemon: the hub revokes the worker (its owner, or an admin). */
   removeWorker: (name: string) => post<NodeInfo>(`/local/longarm/v1/workers/${enc(name)}/remove`),
+  /** longarm worker rename: the owner (admins: fleet workers); it keeps its ID */
+  renameWorker: (name: string, newName: string) => post<NodeInfo>(`/local/longarm/v1/workers/${enc(name)}/rename`, { new_name: newName }),
+  /** longarm worker label: merged into the worker's labels, "" deletes one */
+  setWorkerLabels: (name: string, labels: Record<string, string>) => post<NodeInfo>(`/local/longarm/v1/workers/${enc(name)}/labels`, { labels }),
   /** longarm worker update <name> --wait through the daemon (the worker's owner): starts it */
   updateWorker: (name: string, version = '') =>
     post<WorkerUpdateJob>(`/local/longarm/v1/workers/${enc(name)}/update`, version ? { version } : { latest: true }),

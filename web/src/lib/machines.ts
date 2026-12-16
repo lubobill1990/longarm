@@ -170,6 +170,42 @@ export function nodeMachines(nodes: NodeInfo[]): Group<NodeInfo>[] {
   return groups.sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key))
 }
 
+/**
+ * The labels of a worker its owner edits (longarm worker label): not the
+ * ones the worker reports about itself (os, arch) nor the hub's
+ * (longarm.io/...).
+ */
+export function editableLabels(labels?: Record<string, string>): [string, string][] {
+  return Object.entries(labels ?? {})
+    .filter(([k]) => !HIDDEN_LABELS.has(k) && !k.startsWith('longarm.io/'))
+    .sort(([a], [b]) => a.localeCompare(b))
+}
+
+/** "pool=devbox gpu=rtx5060": editable labels as one line to edit. */
+export function labelsText(labels?: Record<string, string>): string {
+  return editableLabels(labels)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' ')
+}
+
+/**
+ * What to send for an edited labels line (KEY=VALUE, space or comma
+ * separated): its labels, and "" for each editable label left out
+ * (deleted). A string is what is wrong with the line.
+ */
+export function labelEdits(labels: Record<string, string> | undefined, text: string): Record<string, string> | string {
+  const next: Record<string, string> = {}
+  for (const [k] of editableLabels(labels)) next[k] = ''
+  for (const item of text.split(/[\s,]+/).filter(Boolean)) {
+    const i = item.indexOf('=')
+    if (i <= 0 || i === item.length - 1) return `"${item}": want KEY=VALUE, e.g. pool=devbox`
+    const k = item.slice(0, i)
+    if (HIDDEN_LABELS.has(k) || k.startsWith('longarm.io/')) return `${k}: set by the worker or the hub, not here`
+    next[k] = item.slice(i + 1)
+  }
+  return next
+}
+
 /** "45s" / "12m" / "3h" / "2d" ago. */
 export function fmtLastSeen(sec: number): string {
   sec = Math.max(0, Math.floor(sec))

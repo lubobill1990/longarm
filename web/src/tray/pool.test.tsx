@@ -231,6 +231,52 @@ describe('PoolTab', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('the owner renames and labels her worker through the daemon (longarm worker rename / label)', async () => {
+    const calls = mockFetch({
+      '/local/longarm/v1/workers/cpc-alice-x7k2q/rename': () => [200, { name: 'devbox-1', state: 'approved' }],
+      '/local/longarm/v1/workers/cpc-alice-x7k2q/labels': () => [200, { name: 'cpc-alice-x7k2q', labels: { gpu: 'rtx5060', os: 'windows' } }],
+    })
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('devbox-1').mockReturnValueOnce('gpu=rtx5060')
+    render(
+      <Toasts>
+        <PoolTab pool={devboxPool()} />
+      </Toasts>,
+    )
+    const card = screen.getByTestId('worker-cpc-alice-x7k2q')
+    fireEvent.click(within(card).getByLabelText('more actions'))
+    fireEvent.click(within(card).getByText('Rename cpc-alice-x7k2q…'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/rename'))).toBe(true))
+    expect(prompt).toHaveBeenNthCalledWith(1, expect.stringContaining('New name for cpc-alice-x7k2q'), 'cpc-alice-x7k2q')
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith('/rename'))!.init?.body))).toEqual({ new_name: 'devbox-1' })
+    fireEvent.click(within(card).getByLabelText('more actions'))
+    fireEvent.click(within(card).getByText('Labels…'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/labels'))).toBe(true))
+    // the field starts with the labels she may edit (not os); pool left out: deleted
+    expect(prompt).toHaveBeenNthCalledWith(2, expect.stringContaining('Labels of cpc-alice-x7k2q'), 'pool=devbox')
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith('/labels'))!.init?.body))).toEqual({ labels: { pool: '', gpu: 'rtx5060' } })
+    expect(await screen.findByText('labels saved')).toBeTruthy()
+    // the fleet worker isn't hers: neither
+    const fleet = screen.getByTestId('worker-fleet-1')
+    fireEvent.click(within(fleet).getByLabelText('more actions'))
+    expect(within(fleet).queryByText(/^Rename/)).toBeNull()
+    expect(within(fleet).queryByText('Labels…')).toBeNull()
+  })
+
+  it('a malformed labels line sends nothing and says what is wrong', async () => {
+    const calls = mockFetch({})
+    vi.spyOn(window, 'prompt').mockReturnValue('pool=devbox gpu')
+    render(
+      <Toasts>
+        <PoolTab pool={devboxPool()} />
+      </Toasts>,
+    )
+    const card = screen.getByTestId('worker-cpc-alice-x7k2q')
+    fireEvent.click(within(card).getByLabelText('more actions'))
+    fireEvent.click(within(card).getByText('Labels…'))
+    expect(await screen.findByText(/"gpu": want KEY=VALUE/)).toBeTruthy()
+    expect(calls).toHaveLength(0)
+  })
+
   it('an admin-only machine: one card, admin capability only, no default attach', () => {
     render(<PoolTab pool={{ ...devboxPool(), workers: [w('box-admin', {}, { admin_worker: true })] }} />)
     const card = screen.getByTestId('worker-box-admin')
