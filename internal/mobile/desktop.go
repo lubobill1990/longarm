@@ -169,6 +169,11 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 		d.mu.Lock()
 		start := &pb.DesktopStart{Display: int32(o.Display), Codecs: []string{"h264"}, MaxFps: int32(o.MaxFPS),
 			BitrateKbps: int32(o.BitrateKbps), ViewOnly: o.ViewOnly}
+		if !o.ViewOnly {
+			// The privacy options last in force there: on before the first
+			// picture, as the worker applies them before it captures.
+			start.Options = c.savedDesktopOptions(hub, worker)
+		}
 		start.Quality = d.qualityLocked()
 		d.mu.Unlock()
 		cn, err := c.conn(ctx, hub, worker) // a new one after Reconnect or a lost link
@@ -267,6 +272,9 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 				s := v.State
 				if s.GetOptions() != nil {
 					d.tell(ev, func(i *DesktopInfo) { options(s.GetOptions(), i.Options) })
+					if !o.ViewOnly {
+						c.rememberDesktopOptions(hub, worker, s.GetOptions())
+					}
 				}
 				switch {
 				case s.SwitchingSession:

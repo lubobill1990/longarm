@@ -85,6 +85,13 @@ Left:
   them yet (rdesk's `can`; screen.NewCurtain and LockSession are
   Windows-only). Locking: `loginctl lock-session` on Linux; macOS has no
   supported call since CGSession went.
+- **Privacy mode across a session switch**: switching Windows sessions
+  ends the desktop agent and the viewer reconnects (rdesk `switchSession`,
+  `ReattachCandidate` return before `setOptions`), so the curtain is down
+  for the 1-30 s of the switch even with privacy mode remembered; and a
+  curtain that fails to come up is only logged (`setOptions`). The agent
+  could keep the curtain up across the switch, and a failed one should
+  reach the viewer (a State note, privacy reported off).
 - **All displays at once** (now one at a time, the picker switches).
 - **The microphone's driver signed, and shipped**: the Longarm audio
   driver (drivers/windows/audio, docs/remote-desktop.md "Sound and

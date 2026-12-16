@@ -19,6 +19,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"longarm/internal/client"
@@ -38,6 +39,58 @@ type desktopStore struct {
 	Endpoints map[string]string `json:"endpoints,omitempty"`
 	// Workers: worker name -> its Dev Box (or a link set with --url).
 	Workers map[string]desktopLink `json:"workers,omitempty"`
+	// Viewers: worker name -> the privacy choices of Longarm's remote
+	// desktop last in force there, applied at the next connect (before the
+	// first picture) unless a flag says otherwise. Apart from Workers:
+	// --forget forgets the Dev Box, not these.
+	Viewers map[string]desktopViewer `json:"viewers,omitempty"`
+}
+
+// desktopViewer: the remembered options (nil: never set).
+type desktopViewer struct {
+	Privacy     *bool `json:"privacy,omitempty"`
+	LockOnLeave *bool `json:"lock_on_leave,omitempty"`
+}
+
+// withSavedViewer fills o's privacy and lock-on-leave from what worker
+// last had, where no flag set them (privacyFlag, lockFlag: given on the
+// command line). A screenshot or --input run takes none: a remembered
+// lock-on-leave would lock the worker after every scripted picture.
+func withSavedViewer(o nativeOpts, v desktopViewer, privacyFlag, lockFlag bool) nativeOpts {
+	if o.screenshot != "" || o.input != "" {
+		return o
+	}
+	if !privacyFlag && v.Privacy != nil {
+		o.privacy = *v.Privacy
+	}
+	if !lockFlag && v.LockOnLeave != nil {
+		o.lockLeave = *v.LockOnLeave
+	}
+	return o
+}
+
+// rememberViewer saves the privacy options the worker reports in force
+// (nil fields: not reported, kept).
+func rememberViewer(worker string, o *pb.DesktopOptions) {
+	if o == nil || (o.Privacy == nil && o.LockOnLeave == nil) {
+		return
+	}
+	st := loadDesktopStore()
+	v := st.Viewers[worker]
+	changed := false
+	if o.Privacy != nil && (v.Privacy == nil || *v.Privacy != *o.Privacy) {
+		v.Privacy, changed = proto.Bool(*o.Privacy), true
+	}
+	if o.LockOnLeave != nil && (v.LockOnLeave == nil || *v.LockOnLeave != *o.LockOnLeave) {
+		v.LockOnLeave, changed = proto.Bool(*o.LockOnLeave), true
+	}
+	if !changed {
+		return
+	}
+	st.Viewers[worker] = v
+	if err := st.save(); err != nil {
+		fmt.Fprintf(os.Stderr, "longarm: remember the desktop options: %v\n", err)
+	}
 }
 
 type desktopLink struct {
@@ -60,6 +113,9 @@ func loadDesktopStore() *desktopStore {
 	}
 	if st.Workers == nil {
 		st.Workers = map[string]desktopLink{}
+	}
+	if st.Viewers == nil {
+		st.Viewers = map[string]desktopViewer{}
 	}
 	return st
 }
@@ -132,7 +188,9 @@ that needs an admin certificate (the port is the system's, not yours).
 				return usagef("--rdp opens Remote Desktop: no --native, --screenshot or --input with it")
 			}
 			if !rdp && setURL == "" && !pick && devBoxName == "" && (mustNative || canViewNatively()) {
-				// Longarm's own remote desktop first (docs/remote-desktop.md).
+				// Longarm's own remote desktop first (docs/remote-desktop.md),
+				// with the privacy choices last in force there.
+				nopts = withSavedViewer(nopts, st.Viewers[worker], cmd.Flags().Changed("privacy"), cmd.Flags().Changed("lock-on-leave"))
 				done, err := tryNativeDesktop(ctx, worker, nopts, mustNative)
 				if done || err != nil {
 					return err

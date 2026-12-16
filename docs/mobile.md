@@ -189,7 +189,9 @@ attach to their terminal sessions, see and use their desktops. TestFlight
   DesktopVirtualDisplay; the worker's driver also offers the size turned
   sideways, so a rotation is a mode change, not a restart), the displays,
   what four fingers sideways switch; Security - privacy mode, lock when
-  leaving (what the worker can); System shortcuts by the worker's OS
+  leaving (what the worker can; remembered per hub and worker in
+  mobile-prefs.json and sent with the next DesktopStart, so privacy mode is
+  on before the first picture); System shortcuts by the worker's OS
   (Windows Ctrl+Alt+Del, Task Manager...; a Mac's Spotlight, Mission
   Control... - Win is Command there; what closes or locks something asks
   first; Windows refuses Win+L as injected keys, so Lock asks the worker

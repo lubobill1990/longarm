@@ -74,6 +74,10 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	screenshotPath := o.screenshot // o is shadowed by the options in force below
+	// The privacy options in force are remembered for the next connect
+	// (desktopStore.Viewers) - not those of a scripted or view-only run,
+	// which does not take them.
+	remember := o.screenshot == "" && o.input == "" && !o.viewOnly
 	st, err := conn.RemoteDesktop().Stream(ctx, grpc.WaitForReady(true))
 	if err != nil {
 		return err
@@ -259,6 +263,9 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 					optMu.Lock()
 					inForce = o
 					optMu.Unlock()
+					if remember {
+						rememberViewer(worker, o)
+					}
 					// The options in force (an answer to ours): nothing else.
 					p.Options = map[string]bool{}
 					for name, on := range map[string]*bool{"privacy": o.Privacy, "lock_on_leave": o.LockOnLeave, "sound": o.Sound, "microphone": o.Microphone, "virtual_display": o.VirtualDisplay} {
