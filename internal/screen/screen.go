@@ -244,6 +244,9 @@ type Chrome struct {
 	// Security describes the connection ("direct · end-to-end TLS · owner
 	// only"); asked again whenever the bar is drawn (the path changes).
 	Security func() string
+	// Path is how the worker is reached now: "direct", "relay", "derp",
+	// "peer-relay" (transport.PathKind; "": not known) - the bar's icon.
+	Path     func() string
 	Can      map[string]bool // what the worker offers (DesktopStarted.can)
 	On       map[string]bool // privacy, lock_on_leave, sound, microphone
 	Displays []Display

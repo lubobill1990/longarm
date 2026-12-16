@@ -1692,10 +1692,11 @@ GPU's encoder where there is one; JPEG tiles where H.264 is missing),
 with your mouse and keyboard. Win, Alt+Tab and Ctrl+Esc go to the worker
 while the window is in front; Ctrl+Alt+Enter toggles full screen (so do
 the maximize button and a double click on the title bar), Ctrl+Alt+End
-sends Ctrl+Alt+Del. The window's title bar is the viewer's own: on the
-left how the worker is reached (direct or relay; end-to-end TLS; owner
-only), on the right Actions, minimize, full screen and close; drag it to
-move the window. Actions slides out on the right of the picture, as the
+sends Ctrl+Alt+Del. The window's title bar is the viewer's own, icons
+with a tooltip each: on the left a green shield (end-to-end TLS, only the
+owner), how the worker is reached (a green link: direct; an amber cloud:
+through a relay) and its name, on the right Actions (⋯), minimize, full
+screen and close; drag it to move the window. Actions slides out on the right of the picture, as the
 phone app's Actions (a click on the picture closes it): Disconnect, full
 screen, the next screen, Ctrl+Alt+Del; the picture quality; the screens
 and a virtual display of this screen's size; the Windows sessions;
@@ -1710,7 +1711,9 @@ and your microphone; Windows' shortcuts (Task Manager, Lock - the worker
 locks itself, Windows refuses Win+L as injected keys - Show the desktop,
 All windows, File Explorer, Run, Settings, Alt+Tab). In full
 screen it is a bar at the top (as Remote Desktop's) with a pin; unpinned
-it hides and comes back when the pointer touches the top of the screen. Text copied on
+it hides and comes back when the pointer touches the top of the screen.
+Drag its ends to make it wider or narrower, and the bar to move it along
+the top; the next session has it there again (`HKCU\Software\Longarm\Viewer`). Text copied on
 either side can be pasted on the other (Windows workers and viewers; not
 while only watching). Only the worker's owner may connect
 (an admin certificate of somebody else is refused); every connection is
