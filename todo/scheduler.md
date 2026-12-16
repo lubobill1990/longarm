@@ -28,3 +28,18 @@ under `hv_balloon` counts against what it has now, so the scheduler
 underrates it. There is no reliable in-guest source for the ceiling (the
 hot-add regions in the SRAT are a candidate); a `[metrics] mem_max_gb` in
 longarmd.toml set by the operator would be the simple way.
+
+## Worker admission: what #265 left out
+
+`server.Server.Admission` (internal/longarmd/hubagent.go `admission`)
+refuses new jobs and exec while drained or at `--max-jobs`. Left out:
+
+- `--reserve-mem` at admission (needs the memory the new job would take,
+  which a pinned run without `--mem-gb` doesn't state).
+- An audited owner/admin override (`run --ignore-drain`) for deliberate
+  maintenance jobs on a drained worker.
+- Sessions (`session start`) are not checked.
+- The check and the submit are not atomic: two submits at the same moment
+  can both pass `--max-jobs`.
+- A feature name in the worker's `Info` (e.g. `worker-enforces-drain`) so
+  programs can tell whether a worker gives this guarantee.

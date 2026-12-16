@@ -248,7 +248,7 @@ Programs driving longarm can rely on these exit codes:
 | 2 | usage error or a request that can't succeed as given, so nothing was submitted: unknown flag or command, wrong arguments, a short job id that matches several jobs, local validation (`--env` without `=`, a missing or too large `--stdin-file`, `--ref` a short commit id / a ref that isn't HEAD, a branch, a tag or a full commit id / a commit not in the checkout, `--lfs` other than skip/ship/fetch, `--lfs fetch` with a local checkout, `--git-auth` other than forward/none, `--git-auth forward` without `--repo` or with a URL that isn't https), and the hub's / worker's `InvalidArgument`, `FailedPrecondition`, `AlreadyExists` (a job id in use with another spec), `OutOfRange`, `Unimplemented`, a worker too old for a flag or command; `session send` to a session that has ended | fix the request; retrying it unchanged fails again |
 | 3 | not found: the hub or the worker answered that the job / file / session does not exist, an unknown worker name, a job that every known worker answered it doesn't have (when some did not answer: 255), `jobs --id` of an unknown job, `sessions -s` / `session send` / `session stop` of an unknown session, `tail` of a missing file (without `-f`), `last` when you have no jobs | |
 | 69 | `jobs --hub-only`: no hub configured, or it did not answer | retry later, or ask the workers (without `--hub-only`) |
-| 75 | refused for capacity, quota or rate (`ResourceExhausted`): no worker passes the gate with `--no-queue`, a quota, too many attempts; `session send --if-idle-ms`: input arrived within the window, `--if-input-seq`: the session's `inputSeq` moved on (nothing sent); too many `tail`s open on the worker; `put` / `get` / `cp` / `sync` of a large transfer a slow relayed path would take long ([speed tests](#speed-tests-and-large-files-longarm-speedtest)) | retry later, `--force`, or move it another way |
+| 75 | refused for capacity, quota or rate (`ResourceExhausted`): no worker passes the gate with `--no-queue`, a quota, too many attempts; a new job or `exec` on a drained worker or one at its `longarmd limits --max-jobs`; `session send --if-idle-ms`: input arrived within the window, `--if-input-seq`: the session's `inputSeq` moved on (nothing sent); too many `tail`s open on the worker; `put` / `get` / `cp` / `sync` of a large transfer a slow relayed path would take long ([speed tests](#speed-tests-and-large-files-longarm-speedtest)) | retry later, `--force`, or move it another way |
 | 77 | not allowed: `PermissionDenied`, `Unauthenticated`, a refusal of end-to-end trust, an expired sign-in (`your sign-in expired on <date>: run longarm login`); `--git-auth forward` with `--repo <url>` (`run`, `session start`): no credential for the URL could be obtained on this machine (nothing was submitted) | fix the credentials or the rights |
 | 79 | `admin release push --allow-none`: no worker of the channel can update itself (MSI installs, user-session workers), nothing was rolled out; the message lists them | nothing to do: they update with the MSI (the tray's banner) or the install script |
 | 137 | `wait` / `run --wait`: the job was killed; `session start`: the session was killed before it ran | |
@@ -3160,7 +3160,17 @@ tray/UI. Every call has a CLI equivalent:
 ```sh
 longarmd status | drain [--reason R] | undrain | toolchain status|apply | events
 longarmd limits [--max-jobs N] [--reserve-mem GB]  # local limits, honoured by the hub's scheduler
-longarmd jobs | logs <job> [-f] | kill <job>        # this worker's jobs
+```
+
+A drained worker (`longarmd drain`, an admin drain, a toolchain update) and one
+at `--max-jobs` active jobs also refuse new work that reaches them directly -
+`longarm run <worker>`, `longarm exec <worker>`, a client that picks a worker
+itself while the hub is down - with exit 75 and the reason ("worker w1 takes
+no new work: drained locally (in use)"). Running jobs and sessions go on; a
+retried `run --id` of a job the worker already has still returns that job.
+`--reserve-mem` is left to the scheduler.
+
+```shlongarmd jobs | logs <job> [-f] | kill <job>        # this worker's jobs
 longarmd leave [--reason R] [--force] [--kill-jobs] [--purge]   # unregister (hub revokes the certs); a running longarmd stops
 longarm daemon start | stop | status | events     # client session daemon (also: tailscale/longnet legs of one-shot longarm); start replaces an older daemon
 longarm pool [--watch] [--json]                    # live pool view: metrics + this client's latency per leg

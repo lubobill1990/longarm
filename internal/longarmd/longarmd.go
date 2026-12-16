@@ -786,6 +786,7 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 			return clientEndpoints(srv.ListenerNames())
 		},
 	})
+	srv.Admission = func() string { return agent.admission(st.spaces.RunningJobs) }
 	wg.Add(1)
 	go func() { defer wg.Done(); agent.watchJobs(ctx) }()
 	wg.Add(1)

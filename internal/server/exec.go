@@ -73,6 +73,9 @@ func (e *execServer) Run(ctx context.Context, req *pb.ExecRequest) (*pb.ExecResp
 	if len(req.Argv) == 0 || req.Argv[0] == "" {
 		return nil, status.Error(codes.InvalidArgument, "empty argv")
 	}
+	if err := e.s.admit(); err != nil {
+		return nil, err
+	}
 	timeout := defaultExecTimeout
 	if req.Timeout != nil {
 		timeout = req.Timeout.AsDuration()
