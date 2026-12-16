@@ -1,7 +1,9 @@
 package longnet
 
 import (
+	"errors"
 	"net"
+	"os"
 	"testing"
 	"time"
 )
@@ -55,6 +57,12 @@ func TestSplitConn(t *testing.T) {
 		}
 		b.Close()
 	}
+	// Nothing to read: the deadline ends ReadFrom; cleared, it waits again.
+	a.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	if _, _, err := a.ReadFrom(make([]byte, 8)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("deadline: %v", err)
+	}
+	a.SetReadDeadline(time.Time{})
 	// An IPv4-mapped destination goes out of the IPv4 socket.
 	if _, err := a.WriteTo([]byte{0}, &net.UDPAddr{IP: net.ParseIP("::ffff:127.0.0.1"), Port: 9}); err != nil {
 		t.Fatalf("IPv4-mapped: %v", err)

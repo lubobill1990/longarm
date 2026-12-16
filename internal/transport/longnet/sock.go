@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
-	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -32,38 +32,55 @@ func listenNode(bind string) (net.PacketConn, error) {
 	if err != nil || !splitSockets || (host != "" && host != "0.0.0.0" && host != "::") {
 		return net.ListenPacket("udp", bind)
 	}
-	v4, err := net.ListenPacket("udp4", net.JoinHostPort("", port))
-	if err != nil {
-		return net.ListenPacket("udp", bind)
+	// An ephemeral IPv4 port may be taken on IPv6 (by another socket, or
+	// between the two binds): a new pair, a few times.
+	tries := 1
+	if port == "0" {
+		tries = 5
 	}
-	p := strconv.Itoa(v4.LocalAddr().(*net.UDPAddr).Port)
-	v6, err := net.ListenPacket("udp6", net.JoinHostPort("", p)) // IPV6_V6ONLY
-	if err != nil {
-		v6 = nil // no IPv6 here (or the port is taken there): IPv4 only
+	var v4 net.PacketConn
+	for i := 0; i < tries; i++ {
+		if v4, err = net.ListenPacket("udp4", net.JoinHostPort("", port)); err != nil {
+			return nil, err
+		}
+		p := strconv.Itoa(v4.LocalAddr().(*net.UDPAddr).Port)
+		v6, err := net.ListenPacket("udp6", net.JoinHostPort("", p)) // IPV6_V6ONLY
+		if err == nil {
+			return newSplitConn(v4, v6), nil
+		}
+		if !errors.Is(err, syscall.EADDRINUSE) || i == tries-1 {
+			// no IPv6 here (or the port stays taken): IPv4 only - the
+			// node then lists IPv4 candidates only
+			return newSplitConn(v4, nil), nil
+		}
+		v4.Close()
 	}
-	return newSplitConn(v4, v6), nil
+	return nil, err // not reached
 }
 
 // splitConn is one net.PacketConn over an IPv4 socket and an optional
 // IPv6-only one on the same port: sends go by the destination's family,
-// what either receives comes out of ReadFrom.
+// what either receives comes out of ReadFrom. Each socket is read by a pump
+// of its own, which deals with its own errors (Windows reports ICMP errors
+// of earlier sends as reads; a socket closed under it ends its pump only):
+// ReadFrom sees datagrams, and net.ErrClosed once Close was called.
 type splitConn struct {
 	v4, v6 net.PacketConn
 	in     chan datagram
 	done   chan struct{}
 	once   sync.Once
-	rdl    atomic.Value // time.Time: the read deadline
+	pumps  sync.WaitGroup
+	rdl    *deadline
 }
 
 type datagram struct {
 	buf  *[]byte
 	n    int
 	from net.Addr
-	err  error
 }
 
 func newSplitConn(v4, v6 net.PacketConn) *splitConn {
-	c := &splitConn{v4: v4, v6: v6, in: make(chan datagram, 64), done: make(chan struct{})}
+	c := &splitConn{v4: v4, v6: v6, in: make(chan datagram, 64), done: make(chan struct{}), rdl: newDeadline()}
 	for _, pc := range []net.PacketConn{v4, v6} {
 		if pc == nil {
 			continue
@@ -72,43 +89,58 @@ func newSplitConn(v4, v6 net.PacketConn) *splitConn {
 			uc.SetReadBuffer(7 << 20)
 			uc.SetWriteBuffer(7 << 20)
 		}
+		c.pumps.Add(1)
 		go c.pump(pc)
 	}
 	return c
 }
 
-// pump reads one socket into c.in until it is closed.
+// pump reads one socket into c.in until it or c is closed.
 func (c *splitConn) pump(pc net.PacketConn) {
+	defer c.pumps.Done()
+	errs := 0
 	for {
 		bp := getBuf()
 		n, from, err := pc.ReadFrom(*bp)
+		if err != nil {
+			putBuf(bp)
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			select {
+			case <-c.done:
+				return
+			default:
+			}
+			if errs++; errs > 100 {
+				time.Sleep(10 * time.Millisecond)
+			}
+			continue
+		}
+		errs = 0
 		select {
-		case c.in <- datagram{buf: bp, n: n, from: from, err: err}:
+		case c.in <- datagram{buf: bp, n: n, from: from}:
 		case <-c.done:
 			putBuf(bp)
-			return
-		}
-		if err != nil && errors.Is(err, net.ErrClosed) {
 			return
 		}
 	}
 }
 
 func (c *splitConn) ReadFrom(p []byte) (int, net.Addr, error) {
-	var timeout <-chan time.Time
-	if dl, _ := c.rdl.Load().(time.Time); !dl.IsZero() {
-		t := time.NewTimer(time.Until(dl))
-		defer t.Stop()
-		timeout = t.C
+	select {
+	case <-c.done: // closed wins over what is still queued
+		return 0, nil, net.ErrClosed
+	default:
 	}
 	select {
 	case d := <-c.in:
 		n := copy(p, (*d.buf)[:d.n])
 		putBuf(d.buf)
-		return n, d.from, d.err
+		return n, d.from, nil
 	case <-c.done:
 		return 0, nil, net.ErrClosed
-	case <-timeout:
+	case <-c.rdl.wait():
 		return 0, nil, os.ErrDeadlineExceeded
 	}
 }
@@ -128,7 +160,8 @@ func (c *splitConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 }
 
 // LocalAddr is the wildcard IPv6 address on the port: the node lists its
-// interfaces' addresses of both families as candidates.
+// interfaces' addresses of both families as candidates (0.0.0.0: IPv4
+// only, without an IPv6 socket).
 func (c *splitConn) LocalAddr() net.Addr {
 	port := c.v4.LocalAddr().(*net.UDPAddr).Port
 	if c.v6 == nil {
@@ -145,31 +178,37 @@ func (c *splitConn) Close() error {
 		if c.v6 != nil {
 			c.v6.Close()
 		}
+		c.pumps.Wait()
+		for { // the buffers still queued back to the pool
+			select {
+			case d := <-c.in:
+				putBuf(d.buf)
+				continue
+			default:
+			}
+			break
+		}
 	})
 	return err
 }
 
-func (c *splitConn) each(f func(net.PacketConn) error) error {
-	err := f(c.v4)
-	if c.v6 != nil {
-		if e := f(c.v6); err == nil {
-			err = e
-		}
-	}
-	return err
-}
-
 func (c *splitConn) SetDeadline(t time.Time) error {
-	c.rdl.Store(t)
+	c.rdl.set(t)
 	return c.SetWriteDeadline(t)
 }
 
-// SetReadDeadline: for ReadFrom (the sockets themselves read on).
+// SetReadDeadline: for ReadFrom (the sockets themselves keep reading).
 func (c *splitConn) SetReadDeadline(t time.Time) error {
-	c.rdl.Store(t)
+	c.rdl.set(t)
 	return nil
 }
 
 func (c *splitConn) SetWriteDeadline(t time.Time) error {
-	return c.each(func(pc net.PacketConn) error { return pc.SetWriteDeadline(t) })
+	err := c.v4.SetWriteDeadline(t)
+	if c.v6 != nil {
+		if e := c.v6.SetWriteDeadline(t); err == nil {
+			err = e
+		}
+	}
+	return err
 }
