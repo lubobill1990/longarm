@@ -29,6 +29,47 @@ It runs with shared isolation as the shell user (no other accounts to
 run jobs as), its data in `$HOME/.longarm` (set `HOME`, e.g.
 `/data/local/tmp/longarm`; `/data/local/tmp` is the shell user's).
 
+## The app: This phone
+
+On Android 12 and later the phone app (docs/mobile.md) makes the phone a
+worker without a computer: a "This phone" card over the machines opens
+`#/phone` (web/src/mobile/Phone.tsx):
+
+1. **Pair** with the phone's own wireless debugging, once: the app opens
+   Developer options, you tap "Pair device with pairing code", and type
+   the code into the app's notification (the dialog lives in Settings, so
+   an inline reply takes it). The app's adb key stays in the Android
+   Keystore. Android forgets the pairing only when you remove "Longarm"
+   from Wireless debugging's paired devices.
+2. **Join and start**: the core makes a worker join code of the signed-in
+   hub (what `longarm worker add` does: owned by you, `os=android`), and
+   the app connects to the local adbd and runs, as the shell user, a
+   script of the core's (`internal/mobile/phone.go`): `longarmd join`,
+   then `setsid nohup longarmd run`, detached from the adb session. The
+   binary is the APK's: `liblongarmd.so` in the app's native library
+   dir (extracted: `useLegacyPackaging`), which the shell user may run;
+   its data is in `/data/local/tmp/longarm`.
+
+The first start also grants the app `WRITE_SECURE_SETTINGS` (a
+development permission the shell user may grant), so from then on the app
+turns wireless debugging on for an operation itself, and off after if you
+want it off (the worker keeps running: it is detached). That makes
+**Start when the phone starts** possible (a restart ends the worker; the
+boot receiver starts it again). Stop, Restart and Remove (`longarmd leave
+--purge`, longarmd stopped first) go the same way. The phone must be on
+Wi-Fi for wireless debugging. The native side is
+`mobile/app/android/.../PhoneWorker.java` ([WADB](https://github.com/trinadhthatakula/WADB):
+pairing with SPAKE2, TLS to adbd); it reports each step to the core
+(`core.PhoneEvent`), which the page asks (`GET /mapi/phone`).
+
+Before Android 12 (no TLS exporter for the pairing), the page shows the
+adb command instead.
+
+**Xiaomi (MIUI/HyperOS):** `pm install` of an app new to the phone fails
+with INSTALL_FAILED_USER_RESTRICTED - from the shell user too - until
+Developer options → "Install via USB" is on (it wants a Mi account).
+Updates of installed apps go through either way.
+
 ## Starting one by hand
 
 ```sh

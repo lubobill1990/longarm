@@ -68,6 +68,11 @@ type Core struct {
 	mu     sync.Mutex
 	hubs   map[string]*hubState // by hub name (hubs.go)
 	signin *signinState
+
+	phoneMu   sync.Mutex // this phone as a worker (phone.go)
+	phoneEnv  PhoneEnv
+	phoneOp   *phoneOp
+	phoneJoin *phoneJoin
 }
 
 // Start serves on a free 127.0.0.1 port; dir is where longarm's config
@@ -173,6 +178,9 @@ func (c *Core) routes() http.Handler {
 	api.HandleFunc("POST /mapi/upload", c.upload)
 	api.HandleFunc("POST /mapi/desktop/vdisplay", c.virtualDisplay)
 	api.HandleFunc("POST /mapi/desktop/lock", c.lockDesktop)
+	api.HandleFunc("GET /mapi/phone", c.phone)
+	api.HandleFunc("PUT /mapi/phone", c.putPhone)
+	api.HandleFunc("POST /mapi/phone/join", c.phoneJoinCode)
 	const v1 = "/local/longarm/v1/workers/{worker}/sessions"
 	api.HandleFunc("GET "+v1, c.listSessions)
 	api.HandleFunc("POST "+v1, c.startSession)

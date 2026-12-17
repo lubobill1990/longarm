@@ -5,10 +5,10 @@ name: mobile
 
 on:
   pull_request:
-    paths: ['mobile/**', 'internal/mobile/**', 'internal/termws/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'internal/mobile/**', 'internal/termws/**', 'internal/screen/**', '.github/workflows/mobile.yml']
   push:
     branches: [main]
-    paths: ['mobile/**', 'internal/mobile/**', 'internal/termws/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'internal/mobile/**', 'internal/termws/**', 'internal/screen/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
 
 # off: the app has one hub (version.MultiHub, docs/multi-hub.md)
@@ -33,6 +33,13 @@ jobs:
       # the web UI the core serves at /m (internal/webui, not checked in)
       - name: web UI (go run ./build web)
         run: go run ./build web
+      # this phone as a worker (docs/android.md "The app"): longarmd in the
+      # APK's native libraries, where the shell user can run it
+      - name: longarmd for the phone
+        run: |
+          go run ./build -os android -arch arm64 -skip-web longarmd
+          mkdir -p mobile/app/android/app/src/main/jniLibs/arm64-v8a
+          cp bin/android-arm64/longarmd mobile/app/android/app/src/main/jniLibs/arm64-v8a/liblongarmd.so
       - name: Go core (gomobile bind)
         working-directory: mobile
         run: |
