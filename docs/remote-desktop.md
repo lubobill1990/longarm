@@ -330,6 +330,19 @@ input calls, `Presenter`, `Window`) with a file per OS.
   hardest part. The fallback is todo/remote-desktop.md's
   gnome-remote-desktop/xrdp (RDP) plan. The portal asks the user once,
   and the restore token keeps it.
+- **Android** (longarmd as adb's shell user, docs/android.md):
+  `screenrecord --output-format=h264` encodes with the phone's own
+  encoder, so the source hands over access units instead of frames
+  (`screen.EncodedSource`; `h264split.go` cuts its stream, each SPS
+  saying the stream never reorders). A recording lasts 3 minutes at most
+  and a key frame is a new one: the source starts the next itself; a
+  turned phone loses the source (a new picture size). Input: a
+  touchscreen made with `/dev/uhid` (a HID touch screen with a contact
+  ID: hid-multitouch makes it direct, Android's touchscreen; the shell
+  user may not write the phone's own input devices) and Android's
+  `input` command for keys and text (a uhid keyboard would be an external
+  keyboard: attaching it restarts the app in front). The right button is
+  Back, the middle one Home.
 - Codecs there: VideoToolbox (macOS), VA-API/NVENC through
   GStreamer/ffmpeg only with cgo → JPEG tiles first on Linux.
 - **Viewers there:** macOS gets an NSWindow with a CAMetalLayer, and

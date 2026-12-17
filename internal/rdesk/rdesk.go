@@ -655,7 +655,8 @@ type pipeline struct {
 	cursor *scaler // the cursor's shape at the picture's scale
 	codec  string
 	enc    screen.VideoEncoder
-	prev   []byte // jpeg: the last frame sent
+	es     screen.EncodedSource // the source encodes itself (no enc)
+	prev  []byte // jpeg: the last frame sent
 	crop   []byte
 	sentAt time.Time
 }
@@ -712,6 +713,18 @@ func (s *session) open() (*pipeline, error) {
 		want = Codecs()
 	}
 	var encErr error
+	if es, ok := src.(screen.EncodedSource); ok {
+		// The OS encodes (Android): H.264 or nothing - for good, not a
+		// screen to wait out.
+		if !slices.Contains(want, "h264") {
+			src.Close()
+			return nil, fmt.Errorf("no codec the viewer takes (%v); this worker sends H.264 only: %w", want, screen.ErrUnsupported)
+		}
+		if encErr = es.Start(p.w, p.h, bitrate); encErr == nil {
+			p.es, p.codec = es, "h264"
+		}
+		want = nil
+	}
 	for _, c := range want {
 		switch c {
 		case "h264":
@@ -741,6 +754,8 @@ func (s *session) open() (*pipeline, error) {
 	encoder := "jpeg"
 	if p.enc != nil {
 		encoder = p.enc.Name()
+	} else if p.es != nil {
+		encoder = "hardware"
 	} else {
 		bitrate = 0 // JPEG tiles: no bitrate to speak of
 	}
@@ -814,7 +829,8 @@ func (s *session) capture(ctx context.Context) error {
 			}
 		}
 		waited += time.Since(waitFrom)
-		if wait := interval - time.Since(p.sentAt); wait > 0 {
+		// (An encoding source's every access unit goes: no pacing.)
+		if wait := interval - time.Since(p.sentAt); wait > 0 && p.es == nil {
 			time.Sleep(wait) // pace before capturing, so the frame is fresh
 		}
 		timeout := 100 * time.Millisecond
@@ -847,7 +863,7 @@ func (s *session) capture(ctx context.Context) error {
 		case changed:
 			refresh = refreshes
 		case keyframe:
-		case refresh > 0 && p.codec == "h264":
+		case refresh > 0 && p.codec == "h264" && p.es == nil:
 			refresh--
 		default:
 			continue
@@ -893,6 +909,18 @@ func (s *session) sendCursor(p *pipeline, last *screen.Cursor) error {
 
 func (s *session) sendFrame(p *pipeline, keyframe bool) error {
 	captured := time.Now()
+	if p.es != nil {
+		if keyframe {
+			p.es.ForceKeyframe()
+		}
+		au := p.es.AU()
+		if len(au) == 0 {
+			return nil
+		}
+		f := &pb.DesktopFrame{Captured: timestamppb.New(captured), Data: au, Key: isIDR(au), Seq: s.sent.Add(1)}
+		p.sentAt = time.Now()
+		return s.send(&pb.DesktopServerMessage{Msg: &pb.DesktopServerMessage_Frame{Frame: f}})
+	}
 	frame := p.src.Frame()
 	if w, _ := p.src.Size(); w != p.sw {
 		// Odd width: drop the last column (H.264 wants even sizes).
