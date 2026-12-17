@@ -53,6 +53,8 @@ jobs:
         working-directory: mobile/app
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
+          # compileSdk 37 (WADB, the phone's own wireless debugging)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" >/dev/null
           npm ci
           npx cap sync android
           cd android && ./gradlew assembleDebug --no-daemon -q
