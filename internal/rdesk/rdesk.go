@@ -656,7 +656,7 @@ type pipeline struct {
 	codec  string
 	enc    screen.VideoEncoder
 	es     screen.EncodedSource // the source encodes itself (no enc)
-	prev  []byte // jpeg: the last frame sent
+	prev   []byte               // jpeg: the last frame sent
 	crop   []byte
 	sentAt time.Time
 }
