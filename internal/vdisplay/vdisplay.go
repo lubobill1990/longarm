@@ -82,3 +82,22 @@ func clamp(m Mode) Mode {
 // viewer's that ended without turning it off: its agent ended) takes it
 // over, so it can be turned off, and goes with it.
 func Attached() string { return attached() }
+
+// Headless: this machine has no screen of its own worth showing - no
+// monitor (only a virtual machine's console adapter), or no desktop
+// running at all. A viewer's session then adds a virtual display of the
+// viewer's size (internal/rdesk).
+func Headless() bool { return headless() }
+
+// Sole makes the virtual display the only one (on: the others detached,
+// it primary - their windows and the taskbar move to it) or puts the
+// displays back as they were (off). For a machine without a screen: a
+// virtual display beside its console's would be an empty second one.
+// Windows; elsewhere nothing to do (a lone virtual display is the main one
+// on macOS, Xvfb is the whole screen on Linux).
+func Sole(on bool) error { return sole(on) }
+
+// Persistent: the virtual display stays when its viewer leaves (the next
+// viewer takes it over); off only when turned off. Linux: its programs
+// live in it - on Windows and macOS they move to another display.
+func Persistent() bool { return persistent() }

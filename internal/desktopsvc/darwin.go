@@ -36,6 +36,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"longarm/internal/rdesk"
 	"longarm/internal/screen"
 	pb "longarm/proto/longarm/v1"
 )
@@ -88,6 +89,8 @@ func RunAgent(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	me := uint32(os.Getuid())
+	// a virtual display for the viewer (CGVirtualDisplay: this process keeps it)
+	rdesk.VirtualDisplays = true
 	g := grpc.NewServer()
 	pb.RegisterRemoteDesktopServer(g, &agentServer{log: log})
 	go func() { <-ctx.Done(); g.Stop() }()

@@ -213,9 +213,9 @@ that needs an admin certificate (the port is the system's, not yours).
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			mustNative := forceNative || nopts.screenshot != "" || nopts.input != ""
+			mustNative := forceNative || nopts.screenshot != "" || nopts.input != "" || nopts.virtual == "off"
 			if mustNative && rdp {
-				return usagef("--rdp opens Remote Desktop: no --native, --screenshot or --input with it")
+				return usagef("--rdp opens Remote Desktop: no --native, --screenshot, --input or --virtual-display off with it")
 			}
 			if !rdp && setURL == "" && !pick && devBoxName == "" && (mustNative || canViewNatively()) {
 				// Longarm's own remote desktop first (docs/remote-desktop.md),
@@ -301,7 +301,7 @@ that needs an admin certificate (the port is the system's, not yours).
 	c.Flags().BoolVar(&forceNative, "native", false, "Longarm's own remote desktop only (an error where the worker can't show it)")
 	c.Flags().BoolVar(&nopts.viewOnly, "view-only", false, "Longarm's remote desktop: watch, don't send mouse and keyboard")
 	c.Flags().BoolVar(&nopts.privacy, "privacy", false, "Longarm's remote desktop: privacy mode - the worker's own screen shows black while you work (Windows)")
-	c.Flags().StringVar(&nopts.virtual, "virtual-display", "", "Longarm's remote desktop: add a virtual display of WIDTHxHEIGHT to the worker and show it (Windows workers with the Longarm Desktop service; gone when you disconnect)")
+	c.Flags().StringVar(&nopts.virtual, "virtual-display", "", "Longarm's remote desktop: add a virtual display of WIDTHxHEIGHT to the worker and show it (gone when you disconnect; a Linux worker's stays), or \"off\": turn the worker's off and exit")
 	c.Flags().BoolVar(&nopts.microphone, "microphone", false, "Longarm's remote desktop: your microphone on the worker from the start (Windows workers with the Longarm audio driver; the bar's Actions too)")
 	c.Flags().BoolVar(&nopts.noSound, "no-sound", false, "Longarm's remote desktop: don't play the worker's sound here")
 	c.Flags().BoolVar(&nopts.lockLeave, "lock-on-leave", false, "Longarm's remote desktop: lock the worker when you disconnect")
@@ -350,7 +350,7 @@ func tryNativeDesktop(ctx context.Context, worker string, o nativeOpts, must boo
 		}
 		return true, fmt.Errorf("%s runs longarmd %s, which has no remote desktop of its own: update it (longarm worker update %s)", worker, info.Version, worker)
 	}
-	if o.screenshot == "" && !canViewNatively() {
+	if o.screenshot == "" && o.virtual != "off" && !canViewNatively() {
 		return true, fmt.Errorf("this machine has no viewer for Longarm's remote desktop yet (use --screenshot, or --rdp)")
 	}
 	return true, nativeDesktop(ctx, conn, worker, o)

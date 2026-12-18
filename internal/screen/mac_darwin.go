@@ -115,6 +115,7 @@ var (
 
 	cgMainDisplayID              func() uint32
 	cgGetActiveDisplayList       func(max uint32, ids *uint32, n *uint32) int32
+	cgGetOnlineDisplayList       func(max uint32, ids *uint32, n *uint32) int32
 	cgDisplayBounds              func(id uint32) cgRect
 	cgDisplayCopyDisplayMode     func(id uint32) uintptr
 	cgDisplayModeGetPixelWidth   func(m uintptr) uintptr
@@ -224,6 +225,7 @@ func macLoad() error {
 		cg := framework("CoreGraphics")
 		cg.fn(&cgMainDisplayID, "CGMainDisplayID")
 		cg.fn(&cgGetActiveDisplayList, "CGGetActiveDisplayList")
+		cg.fn(&cgGetOnlineDisplayList, "CGGetOnlineDisplayList")
 		cg.fn(&cgDisplayBounds, "CGDisplayBounds")
 		cg.fn(&cgDisplayCopyDisplayMode, "CGDisplayCopyDisplayMode")
 		cg.fn(&cgDisplayModeGetPixelWidth, "CGDisplayModeGetPixelWidth")

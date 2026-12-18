@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"crypto/x509"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -109,6 +111,8 @@ func resize(m Mode) (string, error) {
 }
 
 func disable() error {
+	// the displays it stood in for first (Sole; also one an ended agent left)
+	restoreDisplays()
 	set, dev, err := findDevice()
 	if err != nil {
 		return err
@@ -356,3 +360,168 @@ func setMode(name string, m Mode) error {
 }
 
 func attached() string { return attachedDisplay() }
+
+func persistent() bool { return false }
+
+// Display settings flags (wingdi.h, winuser.h).
+const (
+	dmPosition         = 0x20
+	dmBitsPerPel       = 0x40000
+	dmPelsWidth        = 0x80000
+	dmPelsHeight       = 0x100000
+	dmDisplayFrequency = 0x400000
+	cdsUpdateRegistry  = 0x1
+	cdsSetPrimary      = 0x10
+	cdsNoReset         = 0x10000000
+	enumCurrent        = 0xFFFFFFFF // ENUM_CURRENT_SETTINGS
+	ddPrimary          = 0x4        // DISPLAY_DEVICE_PRIMARY_DEVICE
+)
+
+var procEnumDisplaySettingsW = modUser32.NewProc("EnumDisplaySettingsW")
+
+// savedDisplay is a display Sole detached: put back as it was.
+type savedDisplay struct {
+	Name       string
+	X, Y, W, H int32
+	Bits, Hz   uint32
+	Primary    bool
+}
+
+// soleFile keeps the displays Sole detached (a SYSTEM-only directory:
+// the driver's settings'), so a later agent puts them back (disable) if
+// this one could not.
+var soleFile = filepath.Join(settingsDir, "longarm-sole.json")
+
+func sole(on bool) error {
+	if !on {
+		return restoreDisplays()
+	}
+	vd := attachedDisplay()
+	if vd == "" {
+		return errors.New("no virtual display is on")
+	}
+	var saved []savedDisplay
+	for i := uint32(0); ; i++ {
+		var dd displayDevice
+		dd.Cb = uint32(unsafe.Sizeof(dd))
+		if r, _, _ := procEnumDisplayDevicesW.Call(0, uintptr(i), uintptr(unsafe.Pointer(&dd)), 0); r == 0 {
+			break
+		}
+		name := windows.UTF16ToString(dd.DeviceName[:])
+		if dd.StateFlags&0x1 == 0 || name == vd { // not on the desktop, or ours
+			continue
+		}
+		dm := devMode{}
+		dm.Size = uint16(unsafe.Sizeof(dm))
+		n, _ := windows.UTF16PtrFromString(name)
+		if r, _, _ := procEnumDisplaySettingsW.Call(uintptr(unsafe.Pointer(n)), enumCurrent, uintptr(unsafe.Pointer(&dm))); r == 0 {
+			continue
+		}
+		saved = append(saved, savedDisplay{Name: name, X: dm.PositionX, Y: dm.PositionY, W: int32(dm.PelsWidth), H: int32(dm.PelsHeight),
+			Bits: dm.BitsPerPel, Hz: dm.DisplayFrequency, Primary: dd.StateFlags&ddPrimary != 0})
+	}
+	if len(saved) == 0 {
+		return nil // it is the only one already
+	}
+	b, _ := json.Marshal(saved)
+	if err := os.WriteFile(soleFile, b, 0o600); err != nil {
+		return err
+	}
+	// ours primary at the origin, the others off; then all at once
+	if err := changeDisplay(vd, &devMode{Fields: dmPosition}, cdsSetPrimary|cdsUpdateRegistry|cdsNoReset); err != nil {
+		return err
+	}
+	for _, s := range saved {
+		if err := changeDisplay(s.Name, &devMode{Fields: dmPelsWidth | dmPelsHeight | dmPosition}, cdsUpdateRegistry|cdsNoReset); err != nil {
+			restoreDisplays()
+			return err
+		}
+	}
+	if err := applyDisplays(); err != nil {
+		restoreDisplays()
+		return err
+	}
+	return nil
+}
+
+// restoreDisplays attaches the displays Sole detached again, as they were
+// (nothing to do without its file).
+func restoreDisplays() error {
+	b, err := os.ReadFile(soleFile)
+	if err != nil {
+		return nil
+	}
+	var saved []savedDisplay
+	if err := json.Unmarshal(b, &saved); err != nil {
+		os.Remove(soleFile)
+		return err
+	}
+	var first error
+	for _, s := range saved {
+		dm := &devMode{Fields: dmPelsWidth | dmPelsHeight | dmPosition, PositionX: s.X, PositionY: s.Y, PelsWidth: uint32(s.W), PelsHeight: uint32(s.H)}
+		if s.Bits != 0 {
+			dm.Fields |= dmBitsPerPel
+			dm.BitsPerPel = s.Bits
+		}
+		if s.Hz > 1 {
+			dm.Fields |= dmDisplayFrequency
+			dm.DisplayFrequency = s.Hz
+		}
+		flags := uint32(cdsUpdateRegistry | cdsNoReset)
+		if s.Primary {
+			flags |= cdsSetPrimary
+		}
+		if err := changeDisplay(s.Name, dm, flags); err != nil && first == nil {
+			first = err
+		}
+	}
+	if err := applyDisplays(); err != nil && first == nil {
+		first = err
+	}
+	if first == nil {
+		os.Remove(soleFile)
+	}
+	return first
+}
+
+func changeDisplay(name string, dm *devMode, flags uint32) error {
+	dm.Size = uint16(unsafe.Sizeof(*dm))
+	n, _ := windows.UTF16PtrFromString(name)
+	if r, _, _ := procChangeDisplaySettingsExW.Call(uintptr(unsafe.Pointer(n)), uintptr(unsafe.Pointer(dm)), 0, uintptr(flags), 0); int32(r) != 0 {
+		return fmt.Errorf("%s: ChangeDisplaySettingsEx %d", name, int32(r))
+	}
+	return nil
+}
+
+// applyDisplays makes the changes queued with CDS_NORESET take effect.
+func applyDisplays() error {
+	if r, _, _ := procChangeDisplaySettingsExW.Call(0, 0, 0, 0, 0); int32(r) != 0 {
+		return fmt.Errorf("ChangeDisplaySettingsEx (apply) %d", int32(r))
+	}
+	return nil
+}
+
+// consoleAdapters: the display adapters of a virtual machine's console -
+// a screen nobody looks at (Cloud PCs and Hyper-V VMs show 1024x768 on
+// Hyper-V Video), not a monitor.
+var consoleAdapters = []string{
+	"Microsoft Hyper-V Video", "Microsoft Basic Display Adapter", "Microsoft Remote Display Adapter",
+	"VMware SVGA 3D", "VirtualBox Graphics Adapter", "Red Hat QXL controller",
+}
+
+// headless: no display on the desktop but a console adapter's (or the
+// virtual display's own).
+func headless() bool {
+	const attachedToDesktop = 0x1
+	for i := uint32(0); ; i++ {
+		var dd displayDevice
+		dd.Cb = uint32(unsafe.Sizeof(dd))
+		if r, _, _ := procEnumDisplayDevicesW.Call(0, uintptr(i), uintptr(unsafe.Pointer(&dd)), 0); r == 0 {
+			return true
+		}
+		adapter := windows.UTF16ToString(dd.DeviceString[:])
+		if dd.StateFlags&attachedToDesktop != 0 && adapter != adapterName && !slices.Contains(consoleAdapters, adapter) {
+			return false
+		}
+	}
+}

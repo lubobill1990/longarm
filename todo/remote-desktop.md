@@ -119,23 +119,34 @@ Text goes both ways between Windows workers and viewers
 
 ## Native remote desktop: virtual display follow-ups
 
-internal/vdisplay adds one virtual display (Virtual-Display-Driver
-25.7.23, embedded). Left:
+internal/vdisplay adds one virtual display: Windows (Virtual-Display-Driver
+25.7.23, embedded), macOS (CGVirtualDisplay), Linux (Xvfb with the desktop
+session); a worker without a screen makes one when a viewer connects. Left:
 
 - **Several at once** (vdd_settings.xml's count), and a size other than
   the viewer's screen (a picker in the menu).
 - **The publisher certificate** (SignPath Foundation, driver/publisher.cer)
   expires 2027-09-08: the catalog is timestamped, so installs keep working,
   but a newer driver release brings a new one - update both together.
-- **Kept on after the viewer leaves** (an option), e.g. for a VM whose
-  programs need a screen while nobody watches.
-- **Linux** (a dummy X screen: Xvfb or xf86-video-dummy) and **macOS**
-  (CGVirtualDisplay, private API).
-- **Only this display while connected**: the virtual display is an
-  extended second one - windows and the taskbar stay on display 1. An
-  option making it primary and detaching the others (restored on leave,
-  as privacy mode) would make the phone's "Fit this phone" fill with the
-  desktop itself, and is what a Cloud PC without a monitor needs.
+- **Kept on after the viewer leaves** on Windows and macOS (an option),
+  e.g. for a VM whose programs need a screen while nobody watches (a Linux
+  one stays already: its programs live in it).
+- **Linux: a second screen beside a running desktop**: offered only to an
+  account without a desktop (Xvfb is a whole X server). Beside one, xrandr
+  can drive a spare output with a new mode on modesetting, amdgpu and
+  intel (not NVIDIA's driver); not tried - no such machine at hand.
+- **Linux: turning it off from the Windows viewer ends its programs**
+  without asking: the panel could ask first for a worker whose virtual
+  display is Persistent (the worker would have to say so in can).
+- **The phone does not say its screen**: mobile/core's OpenDesktop has no
+  size, so a worker without a screen makes 1920x1080 for the phone
+  (the Screen sheet's "Fit this phone" fits it then); DesktopStart's
+  screen_width from DesktopActivity / DesktopViewController.
+- **Only this display while connected**, as an option: a virtual display
+  made because the machine has no screen is the only one already
+  (vdisplay.Sole); one turned on from the viewer is an extended second
+  one - windows and the taskbar stay on display 1. The option would make
+  the phone's "Fit this phone" fill with the desktop itself.
 - **The real display's resolution**: nothing changes a real display's
   mode. A DesktopClientMessage display_mode{index, w, h} with
   DesktopDisplay.modes (EnumDisplaySettings), set with CDS_DYNAMIC and

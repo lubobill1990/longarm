@@ -36,7 +36,7 @@ type nativeOpts struct {
 	lockLeave  bool   // lock the worker when the viewer goes
 	noSound    bool   // the worker's sound stays there
 	microphone bool   // start with your microphone on the worker
-	virtual    string // --virtual-display WxH: add one and show it
+	virtual    string // --virtual-display WxH: add one and show it; off: turn the worker's off
 	quality    string // --quality: a preset (internal/rdesk/quality)
 }
 
@@ -81,6 +81,9 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 	var workerCan []string             // DesktopStarted.can (the receiving goroutine's)
 	var canKnown bool                  // a Started came
 	var pendingOpts *pb.DesktopOptions // options reported before it
+	// this screen: a worker without one of its own shows a virtual display
+	// of its size (asked before the stream: it may take a moment)
+	sw, sh := screen.LocalScreenSize()
 	st, err := conn.RemoteDesktop().Stream(ctx, grpc.WaitForReady(true))
 	if err != nil {
 		return err
@@ -109,17 +112,23 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 		return usagef("--quality: %v", err)
 	}
 	preset := o.quality // the quality asked for last (a new stream starts with it)
+	// --virtual-display off: turn the worker's off (one left on, a Linux
+	// worker's that stays after its viewer) - no window, no new one
+	vdOff := o.virtual == "off"
 	startMsg := func() *pb.DesktopClientMessage {
 		optMu.Lock()
 		defer optMu.Unlock()
-		start := &pb.DesktopStart{Display: int32(o.display), Codecs: codecs, MaxFps: int32(fps), ViewOnly: o.viewOnly, Options: inForce}
+		start := &pb.DesktopStart{Display: int32(o.display), Codecs: codecs, MaxFps: int32(fps), ViewOnly: o.viewOnly, Options: inForce,
+			ScreenWidth: int32(sw), ScreenHeight: int32(sh), NoVirtualDisplay: vdOff}
 		if preset != "" {
 			start.Quality = &pb.DesktopQuality{Preset: preset}
 		}
 		return &pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Start{Start: start}}
 	}
 	var vdMode *pb.DesktopVirtualDisplay
-	if o.virtual != "" {
+	if vdOff {
+		vdMode = &pb.DesktopVirtualDisplay{On: false}
+	} else if o.virtual != "" {
 		var w, h int
 		if _, err := fmt.Sscanf(o.virtual, "%dx%d", &w, &h); err != nil || w <= 0 || h <= 0 {
 			return usagef("--virtual-display: want WIDTHxHEIGHT (1920x1080), not %q", o.virtual)
@@ -127,6 +136,13 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 		vdMode = &pb.DesktopVirtualDisplay{On: true, Width: int32(w), Height: int32(h)}
 	}
 	if err := send(startMsg()); err != nil {
+		if errors.Is(err, io.EOF) {
+			// the worker ended the stream before it read the start (it
+			// refused it: not the owner, no desktop): its status says why
+			if _, rerr := st.Recv(); rerr != nil && !errors.Is(rerr, io.EOF) {
+				return rerr
+			}
+		}
 		return err
 	}
 	if vdMode != nil {
@@ -320,9 +336,18 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 		}
 	}
 
+	if vdOff {
+		err := virtualOff(ctx, packets, recvErr, ack)
+		cancel()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "longarm: %s: virtual display off\n", worker)
+		return nil
+	}
 	if o.screenshot != "" {
 		keyframe := func() { send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Keyframe{Keyframe: true}}) }
-		err := screenshot(ctx, packets, recvErr, ack, keyframe, input, events, o.screenshot, vdMode != nil)
+		err := screenshot(ctx, packets, recvErr, ack, keyframe, input, events, o.screenshot, vdMode != nil && vdMode.On)
 		cancel()
 		if err != nil {
 			return err
@@ -406,6 +431,36 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 		return err
 	default:
 		return nil
+	}
+}
+
+// virtualOff waits for the worker to say its virtual display is off (the
+// off asked for: sent after the start).
+func virtualOff(ctx context.Context, packets <-chan screen.VideoPacket, recvErr <-chan error, ack func(uint64)) error {
+	deadline := time.After(60 * time.Second)
+	for {
+		select {
+		case p, ok := <-packets:
+			if !ok {
+				if err := <-recvErr; err != nil {
+					return err
+				}
+				return errors.New("the worker ended the stream before it said its virtual display was off")
+			}
+			if p.Seq > 0 {
+				ack(p.Seq)
+			}
+			if p.Config && !slices.Contains(p.Can, "virtual_display") {
+				return errors.New("this worker has no virtual display to turn off")
+			}
+			if on, ok := p.Options["virtual_display"]; ok && !on {
+				return nil
+			}
+		case <-deadline:
+			return errors.New("the worker did not say its virtual display was off in 60 s")
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 

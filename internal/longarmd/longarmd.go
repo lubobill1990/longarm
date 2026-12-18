@@ -48,6 +48,7 @@ import (
 	"longarm/internal/trust"
 	"longarm/internal/update"
 	"longarm/internal/userspace"
+	"longarm/internal/vdisplay"
 	"longarm/internal/version"
 	"longarm/internal/workspace"
 	pb "longarm/proto/longarm/v1"
@@ -557,6 +558,17 @@ func run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	// connections from other nodes: counted for the hub (peertraffic.go)
 	peers := newPeerTraffic()
 	conns := conntrack.New()
+	// Linux: the desktop is this process's own ($DISPLAY): it may give an
+	// account without one a virtual display (internal/vdisplay: Xvfb).
+	// Windows and macOS: the desktop agent does (internal/desktopsvc).
+	if runtime.GOOS == "linux" {
+		rdesk.VirtualDisplays = true
+		// one an earlier longarmd left on (it stays: its programs live in
+		// it): this one's display from the start
+		if d := vdisplay.Attached(); d != "" {
+			log.Info("remote desktop: the virtual display left on is this longarmd's", "display", os.Getenv("DISPLAY"))
+		}
+	}
 	conns.Count = peers.meter
 	srv := &server.Server{
 		Name: bundle.Identity.Name, Version: version.Version, DataDir: cfg.DataDir, StartedAt: time.Now(),

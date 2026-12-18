@@ -1746,20 +1746,41 @@ fewer pixels, frames and bits keep the desktop usable. The bar's Actions
 ("auto: low"). It changes without reconnecting. Workers from before
 quality presets ignore it.
 
-**A virtual display** (Windows workers with the Longarm Desktop service,
-Windows 10 2004 or newer): Actions' screens add one of this screen's
-size to the worker and show it - a screen for a machine without a monitor
-(a VM, a Cloud PC), or a second one at the size you want. It goes when you
-disconnect, or when you turn it off there. One still on - its viewer's
-session ended before it could turn it off (a session switch, an update of
-the agent) - is the next viewer's: shown on in Actions (and the phone's
-Screen sheet), off from there or when that viewer disconnects (a view-only
-viewer leaves it alone). `longarm desktop w1 --virtual-display 2560x1600` does the same
-from the start (with `--screenshot`, the picture is of it). The first time,
-the agent installs Virtual-Display-Driver (github.com/VirtualDrivers, MIT;
-embedded in longarmd) - a user-mode display driver, which Windows loads
-with Secure Boot on on its publisher's signature; it stays installed,
-disabled while not used, until Longarm is uninstalled.
+**A virtual display**: a screen of this screen's size added to the worker
+and shown - a screen for a machine without a monitor (a VM, a Cloud PC, a
+Mac mini, a Linux server), or a second one at the size you want. On and
+off: the Windows viewer's Actions (screens), the Mac viewer's Display
+menu, Ctrl+Alt+V in the Linux viewer (the title says so), the phone's
+Screen sheet; `longarm desktop w1 --virtual-display 2560x1600` from the
+start (with `--screenshot`, the picture is of it), `longarm desktop w1
+--virtual-display off` turns the worker's off and exits.
+
+**A worker without a screen** gets one by itself: connecting to it makes
+a virtual display of your screen's size (the viewer says it,
+`DesktopStart.screen_width`) and shows it - nothing to turn on. On
+Windows that is a machine whose only displays are a virtual machine's
+console adapter (Hyper-V Video on a Cloud PC, Basic Display, VMware,
+VirtualBox, QXL): the virtual display is then the only one while you are
+connected - the console's display detached, its windows and the taskbar
+on it - and the displays are put back when you disconnect. On macOS a
+Mac with no display online; on Linux an account with no desktop running
+(nobody logged in to one).
+
+| worker | how | needs | when you disconnect |
+|---|---|---|---|
+| Windows | Virtual-Display-Driver, by the Longarm Desktop service's agent | Windows 10 2004 or newer | it goes (its windows move to another display) |
+| macOS | CGVirtualDisplay (CoreGraphics', as Sidecar's), by the desktop agent | macOS 11 or newer | it goes (its windows move to another display) |
+| Linux | an X server of its own (Xvfb) at your size, with the machine's desktop session in it (`/usr/share/xsessions`, lighter desktops first; `LONGARM_VDISPLAY_SESSION` names another session or a command) | Xvfb (`apt install xvfb`), an account with no desktop running | it **stays** with its programs - the next viewer, and the next longarmd after an update, take it over; `--virtual-display off` (or the viewer's switch) ends it and its programs |
+
+One still on - its viewer's session ended before it could turn it off (a
+session switch, an update of the agent) - is the next viewer's: shown on,
+off from there or when that viewer disconnects (a view-only viewer leaves
+it alone). On Windows the first time, the agent installs
+Virtual-Display-Driver (github.com/VirtualDrivers, MIT; embedded in
+longarmd) - a user-mode display driver, which Windows loads with Secure
+Boot on on its publisher's signature; it stays installed, disabled while
+not used, until Longarm is uninstalled. A Linux virtual display's session
+writes to `$TMPDIR/longarm-vdisplay-<uid>/session.log`.
 
 On Linux, H.264 uses Cisco's OpenH264, which Longarm does not ship (its
 patent licence covers Cisco's own download): a worker or viewer fetches

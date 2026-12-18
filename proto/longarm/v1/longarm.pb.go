@@ -7729,14 +7729,22 @@ type DesktopStart struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Display int32                  `protobuf:"varint,1,opt,name=display,proto3" json:"display,omitempty"`
 	// codecs the viewer decodes, preferred first ("h264", "jpeg")
-	Codecs        []string        `protobuf:"bytes,2,rep,name=codecs,proto3" json:"codecs,omitempty"`
-	MaxFps        int32           `protobuf:"varint,3,opt,name=max_fps,json=maxFps,proto3" json:"max_fps,omitempty"`                // 0 = 30
-	BitrateKbps   int32           `protobuf:"varint,4,opt,name=bitrate_kbps,json=bitrateKbps,proto3" json:"bitrate_kbps,omitempty"` // 0 = the worker picks
-	ViewOnly      bool            `protobuf:"varint,5,opt,name=view_only,json=viewOnly,proto3" json:"view_only,omitempty"`          // input is refused
-	Options       *DesktopOptions `protobuf:"bytes,6,opt,name=options,proto3" json:"options,omitempty"`                             // the options to start with
-	Quality       *DesktopQuality `protobuf:"bytes,7,opt,name=quality,proto3" json:"quality,omitempty"`                             // the quality to start with (over max_fps, bitrate_kbps)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Codecs      []string        `protobuf:"bytes,2,rep,name=codecs,proto3" json:"codecs,omitempty"`
+	MaxFps      int32           `protobuf:"varint,3,opt,name=max_fps,json=maxFps,proto3" json:"max_fps,omitempty"`                // 0 = 30
+	BitrateKbps int32           `protobuf:"varint,4,opt,name=bitrate_kbps,json=bitrateKbps,proto3" json:"bitrate_kbps,omitempty"` // 0 = the worker picks
+	ViewOnly    bool            `protobuf:"varint,5,opt,name=view_only,json=viewOnly,proto3" json:"view_only,omitempty"`          // input is refused
+	Options     *DesktopOptions `protobuf:"bytes,6,opt,name=options,proto3" json:"options,omitempty"`                             // the options to start with
+	Quality     *DesktopQuality `protobuf:"bytes,7,opt,name=quality,proto3" json:"quality,omitempty"`                             // the quality to start with (over max_fps, bitrate_kbps)
+	// The viewer's screen, physical pixels (0: not said): a worker without a
+	// screen of its own adds a virtual display of this size (can
+	// "virtual_display"), gone when the viewer leaves.
+	ScreenWidth  int32 `protobuf:"varint,8,opt,name=screen_width,json=screenWidth,proto3" json:"screen_width,omitempty"`
+	ScreenHeight int32 `protobuf:"varint,9,opt,name=screen_height,json=screenHeight,proto3" json:"screen_height,omitempty"`
+	// Add no virtual display for this viewer, even without a screen (it came
+	// to turn one off: longarm desktop --virtual-display off).
+	NoVirtualDisplay bool `protobuf:"varint,10,opt,name=no_virtual_display,json=noVirtualDisplay,proto3" json:"no_virtual_display,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DesktopStart) Reset() {
@@ -7816,6 +7824,27 @@ func (x *DesktopStart) GetQuality() *DesktopQuality {
 		return x.Quality
 	}
 	return nil
+}
+
+func (x *DesktopStart) GetScreenWidth() int32 {
+	if x != nil {
+		return x.ScreenWidth
+	}
+	return 0
+}
+
+func (x *DesktopStart) GetScreenHeight() int32 {
+	if x != nil {
+		return x.ScreenHeight
+	}
+	return 0
+}
+
+func (x *DesktopStart) GetNoVirtualDisplay() bool {
+	if x != nil {
+		return x.NoVirtualDisplay
+	}
+	return false
 }
 
 type DesktopInput struct {
@@ -9677,7 +9706,7 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\x06preset\x18\x01 \x01(\tR\x06preset\x12\x1d\n" +
 	"\n" +
 	"max_height\x18\x02 \x01(\x05R\tmaxHeight\x12\x19\n" +
-	"\bmax_kbps\x18\x03 \x01(\x05R\amaxKbps\"\x85\x02\n" +
+	"\bmax_kbps\x18\x03 \x01(\x05R\amaxKbps\"\xfb\x02\n" +
 	"\fDesktopStart\x12\x18\n" +
 	"\adisplay\x18\x01 \x01(\x05R\adisplay\x12\x16\n" +
 	"\x06codecs\x18\x02 \x03(\tR\x06codecs\x12\x17\n" +
@@ -9685,7 +9714,11 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\fbitrate_kbps\x18\x04 \x01(\x05R\vbitrateKbps\x12\x1b\n" +
 	"\tview_only\x18\x05 \x01(\bR\bviewOnly\x124\n" +
 	"\aoptions\x18\x06 \x01(\v2\x1a.longarm.v1.DesktopOptionsR\aoptions\x124\n" +
-	"\aquality\x18\a \x01(\v2\x1a.longarm.v1.DesktopQualityR\aquality\"\xce\x01\n" +
+	"\aquality\x18\a \x01(\v2\x1a.longarm.v1.DesktopQualityR\aquality\x12!\n" +
+	"\fscreen_width\x18\b \x01(\x05R\vscreenWidth\x12#\n" +
+	"\rscreen_height\x18\t \x01(\x05R\fscreenHeight\x12,\n" +
+	"\x12no_virtual_display\x18\n" +
+	" \x01(\bR\x10noVirtualDisplay\"\xce\x01\n" +
 	"\fDesktopInput\x120\n" +
 	"\x05mouse\x18\x01 \x01(\v2\x18.longarm.v1.DesktopMouseH\x00R\x05mouse\x12*\n" +
 	"\x03key\x18\x02 \x01(\v2\x16.longarm.v1.DesktopKeyH\x00R\x03key\x12\x14\n" +

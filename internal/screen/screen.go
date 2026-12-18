@@ -75,6 +75,23 @@ func OpenSource(display int) (Source, error) { return openSource(display) }
 // Available says why this process cannot show its desktop ("" = it can).
 func Available() string { return available() }
 
+// LocalScreenSize is this machine's main screen, physical pixels: the
+// display at the desktop's origin (0, 0: none) - what a worker without a
+// screen makes its virtual display for a viewer here
+// (DesktopStart.screen_width).
+func LocalScreenSize() (w, h int) {
+	ds, err := Displays()
+	if err != nil || len(ds) == 0 {
+		return 0, 0
+	}
+	for _, d := range ds {
+		if d.X == 0 && d.Y == 0 {
+			return d.W, d.H
+		}
+	}
+	return ds[0].W, ds[0].H
+}
+
 // Mouse buttons for Injector.Button (the wire's numbering).
 const (
 	ButtonLeft   = 1
