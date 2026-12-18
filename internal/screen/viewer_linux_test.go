@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jezek/xgb/xproto"
 )
 
 // The viewer window on a virtual X server: it shows a picture scaled into
@@ -150,4 +152,40 @@ func abs(x int) int {
 		return -x
 	}
 	return x
+}
+
+// Ctrl+Alt+V turns the worker's virtual display on (and, once it is on,
+// off) where the worker can have one; elsewhere the keys go to the worker.
+func TestX11ViewerVirtualDisplayKey(t *testing.T) {
+	var calls []bool
+	var sent []InputEvent
+	v := &x11Viewer{down: map[uint16]bool{}, atoms: map[string]xproto.Atom{}, o: ViewerOptions{
+		Input:  func(e InputEvent) { sent = append(sent, e) },
+		Chrome: &Chrome{SetVirtualDisplay: func(on bool, w, h int) { calls = append(calls, on) }},
+	}}
+	const ctrl, alt, keyV = 29 + 8, 56 + 8, 47 + 8 // X keycodes: evdev + 8
+	chord := func() {
+		v.key(ctrl, true)
+		v.key(alt, true)
+		v.key(keyV, true)
+		v.key(keyV, false)
+		v.key(alt, false)
+		v.key(ctrl, false)
+	}
+	chord() // the worker can't: V goes to it
+	if len(calls) != 0 || len(sent) != 6 {
+		t.Fatalf("without virtual_display: calls %v, %d keys sent", calls, len(sent))
+	}
+	v.vdCan, sent = true, nil
+	chord()
+	v.vdOn = true // the worker said it is on
+	chord()
+	if len(calls) != 2 || !calls[0] || calls[1] {
+		t.Errorf("SetVirtualDisplay calls: %v, want [true false]", calls)
+	}
+	for _, e := range sent {
+		if e.Key != nil && e.Key.Scan == scanV {
+			t.Errorf("V went to the worker: %+v", e)
+		}
+	}
 }

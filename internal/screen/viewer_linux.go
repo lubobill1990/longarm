@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -53,6 +54,8 @@ type x11Viewer struct {
 	blank      xproto.Cursor
 	secure     bool
 	sized      bool
+	vdCan      bool // the worker can add a virtual display (DesktopStarted.can)
+	vdOn       bool // it says one is on
 }
 
 func runViewer(o ViewerOptions) error {
@@ -194,14 +197,44 @@ func (v *x11Viewer) title() {
 	if v.secure {
 		t += " - secure screen (not shown)"
 	}
+	if v.vdCan && v.o.Chrome != nil && v.o.Chrome.SetVirtualDisplay != nil {
+		if v.vdOn {
+			t += " - virtual display (Ctrl+Alt+V: off)"
+		} else {
+			t += " - Ctrl+Alt+V: a virtual display"
+		}
+	}
 	v.setTitle(t)
+}
+
+// toggleVirtual turns the worker's virtual display on (this screen's size)
+// or off; the worker's answer (Options) updates the title.
+func (v *x11Viewer) toggleVirtual() {
+	c := v.o.Chrome
+	if !v.vdCan || c == nil || c.SetVirtualDisplay == nil {
+		return
+	}
+	if v.vdOn {
+		c.SetVirtualDisplay(false, 0, 0)
+		return
+	}
+	w, h := LocalScreenSize()
+	c.SetVirtualDisplay(true, w, h)
 }
 
 // packet takes one packet from the worker; it returns the frame's Seq once
 // the picture changed (0 otherwise).
 func (v *x11Viewer) packet(p VideoPacket) (uint64, error) {
 	switch {
+	case p.Options != nil:
+		if on, ok := p.Options["virtual_display"]; ok {
+			v.vdOn = on
+			v.title()
+		}
+		return 0, nil
 	case p.Config:
+		v.vdCan = slices.Contains(p.Can, "virtual_display")
+		v.title()
 		v.pw, v.ph, v.codec = p.Width, p.Height, p.Codec
 		v.img = make([]byte, p.Width*p.Height*4)
 		v.have = false
@@ -363,7 +396,7 @@ func (v *x11Viewer) toPicture(x, y int) (int, int) {
 }
 
 const (
-	scanCtrl, scanAlt, scanEnter, scanEnd = 0x1D, 0x38, 0x1C, 0x4F
+	scanCtrl, scanAlt, scanEnter, scanEnd, scanV = 0x1D, 0x38, 0x1C, 0x4F, 0x2F
 )
 
 // event handles an X event; true: the window was closed.
@@ -431,7 +464,9 @@ func (v *x11Viewer) button(b byte, down bool, wx, wy int) {
 }
 
 // key: Ctrl+Alt+Enter toggles full screen and Ctrl+Alt+End sends
-// Ctrl+Alt+Del, as in the Windows viewer; the rest goes to the worker.
+// Ctrl+Alt+Del, as in the Windows viewer, Ctrl+Alt+V the worker's virtual
+// display (the Windows viewer's Actions, the Mac's Display menu); the rest
+// goes to the worker.
 func (v *x11Viewer) key(code xproto.Keycode, down bool) {
 	if v.o.Input == nil || code < 8 {
 		return
@@ -450,6 +485,11 @@ func (v *x11Viewer) key(code xproto.Keycode, down bool) {
 		case 0xE000 | scanEnd:
 			v.o.Input(InputEvent{SAS: true})
 			return
+		case scanV:
+			if v.vdCan {
+				v.toggleVirtual()
+				return
+			}
 		}
 	}
 	if down {

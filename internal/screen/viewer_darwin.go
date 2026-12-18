@@ -3,8 +3,10 @@
 package screen
 
 import (
+	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -73,6 +75,12 @@ func appKitLoad() error {
 					v.drain()
 				}
 			}},
+			// the Display menu's Virtual Display
+			{Cmd: sel("longarmVirtualDisplay:"), Fn: func(objc.ID, objc.SEL, objc.ID) {
+				if v := theViewer; v != nil {
+					v.toggleVirtual()
+				}
+			}},
 			// NSWindowDelegate.
 			{Cmd: sel("windowWillClose:"), Fn: func(objc.ID, objc.SEL, objc.ID) {
 				if v := theViewer; v != nil {
@@ -131,6 +139,10 @@ type macViewer struct {
 	held     map[uint16]bool
 	wheel    [2]float64 // scrolled, not sent yet (1/120ths of a notch)
 	lastTick time.Time
+
+	vdItem objc.ID // the Display menu's Virtual Display
+	vdCan  bool    // the worker can add one (DesktopStarted.can)
+	vdOn   bool    // it says one is on
 }
 
 func runViewer(o ViewerOptions) error {
@@ -229,7 +241,70 @@ func (v *macViewer) open() {
 	send(v.win, "center")
 	send(v.win, "makeKeyAndOrderFront:", objc.ID(0))
 	send(v.win, "makeFirstResponder:", v.view)
+	v.menu()
 	send(v.app, "activateIgnoringOtherApps:", true)
+}
+
+// menu is the menu bar: the app's (Close) and Display - Virtual Display,
+// on and off (the worker's, at this screen's size: Chrome.SetVirtualDisplay).
+func (v *macViewer) menu() {
+	item := func(title, action, key string) objc.ID {
+		return send(send(send(class("NSMenuItem"), "alloc"), "initWithTitle:action:keyEquivalent:",
+			nsString(title), sel(action), nsString(key)), "autorelease")
+	}
+	submenu := func(title string, items ...objc.ID) objc.ID {
+		m := send(send(send(class("NSMenu"), "alloc"), "initWithTitle:", nsString(title)), "autorelease")
+		send(m, "setAutoenablesItems:", false)
+		for _, it := range items {
+			send(m, "addItem:", it)
+		}
+		top := send(send(send(class("NSMenuItem"), "alloc"), "init"), "autorelease")
+		send(top, "setSubmenu:", m)
+		return top
+	}
+	closeItem := item("Close Window", "performClose:", "w")
+	v.vdItem = send(item("Virtual Display", "longarmVirtualDisplay:", ""), "retain")
+	send(v.vdItem, "setTarget:", v.view)
+	send(v.vdItem, "setEnabled:", false) // until the worker says it can
+	bar := send(send(send(class("NSMenu"), "alloc"), "init"), "autorelease")
+	send(bar, "addItem:", submenu("Longarm", closeItem))
+	send(bar, "addItem:", submenu("Display", v.vdItem))
+	send(v.app, "setMainMenu:", bar)
+}
+
+// updateVirtualItem shows what the worker said: whether it can, whether one
+// is on (main thread).
+func (v *macViewer) updateVirtualItem() {
+	if v.vdItem == 0 {
+		return
+	}
+	c := v.o.Chrome
+	send(v.vdItem, "setEnabled:", v.vdCan && c != nil && c.SetVirtualDisplay != nil)
+	state := 0 // NSControlStateValueOff
+	if v.vdOn {
+		state = 1
+	}
+	send(v.vdItem, "setState:", state)
+	title := "Virtual Display"
+	if w, h := LocalScreenSize(); w > 0 && !v.vdOn {
+		title = fmt.Sprintf("Virtual Display (%d×%d, this screen's size)", w, h)
+	}
+	send(v.vdItem, "setTitle:", nsString(title))
+}
+
+// toggleVirtual turns the worker's virtual display on (this screen's size)
+// or off; the worker's answer sets the item.
+func (v *macViewer) toggleVirtual() {
+	c := v.o.Chrome
+	if c == nil || c.SetVirtualDisplay == nil {
+		return
+	}
+	if v.vdOn {
+		c.SetVirtualDisplay(false, 0, 0)
+		return
+	}
+	w, h := LocalScreenSize()
+	c.SetVirtualDisplay(true, w, h)
 }
 
 // wake has the main thread drain the queue now (from the packet goroutine).
@@ -263,7 +338,15 @@ func (v *macViewer) handle(p VideoPacket) {
 		return
 	case p.SecureHiddenOK:
 		return
+	case p.Options != nil:
+		if on, ok := p.Options["virtual_display"]; ok {
+			v.vdOn = on
+			v.updateVirtualItem()
+		}
+		return
 	case p.Config:
+		v.vdCan = slices.Contains(p.Can, "virtual_display")
+		v.updateVirtualItem()
 		if v.dec != nil {
 			v.dec.Close()
 			v.dec = nil
