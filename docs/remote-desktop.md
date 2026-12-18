@@ -5,7 +5,11 @@ Status: Windows workers and viewers are in (`RemoteDesktop` in longarmd,
 The Longarm Desktop service (UAC, lock screen, service workers:
 `internal/desktopsvc`, `longarmd desktop-service`, the MSI) is in too, and so
 are Linux (X11, OpenH264) and macOS (ScreenCaptureKit, VideoToolbox) workers
-and viewers; their gaps are in todo/remote-desktop.md. The spike
+and viewers; their gaps are in todo/remote-desktop.md. Virtual displays
+(`internal/vdisplay`) are in on all three: Virtual-Display-Driver
+(Windows), CGVirtualDisplay (macOS), Xvfb with the desktop session
+(Linux); a worker without a screen makes one of the viewer's size on
+connect (docs/usage.md "A virtual display"). The spike
 measurements below are kept for the record (the
 spike itself is gone; its code became `internal/screen`).
 
