@@ -37,6 +37,7 @@ failing assertion.
 | `internal/updatesvc TestRunRestore` (healthcheck_test.go:149) | windows-latest (#243) | `during the restore: phase "" ok false err <nil>` |
 | `e2e TestHubProfiles` | ubuntu-latest (#243) | failed at 31 s, passed on the rerun |
 | `e2e TestRemoteDesktop` | macos-latest (#244) | `privacy mode: … is [0 0 0]`: the privacy picture all black (desktop_test.go:156) |
+| `e2e TestRemoteDesktop` | windows-latest (#277, Swift/Java only) | `after input: the square is [0 0 0]` (desktop_test.go:104) in 21.9 s, where main passes in ~5 s: the picture after the click all black |
 | `mobile.yml android` | ubuntu-latest (#245) | Maven Central answered 429 Too Many Requests (a dependency's .pom): the Gradle cache could keep them |
 
 ## Seen on Windows workers under load (cpc, several jobs at once)

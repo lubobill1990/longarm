@@ -377,10 +377,22 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
     // ---------------------------------------------------------------- the stream (a core thread)
 
     @Override public void started(long w, long h, String codecName, long displays) {
+        int oldW = width, oldH = height;
         width = (int) w;
         height = (int) h;
-        cx = width / 2f;
-        cy = height / 2f;
+        // the same desktop in other pixels (auto quality's level, a
+        // reconnect): it fills the same room, so the zoom and where it was
+        // moved stay - the pointer at the same spot of it; another display
+        // (or turned): fitted again
+        boolean same = oldW > 0 && oldH > 0 && width > 0 && height > 0
+                && Math.abs((float) oldW / oldH - (float) width / height) < 0.01f;
+        if (same) {
+            cx = cx * width / oldW;
+            cy = cy * height / oldH;
+        } else {
+            cx = width / 2f;
+            cy = height / 2f;
+        }
         stopCodec();
         try {
             MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
@@ -397,7 +409,7 @@ public class DesktopActivity extends Activity implements core.DesktopListener {
         boolean first = !shownHint;
         shownHint = true;
         ui.post(() -> {
-            zoom = 1f;
+            if (!same) zoom = 1f;
             if (pictureSeen) note.setVisibility(View.GONE); // the first picture: when its frame shows
             layout();
             if (first) hint();
