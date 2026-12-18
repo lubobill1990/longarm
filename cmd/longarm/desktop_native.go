@@ -354,7 +354,7 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 	}
 	if o.screenshot != "" {
 		keyframe := func() { send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Keyframe{Keyframe: true}}) }
-		err := screenshot(ctx, packets, recvErr, ack, keyframe, input, events, o.screenshot, vdMode != nil && vdMode.On)
+		err := screenshot(ctx, packets, recvErr, ack, keyframe, input, events, o.screenshot, vdMode != nil && vdMode.On, o.screenOff)
 		cancel()
 		if err != nil {
 			return err
@@ -475,9 +475,9 @@ func virtualOff(ctx context.Context, packets <-chan screen.VideoPacket, recvErr 
 
 // screenshot decodes the first full picture (after events, when given)
 // and saves it as a PNG.
-func screenshot(ctx context.Context, packets <-chan screen.VideoPacket, recvErr <-chan error, ack func(uint64), keyframe func(), input func(screen.InputEvent), events []screen.InputEvent, path string, waitVirtual bool) error {
+func screenshot(ctx context.Context, packets <-chan screen.VideoPacket, recvErr <-chan error, ack func(uint64), keyframe func(), input func(screen.InputEvent), events []screen.InputEvent, path string, waitVirtual, waitDark bool) error {
 	var cfg screen.VideoPacket
-	var vdOn, ready bool
+	var vdOn, darkOn, ready bool
 	var dec screen.VideoDecoder
 	defer func() {
 		if dec != nil {
@@ -520,20 +520,32 @@ func screenshot(ctx context.Context, packets <-chan screen.VideoPacket, recvErr 
 			return errors.New("the worker ended the stream before a picture came")
 		}
 		// --virtual-display: the picture is of it, so once the worker says it
-		// is on, from the next start (the capture switched to it)
-		if waitVirtual && p.Options["virtual_display"] {
+		// is on, from the next start (the capture switched to it). One the
+		// worker made by itself (no screen there) is on from the start.
+		if p.Options["virtual_display"] {
 			vdOn = true
+		}
+		// --screen-off: the picture once the monitors are off (the worker
+		// says so after it shows the virtual display), as drawn there
+		if waitDark && p.Options["screen_off"] && !darkOn {
+			darkOn = true
+			after = time.Now().Add(4 * time.Second)
+			time.AfterFunc(4100*time.Millisecond, keyframe)
+			ready = img != nil && (!waitVirtual || vdOn)
 		}
 		switch {
 		case p.Config:
-			if waitVirtual && vdOn && !ready {
+			if waitDark && !darkOn && !slices.Contains(p.Can, "screen_off") {
+				waitDark = false // it can't (no monitors of its own): the picture as it is
+			}
+			if vdOn && !ready && !waitDark {
 				// Windows draws the desktop on a new display a moment after
 				// it is up (black, then a fade in as its mode is set): the picture
 				// from 4 s on
 				after = time.Now().Add(4 * time.Second)
 				time.AfterFunc(4100*time.Millisecond, keyframe)
 			}
-			ready = !waitVirtual || vdOn
+			ready = (!waitVirtual || vdOn) && (!waitDark || darkOn)
 			cfg = p
 			img = make([]byte, p.Width*p.Height*4)
 			if dec != nil {
