@@ -298,9 +298,18 @@ final class DesktopViewController: UIViewController, CoreDesktopListenerProtocol
 
     func started(_ width: Int, height: Int, codec: String?, displays: Int) {
         DispatchQueue.main.async {
-            self.size = CGSize(width: width, height: height)
-            self.pointer = CGPoint(x: width / 2, y: height / 2)
-            self.zoom = 1
+            let old = self.size, new = CGSize(width: width, height: height)
+            self.size = new
+            if old.width > 0, old.height > 0, abs(old.width / old.height - new.width / new.height) < 0.01 {
+                // the same desktop in other pixels (auto quality's level, a
+                // reconnect): it fills the same room, so the zoom and where it
+                // was moved stay - the pointer at the same spot of it
+                self.pointer = CGPoint(x: self.pointer.x * new.width / old.width, y: self.pointer.y * new.height / old.height)
+            } else {
+                // another display (or turned): fitted again
+                self.pointer = CGPoint(x: width / 2, y: height / 2)
+                self.zoom = 1
+            }
             self.format = nil
             self.display.flush()
             if self.pictureSeen { self.note.isHidden = true } // the first: when its frame shows
