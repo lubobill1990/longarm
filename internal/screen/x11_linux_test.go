@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && !android
 
 package screen
 
@@ -153,5 +153,16 @@ func TestX11CaptureAndInput(t *testing.T) {
 	}
 	if buttons < 3 {
 		t.Errorf("%d button presses (click and two wheel notches)", buttons)
+	}
+}
+
+func TestStraightBGRA(t *testing.T) {
+	// Premultiplied half-transparent white, opaque red, transparent.
+	got := straightBGRA([]uint32{0x80808080, 0xFFFF0000, 0}, 3)
+	want := []byte{255, 255, 255, 0x80, 0, 0, 255, 255, 0, 0, 0, 0}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("straightBGRA = %v, want %v", got, want)
+		}
 	}
 }

@@ -90,9 +90,10 @@ jobs:
           fi
       - name: go vet
         run: go vet ./... ./.github/gotest
-      - name: cross-compile (vet, build, e2e test binary) for 6 targets
+      - name: cross-compile (vet, build, e2e test binary) for 7 targets
         run: |
-          for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+          # android/arm64: longarmd as adb's shell user (docs/android.md)
+          for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 android/arm64; do
             echo "::group::$t"
             export GOOS=${t%/*} GOARCH=${t#*/}
             go vet ./...

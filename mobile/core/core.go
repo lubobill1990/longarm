@@ -10,6 +10,7 @@
 package core
 
 import (
+	"errors"
 	"sync"
 
 	"longarm/internal/mobile"
@@ -48,3 +49,59 @@ func Stop() {
 
 // Version is the core's Longarm version.
 func Version() string { return version.Version }
+
+// This phone as a worker (Android; internal/mobile/phone.go): the native
+// side (PhoneWorker.java) says where longarmd is, asks for the scripts it
+// runs as the shell user and reports how they went.
+
+var errNotStarted = errors.New("the core has not started")
+
+func running() *mobile.Core {
+	mu.Lock()
+	defer mu.Unlock()
+	return core
+}
+
+// SetPhone: the app's native library dir (liblongarmd.so), package, the
+// phone's model and API level.
+func SetPhone(libDir, pkg, model string, sdk int) error {
+	c := running()
+	if c == nil {
+		return errNotStarted
+	}
+	c.SetPhone(mobile.PhoneEnv{LibDir: libDir, Package: pkg, Model: model, SDK: sdk})
+	return nil
+}
+
+// PhoneScript is the shell script of op: start, stop, leave.
+func PhoneScript(op string) (string, error) {
+	c := running()
+	if c == nil {
+		return "", errNotStarted
+	}
+	return c.PhoneScript(op)
+}
+
+// PhoneEvent reports an operation's progress (done: finished, with errText
+// on a failure).
+func PhoneEvent(op, phase, errText, output string, done bool) {
+	if c := running(); c != nil {
+		c.PhoneEvent(op, phase, errText, output, done)
+	}
+}
+
+// PhoneConf is the phone's worker settings as JSON ("{}" before the core
+// starts).
+func PhoneConf() string {
+	if c := running(); c != nil {
+		return c.PhoneConf()
+	}
+	return "{}"
+}
+
+// SetPhonePaired records whether the app is paired with wireless debugging.
+func SetPhonePaired(paired bool) {
+	if c := running(); c != nil {
+		c.SetPhonePaired(paired)
+	}
+}

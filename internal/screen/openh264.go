@@ -1,4 +1,4 @@
-//go:build linux && !noopenh264
+//go:build linux && !android && !noopenh264
 
 package screen
 

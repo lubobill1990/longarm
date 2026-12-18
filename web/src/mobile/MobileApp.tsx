@@ -12,6 +12,7 @@ import { hasNativeDesktop, mobileApi, nativeURL, sentName, type MobileHub, type 
 import { KeyBar, type KeyBarApi } from './KeyBar'
 import { MachineCard } from './MachineCard'
 import { DeskBar } from './DeskBar'
+import { PhoneBody, PhoneCard } from './Phone'
 import { terminalKeys } from './keys'
 import '../tray/tokens.css'
 import '../tray/tray.css'
@@ -24,8 +25,8 @@ import './mobile.css'
 // in the app's WebView; the desktop viewer is native (longarm-native://).
 //
 // Routes are the hash: #/ (machines), #/w/<worker>, #/w/<worker>/s/<session>,
-// #/addhub (sign in to another hub) - the phone's back gesture / button goes
-// back through them.
+// #/addhub (sign in to another hub), #/phone (this phone as a worker,
+// Android) - the phone's back gesture / button goes back through them.
 //
 // Several hubs (docs/multi-hub.md): the core shows one, the selected hub; a
 // switcher appears once there are two.
@@ -36,11 +37,13 @@ type Route =
   | { kind: 'terminal'; worker: string; session: string }
   | { kind: 'desk'; worker: string }
   | { kind: 'addhub' }
+  | { kind: 'phone' }
 
 function parseRoute(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
   if (p[0] === 'desk' && p[1]) return { kind: 'desk', worker: p[1] } // the native desktop viewer's bar (DeskBar)
   if (p[0] === 'addhub') return { kind: 'addhub' }
+  if (p[0] === 'phone') return { kind: 'phone' } // this phone as a worker (Phone.tsx)
   if (p[0] === 'w' && p[1]) return p[2] === 's' && p[3] ? { kind: 'terminal', worker: p[1], session: p[3] } : { kind: 'machine', worker: p[1] }
   return { kind: 'machines' }
 }
@@ -138,6 +141,14 @@ function Signed({ route, status, reload, theme }: { route: Route; status: Mobile
     <div className="m-app" data-route={route.kind}>
       {route.kind === 'machines' && <Machines key={st.data.hubName} status={st.data} onSignedOut={st.reload} onSwitched={st.reload} theme={theme} />}
       {route.kind === 'machine' && <Machine key={route.worker} worker={route.worker} />}
+      {route.kind === 'phone' && (
+        <>
+          <Header title="This phone" sub="as a worker" back />
+          <div className="m-body">
+            <PhoneBody />
+          </div>
+        </>
+      )}
       {kept.map((k) => (
         <Terminal key={termKey(k)} worker={k.worker} session={k.session} active={k.left === undefined} kept={kept} />
       ))}
@@ -464,6 +475,7 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
       <div className="m-body">
         <HubSwitch count={status.hubs} canAdd={status.multiHub !== false} onSwitched={onSwitched} />
         <Reconnecting since={failing} error={ms.error} to="the hub" />
+        <PhoneCard onOpen={() => go('phone')} />
         {!seen && !ms.error && <CardSkeletons label="asking the hub…" />}
         {seen && workers.length === 0 && <p className="muted">No machines of yours yet: add one from a computer (longarm worker add, or the tray).</p>}
         <div className="m-cards">

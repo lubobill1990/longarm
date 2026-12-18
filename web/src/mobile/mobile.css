@@ -694,6 +694,64 @@
   }
   & .m-app .wcard button.agent:active {
     background: var(--m-fill-down);
+  }
+
+  /* this phone as a worker (Phone.tsx): its card over the machines, its page's steps */
+  & .m-app .m-phone-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  & .m-app .m-phone-card .m-btn {
+    --btn: var(--m-fill);
+    flex: none;
+  }
+  .m-phone-text {
+    flex: 1;
+    display: grid;
+    gap: 2px;
+  }
+  .m-phone-ok {
+    color: var(--ok, #2e9d5b);
+  }
+  .m-phone-warn {
+    color: var(--warn, #c98a00);
+  }
+  .m-phone-status,
+  .m-phone-step {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .m-phone-step p {
+    margin: 0;
+  }
+  /* a field on a card: a well, as in the sheets */
+  & .m-app .m-phone-step .m-field input {
+    background: var(--m-well);
+  }
+  .m-phone-op {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .m-phone-cmd {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .m-phone-cmd code {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--m-well);
+  }
+  .m-link.danger {
+    color: var(--danger, #c0392b);
   }}
 
 @keyframes m-spin {

@@ -22,6 +22,12 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    packaging {
+        // liblongarmd.so (this phone's worker, docs/android.md) is run as a
+        // program by the shell user: it must be a file in the library dir,
+        // not inside the APK
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 repositories {
@@ -36,6 +42,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // the phone's own wireless debugging: pairing and shell-user commands (PhoneWorker, docs/android.md)
+    implementation "com.trinadhthatakula:wadb:1.0.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

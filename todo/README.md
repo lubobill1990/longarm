@@ -28,6 +28,7 @@ pull request description.
 | [security.md](security.md) | security review follow-ups that change behaviour or need a design |
 | [programs.md](programs.md) | programs driving Longarm: features, fixtures, session input (docs/programs.md) |
 | [mobile.md](mobile.md) | the phone app (docs/mobile.md) |
+| [android.md](android.md) | Android workers (docs/android.md) |
 | [macos.md](macos.md) | macOS: the tray app's updates, install.sh, icons, uninstall |
 | [lan-direct.md](lan-direct.md) | direct LAN paths: wildcard endpoints, port links (docs/usage.md "longarmd.toml") |
 | [i18n.md](i18n.md) | languages beyond the public pages (web/src/i18n) |

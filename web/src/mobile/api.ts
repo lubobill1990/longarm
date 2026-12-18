@@ -36,6 +36,44 @@ export interface SignInState {
   error?: string
 }
 
+/** An operation of this phone's worker, done by the app's native side (pair, start, stop, leave). */
+export interface PhoneOp {
+  op: string
+  phase?: string
+  error?: string
+  output?: string
+  done: boolean
+  at?: string
+}
+
+/** This phone as a worker (GET /mapi/phone; docs/android.md "The app"). */
+export interface PhoneState {
+  /** the app runs on Android (the native side spoke) */
+  android: boolean
+  /** Android 12 or later: wireless debugging from the app */
+  supported: boolean
+  sdk?: number
+  model?: string
+  suggestedName?: string
+  /** the worker's name once the phone joined a hub ("": not yet) */
+  name?: string
+  hub?: string
+  paired?: boolean
+  startAtBoot?: boolean
+  wifiOff?: boolean
+  /** a join code is ready for the next start */
+  joinPending?: boolean
+  /** longarmd answers here */
+  running?: boolean
+  /** the hub's view of the worker */
+  node?: NodeInfo
+  hubError?: string
+  op?: PhoneOp
+  /** the same from a computer */
+  adbCommand?: string
+  dataDir?: string
+}
+
 const enc = encodeURIComponent
 const sessions = (w: string) => `/local/longarm/v1/workers/${enc(w)}/sessions`
 
@@ -70,6 +108,23 @@ export const mobileApi = {
   session: (w: string, name: string) => get<LongarmSession>(`${sessions(w)}/${enc(name)}`),
   /** the name the session shows ("": its name again) - kept by the worker */
   setTitle: (w: string, name: string, title: string) => post<LongarmSession>(`${sessions(w)}/${enc(name)}/title`, { title }),
+  /** this phone as a worker */
+  phone: () => get<PhoneState>('/mapi/phone'),
+  setPhone: (s: { startAtBoot?: boolean; wifiOff?: boolean }) => put('/mapi/phone', s),
+  /** a join code of the selected hub for this phone, used by the next start */
+  phoneJoin: (name: string) => post<{ name: string; expires: string }>('/mapi/phone/join', { name }),
+}
+
+/** The native side's links (the LongarmCore plugin catches them): an object, so tests can watch it. */
+export const native = {
+  open: (url: string) => {
+    location.href = url
+  },
+}
+
+/** An operation of this phone's worker, by the app's native side (PhoneWorker.java); it reports to the core. */
+export function phoneOp(op: 'pair' | 'start' | 'stop' | 'leave') {
+  native.open(`longarm-native://phone?op=${op}`)
 }
 
 /** The native side's actions (the LongarmCore plugin catches these URLs); "" when the app has none. */

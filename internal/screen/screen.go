@@ -55,6 +55,19 @@ type Source interface {
 	Close()
 }
 
+// EncodedSource is a Source whose OS encodes the picture itself (Android's
+// screenrecord): Start takes the place of a VideoEncoder, Next waits for
+// an access unit and AU takes it; Frame is nil.
+type EncodedSource interface {
+	Source
+	// Start encodes pictures of w×h (even) at about bitrate bits/s.
+	Start(w, h, bitrate int) error
+	// AU takes the H.264 access unit (Annex B) Next got (nil: none new).
+	AU() []byte
+	// ForceKeyframe makes a key frame come next.
+	ForceKeyframe()
+}
+
 // OpenSource starts capturing display (0: the primary). The goroutine
 // that opens it must use it and close it (some OSes tie it to a thread).
 func OpenSource(display int) (Source, error) { return openSource(display) }
