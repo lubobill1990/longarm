@@ -358,6 +358,8 @@ func setMode(name string, m Mode) error {
 
 func attached() string { return attachedDisplay() }
 
+func persistent() bool { return false }
+
 // consoleAdapters: the display adapters of a virtual machine's console -
 // a screen nobody looks at (Cloud PCs and Hyper-V VMs show 1024x768 on
 // Hyper-V Video), not a monitor.

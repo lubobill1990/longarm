@@ -1280,6 +1280,9 @@ message DesktopStart {
   // "virtual_display"), gone when the viewer leaves.
   int32 screen_width = 8;
   int32 screen_height = 9;
+  // Add no virtual display for this viewer, even without a screen (it came
+  // to turn one off: longarm desktop --virtual-display off).
+  bool no_virtual_display = 10;
 }
 
 message DesktopInput {

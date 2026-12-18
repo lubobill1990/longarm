@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && (!linux || android)
 
 package vdisplay
 
@@ -9,3 +9,4 @@ func remove() error               { return ErrUnsupported }
 func supported() bool             { return false }
 func attached() string            { return "" }
 func headless() bool              { return false }
+func persistent() bool            { return false }

@@ -81,6 +81,26 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 	}
 	s.fps = min(s.fps, maxFPS)
 	s.setQuality(start.GetQuality())
+	s.display.Store(start.GetDisplay())
+	s.switchCh = make(chan struct{}, 1)
+	// A virtual display already on (the last viewer's, its agent gone before
+	// it could turn it off, or the one this viewer takes over) is this
+	// viewer's now - if it may control it (not watching only): reported
+	// on, so it can be turned off, and off when this viewer goes.
+	controls := VirtualDisplays && vdisplay.Supported() && !start.GetViewOnly()
+	if controls {
+		s.adoptVirtualDisplay()
+	}
+	defer s.leave()
+	// A machine without a screen of its own (no monitor: a VM's or a Cloud
+	// PC's console adapter only, a Mac mini with nothing plugged in; Linux
+	// with no desktop running) gets one of the viewer's size, which goes
+	// when the viewer does (as one turned on from the viewer). Before the
+	// input and the clipboard: they need it there.
+	if controls && !start.GetNoVirtualDisplay() && !s.virtualOn() && vdisplay.Headless() {
+		s.log.Info("remote desktop: no screen here: a virtual display of the viewer's", "width", start.GetScreenWidth(), "height", start.GetScreenHeight())
+		s.virtualDisplay(&pb.DesktopVirtualDisplay{On: true, Width: start.GetScreenWidth(), Height: start.GetScreenHeight()})
+	}
 	if !start.GetViewOnly() {
 		in, err := screen.NewInjector()
 		if err != nil {
@@ -103,8 +123,6 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 			}
 		}()
 	}
-	s.display.Store(start.GetDisplay())
-	s.switchCh = make(chan struct{}, 1)
 	// Speakers to capture (a machine without any - a Cloud PC nobody is
 	// connected to over RDP, say - offers no sound).
 	if c, err := screen.OpenAudioCapture(); err == nil {
@@ -112,27 +130,10 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 		s.canSound = true
 	}
 	s.canMic = screen.MicFeedAvailable()
-	// A virtual display already on (the last viewer's, its agent gone before
-	// it could turn it off, or the one this viewer takes over) is this
-	// viewer's now - if it may control it (not watching only): reported
-	// on, so it can be turned off, and off when this viewer goes.
-	controls := VirtualDisplays && vdisplay.Supported() && !start.GetViewOnly()
-	if controls {
-		s.adoptVirtualDisplay()
-	}
-	defer s.leave()
 	if o := start.GetOptions(); o != nil {
 		s.setOptions(o)
 	} else if controls {
 		s.setOptions(&pb.DesktopOptions{}) // virtual_display as it is, on or off
-	}
-	// A machine without a screen of its own (no monitor: a VM's or a Cloud
-	// PC's console adapter only, a Mac mini with nothing plugged in; Linux
-	// with no desktop running) gets one of the viewer's size, which goes
-	// when the viewer does (as one turned on from the viewer).
-	if controls && !s.virtualOn() && vdisplay.Headless() {
-		s.log.Info("remote desktop: no screen here: a virtual display of the viewer's", "width", start.GetScreenWidth(), "height", start.GetScreenHeight())
-		s.virtualDisplay(&pb.DesktopVirtualDisplay{On: true, Width: start.GetScreenWidth(), Height: start.GetScreenHeight()})
 	}
 	go func() { s.recv(ctx); cancel() }()
 	err := s.capture(ctx)
@@ -466,7 +467,11 @@ func (s *session) leave() {
 	s.vdisp = false
 	s.optMu.Unlock()
 	if vd && vdOwner.s == s {
-		s.disableOwnedLocked()
+		if vdisplay.Persistent() {
+			vdOwner.s = nil // its programs live in it: the next viewer's
+		} else {
+			s.disableOwnedLocked()
+		}
 	}
 	vdOwner.mu.Unlock()
 	s.optMu.Lock()
@@ -1002,11 +1007,26 @@ func isIDR(au []byte) bool {
 // (server.DesktopHost).
 type Host struct{ Log *slog.Logger }
 
-func (Host) Available() string { return screen.Available() }
+func (Host) Available() string { return available() }
+
+// available: screen.Available, but a machine without a screen that can
+// make one for the viewer (Serve) can be shown.
+func available() string {
+	r := screen.Available()
+	if r != "" && VirtualDisplays && vdisplay.Supported() {
+		if vdisplay.Attached() != "" {
+			return screen.Available() // one an earlier longarmd left on: taken over now, its display set
+		}
+		if vdisplay.Headless() {
+			return ""
+		}
+	}
+	return r
+}
 
 // Displays lists the displays and the codecs (DesktopDisplaysResponse).
 func (Host) Displays() *pb.DesktopDisplaysResponse {
-	out := &pb.DesktopDisplaysResponse{NativeReason: screen.Available(), Codecs: Codecs()}
+	out := &pb.DesktopDisplaysResponse{NativeReason: available(), Codecs: Codecs()}
 	if out.NativeReason != "" {
 		return out
 	}

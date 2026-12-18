@@ -88,3 +88,8 @@ func Attached() string { return attached() }
 // running at all. A viewer's session then adds a virtual display of the
 // viewer's size (internal/rdesk).
 func Headless() bool { return headless() }
+
+// Persistent: the virtual display stays when its viewer leaves (the next
+// viewer takes it over); off only when turned off. Linux: its programs
+// live in it - on Windows and macOS they move to another display.
+func Persistent() bool { return persistent() }
