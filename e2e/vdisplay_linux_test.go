@@ -110,6 +110,65 @@ func TestVirtualDisplayLinux(t *testing.T) {
 	waitFor(t, "Xvfb to go", 10*time.Second, func() bool { return len(xvfb()) == 0 })
 }
 
+// TestVirtualDisplayLinuxDesktop: the same with the machine's own desktop
+// session (no LONGARM_VDISPLAY_SESSION) - a picture with something on it
+// (not one colour) within 2 minutes, kept as LONGARM_E2E_VDISPLAY_DESKTOP's
+// value (a path). Opt-in: it starts a whole desktop.
+func TestVirtualDisplayLinuxDesktop(t *testing.T) {
+	keep := os.Getenv("LONGARM_E2E_VDISPLAY_DESKTOP")
+	if keep == "" {
+		t.Skip("LONGARM_E2E_VDISPLAY_DESKTOP=<a path for the picture> runs it")
+	}
+	if _, err := exec.LookPath("Xvfb"); err != nil {
+		t.Skip("Xvfb is not installed")
+	}
+	e := newEnv(t)
+	tmp := filepath.Join(e.root, "tmp")
+	for _, d := range []string{tmp, e.dataDir} {
+		os.MkdirAll(d, 0o700)
+	}
+	os.WriteFile(filepath.Join(e.dataDir, "longarmd.toml"), []byte("[access]\nowners = [\"alice\"]\n"), 0o600)
+	e.longarmdEnv = []string{"DISPLAY=", "XAUTHORITY=", "WAYLAND_DISPLAY=", "XDG_SESSION_TYPE=", "TMPDIR=" + tmp, "LONGARM_VDISPLAY_SESSION="}
+	e.startLongarmd()
+	defer e.longarm(e.client, "desktop", "w1", "--native", "--virtual-display", "off")
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		if r := e.longarm(e.client, "desktop", "w1", "--native", "--screenshot", keep); r.code != 0 {
+			t.Fatalf("screenshot: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+		}
+		if colours(t, keep) > 8 {
+			break
+		}
+		if time.Now().After(deadline) {
+			b, _ := os.ReadFile(filepath.Join(tmp, fmt.Sprintf("longarm-vdisplay-%d", os.Getuid()), "session.log"))
+			t.Fatalf("the desktop did not show in 2 minutes (%s); session.log:\n%s", keep, b)
+		}
+		time.Sleep(5 * time.Second)
+	}
+	t.Logf("the desktop: %s", keep)
+}
+
+// colours counts the distinct colours of a coarse grid over a picture.
+func colours(t *testing.T, path string) int {
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	img, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := img.Bounds()
+	seen := map[[3]int]bool{}
+	for y := b.Min.Y; y < b.Max.Y; y += 16 {
+		for x := b.Min.X; x < b.Max.X; x += 16 {
+			seen[rgbAt(img, image.Pt(x, y))] = true
+		}
+	}
+	return len(seen)
+}
+
 // patternIn looks at a screenshot of the pattern helper's picture (filling
 // the screen): its size, whether the quadrants show and the square is
 // clicked (yellow).
