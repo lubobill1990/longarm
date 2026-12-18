@@ -28,6 +28,14 @@ over a socket. Also missing: the clipboard, sound, a second display
 (`--display-id`), and the virtual mouse's precise right-click (the right
 button is Back).
 
+## The app's flow has no scripted test
+
+Pairing, join and start, stop, restart, start at boot and remove were run
+by hand on an emulator (docs/android.md "Tests"). A script could drive
+them as that run did - uiautomator for Settings and the notification's
+reply, taps on the page, `run-as` to read phone.json - against an x86_64
+emulator image in CI (KVM runners).
+
 ## A recording restarts every 3 minutes
 
 `screenrecord` stops after 180 s (Android 13's maximum); the source

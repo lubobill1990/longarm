@@ -98,23 +98,32 @@ var touchDescriptor = []byte{
 }
 
 // natural turns display coordinates (the screen as it is turned now) into
-// the unturned screen's, and gives its size: an external touchscreen
-// covers the screen as it is not turned.
+// the panel's, and gives the panel's size: an external touchscreen covers
+// the panel, unturned and at its own resolution. A display set smaller
+// than the panel is shown on it scaled and centred.
 func natural(d androidDisplay, x, y int) (nx, ny, nw, nh int) {
 	x, y = min(max(x, 0), d.w-1), min(max(y, 0), d.h-1)
-	nw, nh = d.w, d.h
+	lw, lh := d.w, d.h // the display, unturned
 	if d.rot%2 == 1 {
-		nw, nh = d.h, d.w
+		lw, lh = d.h, d.w
 	}
 	switch d.rot {
 	case 1:
-		return nw - 1 - y, x, nw, nh
+		nx, ny = lw-1-y, x
 	case 2:
-		return nw - 1 - x, nh - 1 - y, nw, nh
+		nx, ny = lw-1-x, lh-1-y
 	case 3:
-		return y, nh - 1 - x, nw, nh
+		nx, ny = y, lh-1-x
+	default:
+		nx, ny = x, y
 	}
-	return x, y, nw, nh
+	pw, ph := d.pw, d.ph
+	if pw <= 0 || ph <= 0 || (pw == lw && ph == lh) {
+		return nx, ny, lw, lh
+	}
+	s := min(float64(pw)/float64(lw), float64(ph)/float64(lh))
+	ox, oy := (float64(pw)-float64(lw)*s)/2, (float64(ph)-float64(lh)*s)/2
+	return int(float64(nx)*s + ox + 0.5), int(float64(ny)*s + oy + 0.5), pw, ph
 }
 
 // finger touches (down) or leaves the screen at display coordinates.

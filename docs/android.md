@@ -54,10 +54,19 @@ The first start also grants the app `WRITE_SECURE_SETTINGS` (a
 development permission the shell user may grant), so from then on the app
 turns wireless debugging on for an operation itself, and off after if you
 want it off (the worker keeps running: it is detached). That makes
-**Start when the phone starts** possible (a restart ends the worker; the
-boot receiver starts it again). Stop, Restart and Remove (`longarmd leave
---purge`, longarmd stopped first) go the same way. The phone must be on
-Wi-Fi for wireless debugging. The native side is
+**Start when the phone starts** possible: a restart ends the worker, and
+the boot receiver schedules a job (`StartJob`) that runs once the phone
+is on Wi-Fi - a receiver gets 60 s, too little to wait for Wi-Fi. Stop,
+Restart and Remove (`longarmd leave --purge`, longarmd stopped first) go
+the same way. The phone must be on Wi-Fi for wireless debugging; tick
+"Always allow on this network" when Android asks, or it asks again each
+time the app turns wireless debugging on.
+
+Turned off and on, adbd listens on a new port, but mDNS keeps naming the
+old one for minutes (the same service name; WADB reports a name once).
+When the named port refuses, the app tries the loopback ports that
+listen in Linux's ephemeral range (adbd binds one of those; WADB checks
+it is the local adbd) - a second or two. The native side is
 `mobile/app/android/.../PhoneWorker.java` ([WADB](https://github.com/trinadhthatakula/WADB):
 pairing with SPAKE2, TLS to adbd); it reports each step to the core
 (`core.PhoneEvent`), which the page asks (`GET /mapi/phone`).
@@ -98,6 +107,9 @@ longarm desktop pixel7            # its screen; --screenshot shot.png for a pict
 - **The remote desktop** (docs/remote-desktop.md, "Android"): H.264 from
   `screenrecord`, a uhid touchscreen, keys through `input`. ASCII text
   only (`input text`); the right mouse button is Back, the middle Home.
+  The touchscreen covers the panel: a display set smaller than the panel
+  (`wm size`, a phone's "screen resolution" setting) is mapped onto it
+  scaled and centred, as Android shows it.
 - **No OpenH264** (it is the Linux software encoder, loaded with purego,
   which needs cgo on Android): the phone's encoder does it.
 
@@ -110,5 +122,12 @@ installed, the remote desktop's picture against the phone's own
 screenshot, input, and the phone's own screen test
 (internal/screen/screen_android_test.go: where touches land, the phone
 turned). `LONGARM_TEST_ROTATE_ACTIVITY` names an activity that turns
-where Settings does not (MIUI's). CI cross-compiles android/arm64 but
-has no phone.
+where Settings does not (MIUI's). An x86_64 emulator works too, with
+`ANDROID_NDK_HOME` set (Go links android/amd64 with the NDK's clang).
+CI cross-compiles android/arm64 but has no phone.
+
+The app's flow (pair, join and start, stop, restart, start at boot,
+remove) was run by hand on an API 35 emulator and has no scripted test
+yet (todo/android.md). An emulator APK needs `liblongarmd.so` for x86_64
+in `jniLibs/x86_64` (CGO_ENABLED=1, the NDK's clang); mobile.yml builds
+arm64 only.

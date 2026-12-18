@@ -1,59 +1,43 @@
 package dev.longarm.app;
 
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-
-import org.json.JSONObject;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.os.Build;
 
 /**
  * "Start when the phone starts" (docs/android.md): after a restart longarmd
  * is gone with the shell user's processes, and wireless debugging is off.
- * With the setting on - and the permission to turn wireless debugging on,
- * which the first start granted - this starts the core and the worker
- * (PhoneWorker), as the app's Start does. Wi-Fi may come a little after
- * the boot: a failed start is tried again a few times.
+ * With the permission to turn wireless debugging on (the first start
+ * granted it) this schedules StartJob: it runs once the phone is on Wi-Fi
+ * (wireless debugging needs it), which may be a while after the boot, and
+ * has the minutes a receiver does not (Android ends one after 60 s).
+ * StartJob checks the setting itself.
  */
 public class BootReceiver extends BroadcastReceiver {
+    static final int JOB = 7701;
+
     @Override
     public void onReceive(Context ctx, Intent intent) {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
         Context app = ctx.getApplicationContext();
-        if (!PhoneWorker.canSwitchWifiDebugging(app)) return;
-        PendingResult pending = goAsync();
-        new Thread(() -> {
-            try {
-                core.Core.start(app.getFilesDir().getAbsolutePath());
-                PhoneWorker.describe(app);
-                JSONObject conf = new JSONObject(core.Core.phoneConf());
-                if (!conf.optBoolean("startAtBoot") || conf.optString("name").isEmpty()) return;
-                for (int i = 0; i < 4; i++) {
-                    if (startOnce(app)) return;
-                    Thread.sleep(10_000);
-                }
-            } catch (Exception ignored) {
-                // the next time the app opens, it says what is wrong
-            } finally {
-                pending.finish();
-            }
-        }).start();
-    }
-
-    /** One start, waited for; whether longarmd runs. */
-    private static boolean startOnce(Context app) throws InterruptedException {
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        if (!PhoneWorker.run(app, "start", done::countDown)) return false; // another operation is under way
-        done.await();
-        return running();
-    }
-
-    /** longarmd answers on its port. */
-    private static boolean running() {
-        try (java.net.Socket s = new java.net.Socket()) {
-            s.connect(new java.net.InetSocketAddress("127.0.0.1", 7701), 500);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+        // (the permission comes only from a start through wireless debugging: Android 12+)
+        if (Build.VERSION.SDK_INT < 31 || !PhoneWorker.canSwitchWifiDebugging(app)) return;
+        // Wi-Fi, which wireless debugging needs - not an internet connection the
+        // phone validated (NETWORK_TYPE_UNMETERED would wait for that)
+        NetworkRequest wifi = new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build();
+        JobInfo job = new JobInfo.Builder(JOB, new ComponentName(app, StartJob.class))
+                .setRequiredNetwork(wifi)
+                .setBackoffCriteria(30_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .build();
+        app.getSystemService(JobScheduler.class).schedule(job);
     }
 }

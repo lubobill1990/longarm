@@ -25,9 +25,10 @@ import com.trinadhthatakula.wadb.WadbShellResult;
 import org.json.JSONObject;
 
 import java.io.Closeable;
-import java.util.concurrent.CountDownLatch;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import kotlin.Unit;
 
@@ -86,7 +87,11 @@ final class PhoneWorker {
         }
         Context ctx = a.getApplicationContext();
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            // the code comes through a notification: ask first, and stay here - Settings
+            // opened now would hide the question
             a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+            done("pair", "Allow Longarm's notifications (the pairing code goes in one), then tap Pair again", null);
+            return;
         }
         channel(ctx);
         event("pair", "Turn on Wireless debugging, tap \"Pair device with pairing code\" and keep the code showing");
@@ -142,7 +147,7 @@ final class PhoneWorker {
         PendingIntent pi = PendingIntent.getBroadcast(ctx, 0, reply, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
         NotificationCompat.Action act = new NotificationCompat.Action.Builder(0, "Enter pairing code", pi).addRemoteInput(input).build();
         NotificationCompat.Builder n = new NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_pair)
                 .setContentTitle("Pair Longarm with wireless debugging")
                 .setContentText(note != null ? note : "Enter the six-digit code Android shows")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -225,19 +230,19 @@ final class PhoneWorker {
         }
         try {
             event(op, "Looking for wireless debugging");
-            int port = connectionPort(ctx, 15);
-            if (port <= 0) {
+            WadbSession session = connect(ctx, op);
+            if (session == null) {
                 throw new Failure(wasOn || mine
                         ? "Wireless debugging did not answer: is the phone on Wi-Fi?"
                         : "Turn on Wireless debugging (Developer options) and try again: the phone must be on Wi-Fi", null);
             }
             event(op, "Running as the shell user");
             WadbShellResult r;
-            try (WadbSession s = Wadb.connect(port, IDENTITY)) {
+            try (WadbSession s = session) {
                 r = s.shell(script, 60_000);
             } catch (Exception e) {
                 String why = e.getMessage() == null ? e.toString() : e.getMessage();
-                throw new Failure("Could not connect to wireless debugging (" + why + "): pair again if it was forgotten", null);
+                throw new Failure("Lost wireless debugging (" + why + ")", null);
             }
             if (r.getExitCode() != 0) {
                 String err = r.getStderr().trim();
@@ -260,39 +265,99 @@ final class PhoneWorker {
         }
     }
 
-    /** The local adbd's TLS port, discovered within secs (0: none). */
-    private static int connectionPort(Context ctx, int secs) {
-        CountDownLatch found = new CountDownLatch(1);
-        AtomicInteger port = new AtomicInteger();
+    /**
+     * A session with the local adbd (null: wireless debugging did not show up).
+     * Turned off and on again, adbd listens on a new port while mDNS keeps
+     * naming the last one (the same service name: WADB's discovery reports a
+     * name once). Each port mDNS names is tried once; when all were refused,
+     * the listening loopback ports are (listening).
+     */
+    private static WadbSession connect(Context ctx, String op) throws Failure {
+        LinkedBlockingQueue<Integer> ports = new LinkedBlockingQueue<>();
         Closeable[] d = new Closeable[1];
         main.post(() -> {
             try {
                 d[0] = Wadb.discoverConnectionPort(ctx, p -> {
-                    if (p != null && p > 0) {
-                        port.set(p);
-                        found.countDown();
-                    }
+                    if (p != null && p > 0) ports.offer(p);
                     return Unit.INSTANCE;
                 }, err -> {
-                    found.countDown();
+                    ports.offer(-1);
                     return Unit.INSTANCE;
                 });
             } catch (Exception e) {
-                found.countDown();
+                ports.offer(-1);
             }
         });
+        long start = System.currentTimeMillis();
+        Set<Integer> tried = new HashSet<>();
+        Exception last = null;
         try {
-            found.await(secs, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-        }
-        main.post(() -> {
-            if (d[0] != null) {
+            while (true) {
+                long left = (last == null ? 15_000 : 3_000) - (System.currentTimeMillis() - start);
+                Integer port = left > 0 ? ports.poll(left, TimeUnit.MILLISECONDS) : null;
+                if (port == null || port < 0) break;
+                if (!tried.add(port)) continue;
                 try {
-                    d[0].close();
-                } catch (Exception ignored) {
+                    return Wadb.connect(port, IDENTITY);
+                } catch (Exception e) {
+                    last = e;
+                    event(op, "Waiting for wireless debugging's new port");
                 }
             }
-        });
-        return port.get();
+        } catch (InterruptedException ignored) {
+        } finally {
+            main.post(() -> {
+                if (d[0] != null) {
+                    try {
+                        d[0].close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+        if (last == null) return null;
+        // mDNS named only ports that are gone: find adbd's among the loopback
+        // ports that listen (WADB checks it is talking to the local adbd)
+        event(op, "Looking for wireless debugging's port");
+        for (int port : listening(32768, 61000)) {
+            if (tried.contains(port)) continue;
+            try {
+                return Wadb.connect(port, IDENTITY, 3_000);
+            } catch (Exception e) {
+                // another program's port
+            }
+        }
+        String why = last.getMessage() == null ? last.toString() : last.getMessage();
+        throw new Failure("Could not connect to wireless debugging (" + why + "): pair again if it was forgotten", null);
+    }
+
+    /**
+     * The ports in [from, to) that accept a connection on 127.0.0.1 - adbd's
+     * TLS port is an ephemeral one (Linux's range). A refused connection on
+     * loopback is immediate: the whole range takes a second or two.
+     */
+    static java.util.List<Integer> listening(int from, int to) {
+        java.util.List<Integer> open = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(32);
+        java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger(from);
+        for (int i = 0; i < 32; i++) {
+            pool.execute(() -> {
+                for (int p = next.getAndIncrement(); p < to; p = next.getAndIncrement()) {
+                    try (java.net.Socket s = new java.net.Socket()) {
+                        s.connect(new java.net.InetSocketAddress("127.0.0.1", p), 200);
+                        open.add(p);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(30, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        java.util.List<Integer> out = new java.util.ArrayList<>(open);
+        java.util.Collections.sort(out);
+        return out;
     }
 }

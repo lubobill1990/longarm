@@ -42,13 +42,22 @@ func TestAndroidWorker(t *testing.T) {
 		}
 		return out
 	}
-	if abi := strings.TrimSpace(mustADB("shell", "getprop", "ro.product.cpu.abi")); abi != "arm64-v8a" {
-		t.Skipf("the phone is %s, not arm64-v8a", abi)
-	}
-
-	// The phone's binaries: longarmd, and the screen package's test.
-	dir := t.TempDir()
+	// The phone's binaries: longarmd, and the screen package's test. An
+	// x86_64 emulator's need cgo (Go links android/amd64 externally): the
+	// NDK's clang, ANDROID_NDK_HOME.
 	goEnv := append(os.Environ(), "GOOS=android", "GOARCH=arm64", "CGO_ENABLED=0")
+	switch abi := strings.TrimSpace(mustADB("shell", "getprop", "ro.product.cpu.abi")); abi {
+	case "arm64-v8a":
+	case "x86_64":
+		cc, err := ndkClang("x86_64-linux-android24-clang")
+		if err != nil {
+			t.Skipf("an x86_64 emulator: %v", err)
+		}
+		goEnv = append(os.Environ(), "GOOS=android", "GOARCH=amd64", "CGO_ENABLED=1", "CC="+cc)
+	default:
+		t.Skipf("the phone is %s", abi)
+	}
+	dir := t.TempDir()
 	for _, b := range [][]string{
 		{"build", "-o", filepath.Join(dir, "longarmd"), "../cmd/longarmd"},
 		{"test", "-c", "-o", filepath.Join(dir, "screen.test"), "../internal/screen"},
@@ -103,7 +112,11 @@ func TestAndroidWorker(t *testing.T) {
 	if out := e.mustLongarm(e.client, "exec", "w1", "--", "id", "-u"); strings.TrimSpace(out) != "2000" {
 		t.Errorf("exec id -u: %q, want 2000 (shell)", out)
 	}
-	apkPath := strings.TrimSpace(strings.TrimPrefix(strings.SplitN(mustADB("shell", "pm", "path", "com.android.shell"), "\n", 2)[0], "package:"))
+	// an app the phone has (a user's: system ones can't be reinstalled), of one APK
+	apkPath := strings.TrimSpace(mustADB("shell", `for p in $(pm list packages -3 | cut -d: -f2); do [ "$(pm path $p | wc -l)" = 1 ] && { pm path $p | cut -d: -f2; break; }; done`))
+	if apkPath == "" {
+		t.Fatal("no user-installed app of one APK on the phone to install again")
+	}
 	apk := filepath.Join(dir, "shell.apk")
 	mustADB("pull", apkPath, apk)
 	e.mustLongarm(e.client, "put", apk, "w1:"+remote+"/shell.apk")
@@ -147,9 +160,10 @@ func TestAndroidWorker(t *testing.T) {
 		t.Fatalf("input: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	recent := mustADB("shell", "dumpsys input")
-	for _, want := range []string{"MotionEvent(action=DOWN)", "MotionEvent(action=UP)", "KeyEvent(action=DOWN)"} {
-		if !regexp.MustCompile(regexp.QuoteMeta(want) + `, age=\d{1,4}ms`).MatchString(recent) {
-			t.Errorf("Android did not dispatch %s lately", want)
+	// (Android 15 lists only the kind: "MotionEvent, age=...")
+	for _, want := range [][2]string{{"MotionEvent", "DOWN"}, {"MotionEvent", "UP"}, {"KeyEvent", "DOWN"}} {
+		if !regexp.MustCompile(want[0] + `(?:\(action=` + want[1] + `\))?, age=\d{1,4}ms`).MatchString(recent) {
+			t.Errorf("Android did not dispatch a %s (%s) lately", want[0], want[1])
 		}
 	}
 	if after := focus(); after != before {
@@ -171,6 +185,21 @@ func TestAndroidWorker(t *testing.T) {
 	if err != nil || !strings.Contains(out, "--- PASS: TestAndroidCaptureAndInput") {
 		t.Errorf("the phone's screen test: %v\n%s", err, out)
 	}
+}
+
+// ndkClang is the NDK's clang named so (ANDROID_NDK_HOME).
+func ndkClang(name string) (string, error) {
+	ndk := os.Getenv("ANDROID_NDK_HOME")
+	if ndk == "" {
+		return "", fmt.Errorf("no ANDROID_NDK_HOME (the NDK's clang builds for it)")
+	}
+	matches, _ := filepath.Glob(filepath.Join(ndk, "toolchains", "llvm", "prebuilt", "*", "bin", name+"*"))
+	for _, m := range matches {
+		if base := filepath.Base(m); base == name || base == name+".cmd" {
+			return m, nil
+		}
+	}
+	return "", fmt.Errorf("no %s in %s", name, ndk)
 }
 
 // meanDiff is the mean absolute difference of two pictures of the same

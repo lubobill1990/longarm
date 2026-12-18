@@ -228,7 +228,7 @@ attach to their terminal sessions, see and use their desktops. TestFlight
 | 1. MVP | the app shell, machines, terminal with a key bar (Esc, Tab, Ctrl, Alt, arrows); TestFlight, APK | done (2026-11-28): machine cards with metrics, sessions, new terminal / Claude Code / Copilot CLI, the terminal with the key bar; TestFlight from main |
 | 2. Desktop | the native viewer: touch modes (trackpad, direct), zoom, keyboard, options; mobile data: lower fps and bitrate | trackpad, zoom, keyboard, Esc / Win / Ctrl+Alt+Del done (2026-11-28; Android emulator end to end, iOS builds in CI); the rest: todo/mobile.md |
 | 3. Polish | Face ID / fingerprint lock, notifications (APNs/FCM through the hub), sound | |
-| This phone | an Android phone as a worker: pair with its own wireless debugging, join and start longarmd as the shell user, start at boot (docs/android.md "The app") | the page and the core's API (2026-12-18); the native side waits for its pairing library |
+| This phone | an Android phone as a worker: pair with its own wireless debugging, join and start longarmd as the shell user, start at boot (docs/android.md "The app") | done (2026-12-18): the page, the core's API and the native side (WADB); the whole flow by hand on an API 35 emulator, the worker and its screen on a Mi 10S |
 
 ## TestFlight
 

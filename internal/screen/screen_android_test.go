@@ -17,13 +17,15 @@ import (
 // presses Home and taps the status bar.
 
 // dispatched says whether Android's input dispatcher handled an event like
-// want (e.g. "MotionEvent(action=DOWN)") in the last 3 s.
+// want (e.g. "MotionEvent(action=DOWN)") in the last 3 s. Android 15 lists
+// only the kind ("MotionEvent, age=..."): that counts too.
 func dispatched(t *testing.T, want string) bool {
 	out, err := exec.Command("dumpsys", "input").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(regexp.QuoteMeta(want) + `, age=(\d+)ms`)
+	kind, action, _ := strings.Cut(want, "(")
+	re := regexp.MustCompile(regexp.QuoteMeta(kind) + `(?:\(` + regexp.QuoteMeta(strings.TrimSuffix(action, ")")) + `\))?, age=(\d+)ms`)
 	for _, m := range re.FindAllSubmatch(out, -1) {
 		if age, _ := strconv.Atoi(string(m[1])); age < 3000 {
 			return true
@@ -125,8 +127,10 @@ func TestAndroidCaptureAndInput(t *testing.T) {
 	in.Move(200, 1200)
 	in.Button(ButtonLeft, true)
 	in.Move(260, 1000)
-	if x, y, ok := cooked(t); !ok || abs(x-260) > 2 || abs(y-1000) > 2 {
-		t.Errorf("dragged to %.0f,%.0f (%v), want 260,1000", x, y, ok)
+	d, _ := currentDisplay(0)
+	wx, wy, _, _ := natural(d, 260, 1000) // the panel's
+	if x, y, ok := cooked(t); !ok || abs(x-float64(wx)) > 2 || abs(y-float64(wy)) > 2 {
+		t.Errorf("dragged to %.0f,%.0f (%v), want %d,%d (260,1000 on the display)", x, y, ok, wx, wy)
 	}
 	in.Button(ButtonLeft, false)
 	time.Sleep(200 * time.Millisecond)
@@ -236,7 +240,7 @@ func touchAt(t *testing.T, in Injector, x, y int) {
 	}
 	gx, gy, ok := cooked(t)
 	in.Button(ButtonLeft, false)
-	// The reader has it on the unturned screen.
+	// The reader has it on the panel: unturned, at the panel's resolution.
 	d, _ := currentDisplay(0)
 	nx, ny, _, _ := natural(d, x, y)
 	if !ok || abs(gx-float64(nx)) > 2 || abs(gy-float64(ny)) > 2 {

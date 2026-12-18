@@ -33,14 +33,17 @@ func available() string {
 }
 
 // androidDisplay is the screen as the phone shows it now: its size in the
-// current rotation and the rotation (0-3, quarter turns).
-type androidDisplay struct{ w, h, rot int }
+// current rotation, the rotation (0-3, quarter turns), and the panel's own
+// size (unturned): larger when the display size is set lower (wm size, a
+// "screen resolution" setting).
+type androidDisplay struct{ w, h, rot, pw, ph int }
 
 var (
 	dispMu   sync.Mutex
 	dispLast androidDisplay
 	dispAt   time.Time
 	curRe    = regexp.MustCompile(`cur=(\d+)x(\d+)`)
+	initRe   = regexp.MustCompile(`init=(\d+)x(\d+)`)
 	rotRe    = regexp.MustCompile(`mRotation=(\d)`)
 )
 
@@ -65,6 +68,10 @@ func currentDisplay(maxAge time.Duration) (androidDisplay, error) {
 	d.h, _ = strconv.Atoi(string(m[2]))
 	if r := rotRe.FindSubmatch(out); r != nil {
 		d.rot = int(r[1][0] - '0')
+	}
+	if i := initRe.FindSubmatch(out); i != nil {
+		d.pw, _ = strconv.Atoi(string(i[1]))
+		d.ph, _ = strconv.Atoi(string(i[2]))
 	}
 	dispLast, dispAt = d, time.Now()
 	return d, nil
