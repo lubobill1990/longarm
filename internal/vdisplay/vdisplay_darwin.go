@@ -38,3 +38,5 @@ func attached() string {
 func headless() bool { return screen.MacHeadless() }
 
 func persistent() bool { return false }
+
+func sole(bool) error { return nil } // alone, it is the main display

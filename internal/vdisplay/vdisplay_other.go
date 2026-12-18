@@ -10,3 +10,4 @@ func supported() bool             { return false }
 func attached() string            { return "" }
 func headless() bool              { return false }
 func persistent() bool            { return false }
+func sole(bool) error             { return nil }

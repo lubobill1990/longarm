@@ -100,6 +100,15 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 	if controls && !start.GetNoVirtualDisplay() && !s.virtualOn() && vdisplay.Headless() {
 		s.log.Info("remote desktop: no screen here: a virtual display of the viewer's", "width", start.GetScreenWidth(), "height", start.GetScreenHeight())
 		s.virtualDisplay(&pb.DesktopVirtualDisplay{On: true, Width: start.GetScreenWidth(), Height: start.GetScreenHeight()})
+		// the only display while this viewer is here: the console's windows
+		// and taskbar move to it (put back when it goes: vdisplay.Disable)
+		if name := vdisplay.Attached(); name != "" && s.virtualOn() {
+			if err := vdisplay.Sole(true); err != nil {
+				s.log.Info("remote desktop: the virtual display alone", "err", err)
+			} else {
+				s.showDisplay(name)
+			}
+		}
 	}
 	if !start.GetViewOnly() {
 		in, err := screen.NewInjector()
@@ -441,7 +450,13 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 	}
 	s.vdisp = true
 	s.optMu.Unlock()
-	// show it once the capture lists it
+	s.showDisplay(name)
+	s.setOptions(&pb.DesktopOptions{})
+}
+
+// showDisplay shows the display named so once the capture lists it (a few
+// seconds at most).
+func (s *session) showDisplay(name string) {
 	for i := 0; i < 20; i++ {
 		ds, _ := screen.Displays()
 		if idx := slices.IndexFunc(ds, func(d screen.Display) bool { return strings.EqualFold(d.Name, name) }); idx >= 0 {
@@ -451,7 +466,6 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 		time.Sleep(250 * time.Millisecond)
 	}
 	signal(s.switchCh)
-	s.setOptions(&pb.DesktopOptions{})
 }
 
 // leave: the viewer went - privacy mode ends, the virtual display it owns

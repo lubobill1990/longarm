@@ -130,6 +130,8 @@ func remove() error { return disable() }
 
 func persistent() bool { return true }
 
+func sole(bool) error { return nil } // Xvfb is the whole screen
+
 // startLocked starts Xvfb at m and the desktop session in it.
 func startLocked(m Mode) error {
 	dir := stateDir()
