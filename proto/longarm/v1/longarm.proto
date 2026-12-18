@@ -1275,6 +1275,11 @@ message DesktopStart {
   bool view_only = 5; // input is refused
   DesktopOptions options = 6; // the options to start with
   DesktopQuality quality = 7; // the quality to start with (over max_fps, bitrate_kbps)
+  // The viewer's screen, physical pixels (0: not said): a worker without a
+  // screen of its own adds a virtual display of this size (can
+  // "virtual_display"), gone when the viewer leaves.
+  int32 screen_width = 8;
+  int32 screen_height = 9;
 }
 
 message DesktopInput {

@@ -126,6 +126,14 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 	} else if controls {
 		s.setOptions(&pb.DesktopOptions{}) // virtual_display as it is, on or off
 	}
+	// A machine without a screen of its own (no monitor: a VM's or a Cloud
+	// PC's console adapter only, a Mac mini with nothing plugged in; Linux
+	// with no desktop running) gets one of the viewer's size, which goes
+	// when the viewer does (as one turned on from the viewer).
+	if controls && !s.virtualOn() && vdisplay.Headless() {
+		s.log.Info("remote desktop: no screen here: a virtual display of the viewer's", "width", start.GetScreenWidth(), "height", start.GetScreenHeight())
+		s.virtualDisplay(&pb.DesktopVirtualDisplay{On: true, Width: start.GetScreenWidth(), Height: start.GetScreenHeight()})
+	}
 	go func() { s.recv(ctx); cancel() }()
 	err := s.capture(ctx)
 	if ctx.Err() != nil {
@@ -353,6 +361,13 @@ func (s *session) adoptVirtualDisplay() {
 	s.optMu.Lock()
 	s.vdisp = true
 	s.optMu.Unlock()
+}
+
+// virtualOn: a virtual display is on for this session.
+func (s *session) virtualOn() bool {
+	s.optMu.Lock()
+	defer s.optMu.Unlock()
+	return s.vdisp
 }
 
 // disableOwnedLocked turns the virtual display off if s owns it (or nobody

@@ -82,3 +82,9 @@ func clamp(m Mode) Mode {
 // viewer's that ended without turning it off: its agent ended) takes it
 // over, so it can be turned off, and goes with it.
 func Attached() string { return attached() }
+
+// Headless: this machine has no screen of its own worth showing - no
+// monitor (only a virtual machine's console adapter), or no desktop
+// running at all. A viewer's session then adds a virtual display of the
+// viewer's size (internal/rdesk).
+func Headless() bool { return headless() }

@@ -8,3 +8,4 @@ func disable() error              { return ErrUnsupported }
 func remove() error               { return ErrUnsupported }
 func supported() bool             { return false }
 func attached() string            { return "" }
+func headless() bool              { return false }

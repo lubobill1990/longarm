@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -356,3 +357,28 @@ func setMode(name string, m Mode) error {
 }
 
 func attached() string { return attachedDisplay() }
+
+// consoleAdapters: the display adapters of a virtual machine's console -
+// a screen nobody looks at (Cloud PCs and Hyper-V VMs show 1024x768 on
+// Hyper-V Video), not a monitor.
+var consoleAdapters = []string{
+	"Microsoft Hyper-V Video", "Microsoft Basic Display Adapter", "Microsoft Remote Display Adapter",
+	"VMware SVGA 3D", "VirtualBox Graphics Adapter", "Red Hat QXL controller",
+}
+
+// headless: no display on the desktop but a console adapter's (or the
+// virtual display's own).
+func headless() bool {
+	const attachedToDesktop = 0x1
+	for i := uint32(0); ; i++ {
+		var dd displayDevice
+		dd.Cb = uint32(unsafe.Sizeof(dd))
+		if r, _, _ := procEnumDisplayDevicesW.Call(0, uintptr(i), uintptr(unsafe.Pointer(&dd)), 0); r == 0 {
+			return true
+		}
+		adapter := windows.UTF16ToString(dd.DeviceString[:])
+		if dd.StateFlags&attachedToDesktop != 0 && adapter != adapterName && !slices.Contains(consoleAdapters, adapter) {
+			return false
+		}
+	}
+}

@@ -109,10 +109,14 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 		return usagef("--quality: %v", err)
 	}
 	preset := o.quality // the quality asked for last (a new stream starts with it)
+	// this screen: a worker without one of its own shows a virtual display
+	// of its size
+	sw, sh := screen.LocalScreenSize()
 	startMsg := func() *pb.DesktopClientMessage {
 		optMu.Lock()
 		defer optMu.Unlock()
-		start := &pb.DesktopStart{Display: int32(o.display), Codecs: codecs, MaxFps: int32(fps), ViewOnly: o.viewOnly, Options: inForce}
+		start := &pb.DesktopStart{Display: int32(o.display), Codecs: codecs, MaxFps: int32(fps), ViewOnly: o.viewOnly, Options: inForce,
+			ScreenWidth: int32(sw), ScreenHeight: int32(sh)}
 		if preset != "" {
 			start.Quality = &pb.DesktopQuality{Preset: preset}
 		}
