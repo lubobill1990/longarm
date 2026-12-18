@@ -51,19 +51,23 @@ type desktopStore struct {
 type desktopViewer struct {
 	Privacy     *bool `json:"privacy,omitempty"`
 	LockOnLeave *bool `json:"lock_on_leave,omitempty"`
+	ScreenOff   *bool `json:"screen_off,omitempty"`
 }
 
-// withSavedViewer fills o's privacy and lock-on-leave from what worker
-// last had, where no flag set them (privacyFlag, lockFlag: given on the
-// command line). A screenshot, --input or view-only run takes none: a
-// remembered lock-on-leave would lock the worker after every scripted
-// picture, or after merely watching it.
-func withSavedViewer(o nativeOpts, v desktopViewer, privacyFlag, lockFlag bool) nativeOpts {
+// withSavedViewer fills o's privacy, lock-on-leave and screen off from
+// what worker last had, where no flag set them (privacyFlag, lockFlag,
+// darkFlag: given on the command line). A screenshot, --input or
+// view-only run takes none: a remembered lock-on-leave would lock the
+// worker after every scripted picture, or after merely watching it.
+func withSavedViewer(o nativeOpts, v desktopViewer, privacyFlag, lockFlag, darkFlag bool) nativeOpts {
 	if o.screenshot != "" || o.input != "" || o.viewOnly {
 		return o
 	}
 	if !privacyFlag && v.Privacy != nil {
 		o.privacy = *v.Privacy
+	}
+	if !darkFlag && v.ScreenOff != nil {
+		o.screenOff = *v.ScreenOff
 	}
 	if !lockFlag && v.LockOnLeave != nil {
 		o.lockLeave = *v.LockOnLeave
@@ -85,13 +89,16 @@ func supportedPrivacy(o *pb.DesktopOptions, can []string) *pb.DesktopOptions {
 	if slices.Contains(can, "lock_on_leave") {
 		out.LockOnLeave = o.LockOnLeave
 	}
+	if slices.Contains(can, "screen_off") {
+		out.ScreenOff = o.ScreenOff
+	}
 	return out
 }
 
 // rememberViewer saves the privacy options the worker reports in force
 // (nil fields: not reported, kept).
 func rememberViewer(worker string, o *pb.DesktopOptions) {
-	if o == nil || (o.Privacy == nil && o.LockOnLeave == nil) {
+	if o == nil || (o.Privacy == nil && o.LockOnLeave == nil && o.ScreenOff == nil) {
 		return
 	}
 	st := loadDesktopStore()
@@ -102,6 +109,9 @@ func rememberViewer(worker string, o *pb.DesktopOptions) {
 	}
 	if o.LockOnLeave != nil && (v.LockOnLeave == nil || *v.LockOnLeave != *o.LockOnLeave) {
 		v.LockOnLeave, changed = proto.Bool(*o.LockOnLeave), true
+	}
+	if o.ScreenOff != nil && (v.ScreenOff == nil || *v.ScreenOff != *o.ScreenOff) {
+		v.ScreenOff, changed = proto.Bool(*o.ScreenOff), true
 	}
 	if !changed {
 		return
@@ -220,9 +230,9 @@ that needs an admin certificate (the port is the system's, not yours).
 			if !rdp && setURL == "" && !pick && devBoxName == "" && (mustNative || canViewNatively()) {
 				// Longarm's own remote desktop first (docs/remote-desktop.md),
 				// with the privacy choices last in force there.
-				pf, lf := cmd.Flags().Changed("privacy"), cmd.Flags().Changed("lock-on-leave")
-				nopts = withSavedViewer(nopts, st.Viewers[worker], pf, lf)
-				if (pf || lf) && nopts.screenshot == "" && nopts.input == "" && !nopts.viewOnly {
+				pf, lf, df := cmd.Flags().Changed("privacy"), cmd.Flags().Changed("lock-on-leave"), cmd.Flags().Changed("screen-off")
+				nopts = withSavedViewer(nopts, st.Viewers[worker], pf, lf, df)
+				if (pf || lf || df) && nopts.screenshot == "" && nopts.input == "" && !nopts.viewOnly {
 					// A flag is the user's choice as it stands: kept also
 					// when the worker reports nothing back (--privacy=false
 					// with no other option asks it for nothing).
@@ -232,6 +242,9 @@ that needs an admin certificate (the port is the system's, not yours).
 					}
 					if lf {
 						explicit.LockOnLeave = proto.Bool(nopts.lockLeave)
+					}
+					if df {
+						explicit.ScreenOff = proto.Bool(nopts.screenOff)
 					}
 					rememberViewer(worker, explicit)
 				}
@@ -305,6 +318,7 @@ that needs an admin certificate (the port is the system's, not yours).
 	c.Flags().BoolVar(&nopts.microphone, "microphone", false, "Longarm's remote desktop: your microphone on the worker from the start (Windows workers with the Longarm audio driver; the bar's Actions too)")
 	c.Flags().BoolVar(&nopts.noSound, "no-sound", false, "Longarm's remote desktop: don't play the worker's sound here")
 	c.Flags().BoolVar(&nopts.lockLeave, "lock-on-leave", false, "Longarm's remote desktop: lock the worker when you disconnect")
+	c.Flags().BoolVar(&nopts.screenOff, "screen-off", false, "Longarm's remote desktop: turn the worker's monitors off while you work - they go to standby and nobody there sees the desktop or the pointer; you see a virtual display of your screen's size (Windows workers with monitors; the bar's Actions too)")
 	c.Flags().IntVar(&nopts.display, "display", 0, "Longarm's remote desktop: the worker's display (0: the primary)")
 	c.Flags().StringVar(&nopts.quality, "quality", "", "Longarm's remote desktop: picture quality - auto (follows the connection), high, balanced (1080p, 4 Mbit/s), low (720p, 15 fps, 1 Mbit/s) or minimal (540p, 8 fps, 300 kbit/s); default: full size (the bar's Actions too)")
 	c.Flags().StringVar(&nopts.screenshot, "screenshot", "", "save a picture of the worker's screen as this PNG file and exit (no window)")

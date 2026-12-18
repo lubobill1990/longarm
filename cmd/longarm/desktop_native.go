@@ -34,6 +34,7 @@ type nativeOpts struct {
 	fps        int
 	privacy    bool   // start in privacy mode (the worker's own screen black)
 	lockLeave  bool   // lock the worker when the viewer goes
+	screenOff  bool   // the worker's monitors off (a virtual display alone)
 	noSound    bool   // the worker's sound stays there
 	microphone bool   // start with your microphone on the worker
 	virtual    string // --virtual-display WxH: add one and show it; off: turn the worker's off
@@ -45,10 +46,13 @@ type nativeOpts struct {
 func startOptions(o nativeOpts) *pb.DesktopOptions {
 	sound := o.screenshot == "" && !o.noSound
 	mic := o.screenshot == "" && o.microphone && !o.viewOnly
-	if !o.privacy && !o.lockLeave && !sound && !mic {
+	if !o.privacy && !o.lockLeave && !o.screenOff && !sound && !mic {
 		return nil
 	}
 	out := &pb.DesktopOptions{}
+	if o.screenOff && !o.viewOnly {
+		out.ScreenOff = &o.screenOff
+	}
 	if sound {
 		out.Sound = &sound
 	}
@@ -298,7 +302,7 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 					}
 					// The options in force (an answer to ours): nothing else.
 					p.Options = map[string]bool{}
-					for name, on := range map[string]*bool{"privacy": o.Privacy, "lock_on_leave": o.LockOnLeave, "sound": o.Sound, "microphone": o.Microphone, "virtual_display": o.VirtualDisplay} {
+					for name, on := range map[string]*bool{"privacy": o.Privacy, "lock_on_leave": o.LockOnLeave, "sound": o.Sound, "microphone": o.Microphone, "virtual_display": o.VirtualDisplay, "screen_off": o.ScreenOff} {
 						if on != nil {
 							p.Options[name] = *on
 						}
@@ -312,6 +316,9 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 							state = "on"
 						}
 						fmt.Fprintf(os.Stderr, "longarm: %s: privacy mode %s\n", worker, state)
+					}
+					if o.ScreenOff != nil && *o.ScreenOff {
+						fmt.Fprintf(os.Stderr, "longarm: %s: its monitors are off\n", worker)
 					}
 					break
 				}
@@ -396,6 +403,8 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 				opt.Sound = &on
 			case "microphone":
 				opt.Microphone = &on
+			case "screen_off":
+				opt.ScreenOff = &on
 			}
 			send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Options{Options: opt}})
 		},

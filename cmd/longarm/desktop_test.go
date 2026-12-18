@@ -121,14 +121,14 @@ func TestRememberViewer(t *testing.T) {
 	if v.Privacy == nil || !*v.Privacy || v.LockOnLeave == nil || !*v.LockOnLeave {
 		t.Fatalf("remembered %+v", v)
 	}
-	if o := withSavedViewer(nativeOpts{}, v, false, false); !o.privacy || !o.lockLeave {
+	if o := withSavedViewer(nativeOpts{}, v, false, false, false); !o.privacy || !o.lockLeave {
 		t.Fatalf("not applied: %+v", o)
 	}
 	// --privacy=false (a flag given) wins over the remembered on
-	if o := withSavedViewer(nativeOpts{}, v, true, false); o.privacy || !o.lockLeave {
+	if o := withSavedViewer(nativeOpts{}, v, true, false, false); o.privacy || !o.lockLeave {
 		t.Fatalf("flag lost: %+v", o)
 	}
-	if o := withSavedViewer(nativeOpts{screenshot: "x.png"}, v, false, false); o.privacy || o.lockLeave {
+	if o := withSavedViewer(nativeOpts{screenshot: "x.png"}, v, false, false, false); o.privacy || o.lockLeave {
 		t.Fatalf("a screenshot took them: %+v", o)
 	}
 	rememberViewer("w1", &pb.DesktopOptions{Privacy: &off})
@@ -153,7 +153,7 @@ func TestRememberViewerGuards(t *testing.T) {
 	configDir = t.TempDir()
 	on, off := true, false
 	v := desktopViewer{Privacy: &on, LockOnLeave: &on}
-	if o := withSavedViewer(nativeOpts{viewOnly: true}, v, false, false); o.privacy || o.lockLeave {
+	if o := withSavedViewer(nativeOpts{viewOnly: true}, v, false, false, false); o.privacy || o.lockLeave {
 		t.Fatalf("a view-only run took them: %+v", o)
 	}
 	rememberViewer("w1", &pb.DesktopOptions{Privacy: &on, LockOnLeave: &on})
@@ -165,5 +165,22 @@ func TestRememberViewerGuards(t *testing.T) {
 	rememberViewer("w1", supportedPrivacy(&pb.DesktopOptions{Privacy: &off}, []string{"privacy", "lock_on_leave"}))
 	if got := loadDesktopStore().Viewers["w1"]; *got.Privacy {
 		t.Fatalf("a supported report did not: %+v", got)
+	}
+	// screen off: kept like privacy, not from a worker without monitors to
+	// turn off (a Cloud PC reports it off)
+	rememberViewer("w1", supportedPrivacy(&pb.DesktopOptions{ScreenOff: &on}, []string{"screen_off"}))
+	rememberViewer("w1", supportedPrivacy(&pb.DesktopOptions{ScreenOff: &off}, []string{"privacy"}))
+	got := loadDesktopStore().Viewers["w1"]
+	if got.ScreenOff == nil || !*got.ScreenOff {
+		t.Fatalf("screen off not kept: %+v", got)
+	}
+	if o := withSavedViewer(nativeOpts{}, got, false, false, false); !o.screenOff {
+		t.Fatalf("screen off not applied: %+v", o)
+	}
+	if o := withSavedViewer(nativeOpts{}, got, false, false, true); o.screenOff {
+		t.Fatalf("--screen-off=false lost: %+v", o)
+	}
+	if startOptions(nativeOpts{screenOff: true, viewOnly: true}).GetScreenOff() {
+		t.Fatal("a view-only run asked for the monitors off")
 	}
 }

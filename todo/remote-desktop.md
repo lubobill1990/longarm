@@ -142,6 +142,19 @@ session); a worker without a screen makes one when a viewer connects. Left:
   size, so a worker without a screen makes 1920x1080 for the phone
   (the Screen sheet's "Fit this phone" fits it then); DesktopStart's
   screen_width from DesktopActivity / DesktopViewController.
+- **The monitors off on macOS and Linux workers** (screen_off is Windows
+  only: the virtual display alone, vdisplay.Sole). macOS: the built-in
+  and external displays disabled with CGSConfigureDisplayEnabled (SPI, as
+  BetterDisplay does) beside a CGVirtualDisplay, or mirrored to it; Linux
+  with a desktop running: DPMS off (`xset dpms force off`) comes back on
+  the first injected input, so it needs an xrandr output of its own
+  first (see above).
+- **The pointer hidden in privacy mode**: the curtain is black but
+  Windows draws the pointer over it (a cursor is above every window).
+  Turning the screen off hides it; for privacy mode alone,
+  MagShowSystemCursor(FALSE) or blank system cursors (SetSystemCursor)
+  would - check that desktop duplication still reports the shape the
+  viewer draws.
 - **Only this display while connected**, as an option: a virtual display
   made because the machine has no screen is the only one already
   (vdisplay.Sole); one turned on from the viewer is an extended second

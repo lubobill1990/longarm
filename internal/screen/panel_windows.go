@@ -309,8 +309,9 @@ func (p *panel) layout() {
 			row(panelItem{kind: itemToggle, label: label, detail: detail, on: on, do: func() { c.SetOption(name, !on) }}, 52)
 		}
 	}
-	if can("privacy") || can("lock_on_leave") {
+	if can("privacy") || can("lock_on_leave") || can("screen_off") {
 		section("Security")
+		opt("screen_off", "Turn off its screen", "its monitors go to standby; you see a display of your size")
 		opt("privacy", "Privacy mode", "the computer's own screen shows black")
 		opt("lock_on_leave", "Lock when you leave", "it locks when you disconnect")
 		cardEnd()

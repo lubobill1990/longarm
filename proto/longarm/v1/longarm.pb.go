@@ -8276,7 +8276,7 @@ type DesktopStarted struct {
 	Displays []*DesktopDisplay      `protobuf:"bytes,6,rep,name=displays,proto3" json:"displays,omitempty"` // every display (switch_display)
 	// what this worker can do: "privacy", "lock_on_leave", "sound",
 	// "microphone", "clipboard", "secure_desktop" (UAC, lock screen),
-	// "sessions" (switch_session)
+	// "sessions" (switch_session), "virtual_display", "screen_off"
 	Can []string `protobuf:"bytes,7,rep,name=can,proto3" json:"can,omitempty"`
 	// The machine's Windows sessions (can "sessions": the Longarm Desktop
 	// service's agent): the console's, which is shown, and the users' others
@@ -8839,8 +8839,13 @@ type DesktopOptions struct {
 	// turns it on with a size; the worker reports it here; off when the
 	// viewer leaves)
 	VirtualDisplay *bool `protobuf:"varint,5,opt,name=virtual_display,json=virtualDisplay,proto3,oneof" json:"virtual_display,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// the worker's own monitors off (can "screen_off"): a virtual display
+	// is the only display while the viewer is here, so the monitors get no
+	// picture and go to standby - nobody there sees the desktop or the
+	// pointer move; back as they were when it goes
+	ScreenOff     *bool `protobuf:"varint,6,opt,name=screen_off,json=screenOff,proto3,oneof" json:"screen_off,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DesktopOptions) Reset() {
@@ -8904,6 +8909,13 @@ func (x *DesktopOptions) GetMicrophone() bool {
 func (x *DesktopOptions) GetVirtualDisplay() bool {
 	if x != nil && x.VirtualDisplay != nil {
 		return *x.VirtualDisplay
+	}
+	return false
+}
+
+func (x *DesktopOptions) GetScreenOff() bool {
+	if x != nil && x.ScreenOff != nil {
+		return *x.ScreenOff
 	}
 	return false
 }
@@ -9791,7 +9803,7 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\rsecure_hidden\x18\x01 \x01(\bR\fsecureHidden\x124\n" +
 	"\aoptions\x18\x03 \x01(\v2\x1a.longarm.v1.DesktopOptionsR\aoptions\x12\x12\n" +
 	"\x04note\x18\x02 \x01(\tR\x04note\x12+\n" +
-	"\x11switching_session\x18\x04 \x01(\bR\x10switchingSession\"\x91\x02\n" +
+	"\x11switching_session\x18\x04 \x01(\bR\x10switchingSession\"\xc4\x02\n" +
 	"\x0eDesktopOptions\x12\x1d\n" +
 	"\aprivacy\x18\x01 \x01(\bH\x00R\aprivacy\x88\x01\x01\x12'\n" +
 	"\rlock_on_leave\x18\x02 \x01(\bH\x01R\vlockOnLeave\x88\x01\x01\x12\x19\n" +
@@ -9799,13 +9811,16 @@ const file_longarm_v1_longarm_proto_rawDesc = "" +
 	"\n" +
 	"microphone\x18\x04 \x01(\bH\x03R\n" +
 	"microphone\x88\x01\x01\x12,\n" +
-	"\x0fvirtual_display\x18\x05 \x01(\bH\x04R\x0evirtualDisplay\x88\x01\x01B\n" +
+	"\x0fvirtual_display\x18\x05 \x01(\bH\x04R\x0evirtualDisplay\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"screen_off\x18\x06 \x01(\bH\x05R\tscreenOff\x88\x01\x01B\n" +
 	"\n" +
 	"\b_privacyB\x10\n" +
 	"\x0e_lock_on_leaveB\b\n" +
 	"\x06_soundB\r\n" +
 	"\v_microphoneB\x12\n" +
-	"\x10_virtual_display\"U\n" +
+	"\x10_virtual_displayB\r\n" +
+	"\v_screen_off\"U\n" +
 	"\x15DesktopVirtualDisplay\x12\x0e\n" +
 	"\x02on\x18\x01 \x01(\bR\x02on\x12\x14\n" +
 	"\x05width\x18\x02 \x01(\x05R\x05width\x12\x16\n" +

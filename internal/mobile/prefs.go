@@ -62,13 +62,17 @@ func (c *Core) putPrefs(w http.ResponseWriter, r *http.Request) {
 }
 
 // The privacy options of the remote desktop last in force on a worker
-// (keys deskPrivacy:<hub>/<worker>, deskLock:<hub>/<worker>: "1" or "0"):
-// OpenDesktop starts the next session with them, so privacy mode is on
-// before the first picture - not turned on after the worker's screen was
-// already visible there.
-func deskOptionKeys(hub, worker string) (privacy, lock string) {
-	id := hub + "/" + worker
-	return "deskPrivacy:" + id, "deskLock:" + id
+// (keys deskPrivacy:<hub>/<worker>, deskLock:..., deskDark:...: "1" or
+// "0"): OpenDesktop starts the next session with them, so privacy mode
+// (or the monitors off) is in force before the first picture - not
+// turned on after the worker's screen was already visible there.
+var deskOptionPrefs = []struct {
+	prefix, can string
+	field       func(*pb.DesktopOptions) **bool
+}{
+	{"deskPrivacy:", "privacy", func(o *pb.DesktopOptions) **bool { return &o.Privacy }},
+	{"deskLock:", "lock_on_leave", func(o *pb.DesktopOptions) **bool { return &o.LockOnLeave }},
+	{"deskDark:", "screen_off", func(o *pb.DesktopOptions) **bool { return &o.ScreenOff }},
 }
 
 // savedDesktopOptions: the remembered options of worker (nil: none).
@@ -76,17 +80,14 @@ func (c *Core) savedDesktopOptions(hub, worker string) *pb.DesktopOptions {
 	c.prefsMu.Lock()
 	p := c.loadPrefs()
 	c.prefsMu.Unlock()
-	kp, kl := deskOptionKeys(hub, worker)
 	var o *pb.DesktopOptions
-	for k, set := range map[string]func(*pb.DesktopOptions, bool){
-		kp: func(o *pb.DesktopOptions, on bool) { o.Privacy = &on },
-		kl: func(o *pb.DesktopOptions, on bool) { o.LockOnLeave = &on },
-	} {
-		if v, ok := p[k]; ok {
+	for _, k := range deskOptionPrefs {
+		if v, ok := p[k.prefix+hub+"/"+worker]; ok {
 			if o == nil {
 				o = &pb.DesktopOptions{}
 			}
-			set(o, v == "1")
+			on := v == "1"
+			*k.field(o) = &on
 		}
 	}
 	return o
@@ -94,25 +95,25 @@ func (c *Core) savedDesktopOptions(hub, worker string) *pb.DesktopOptions {
 
 // rememberDesktopOptions keeps the privacy options the worker reports in force.
 func (c *Core) rememberDesktopOptions(hub, worker string, o *pb.DesktopOptions) {
-	if o == nil || (o.Privacy == nil && o.LockOnLeave == nil) {
+	if o == nil {
 		return
 	}
 	c.prefsMu.Lock()
 	defer c.prefsMu.Unlock()
 	p := c.loadPrefs()
-	kp, kl := deskOptionKeys(hub, worker)
-	b := func(on bool) string {
-		if on {
-			return "1"
-		}
-		return "0"
-	}
 	changed := false
-	if o.Privacy != nil && p[kp] != b(*o.Privacy) {
-		p[kp], changed = b(*o.Privacy), true
-	}
-	if o.LockOnLeave != nil && p[kl] != b(*o.LockOnLeave) {
-		p[kl], changed = b(*o.LockOnLeave), true
+	for _, k := range deskOptionPrefs {
+		on := *k.field(o)
+		if on == nil {
+			continue
+		}
+		v := "0"
+		if *on {
+			v = "1"
+		}
+		if key := k.prefix + hub + "/" + worker; p[key] != v {
+			p[key], changed = v, true
+		}
 	}
 	if changed {
 		data, _ := json.Marshal(p)
@@ -128,11 +129,10 @@ func supportedPrivacy(o *pb.DesktopOptions, can []string) *pb.DesktopOptions {
 		return nil
 	}
 	out := &pb.DesktopOptions{}
-	if slices.Contains(can, "privacy") {
-		out.Privacy = o.Privacy
-	}
-	if slices.Contains(can, "lock_on_leave") {
-		out.LockOnLeave = o.LockOnLeave
+	for _, k := range deskOptionPrefs {
+		if slices.Contains(can, k.can) {
+			*k.field(out) = *k.field(o)
+		}
 	}
 	return out
 }

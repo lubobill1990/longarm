@@ -413,7 +413,7 @@ export function DeskBar({ worker }: { worker: string }) {
         <div className="m-list">
           {row('Picture', <IconImage size={18} />, () => setPage('picture'), quality || (can('limits') ? undefined : 'update Longarm there'))}
           {row('Screen', <IconDesktop size={18} />, () => setPage('screen'), displays.length > 1 ? `${(displays.findIndex((d) => d.index === info.display) + 1) || 1} of ${displays.length}` : undefined)}
-          {(can('privacy') || can('lock_on_leave')) && row('Security', <IconShield size={18} />, () => setPage('security'), info.options?.privacy ? 'Privacy on' : undefined)}
+          {(can('privacy') || can('lock_on_leave') || can('screen_off')) && row('Security', <IconShield size={18} />, () => setPage('security'), info.options?.screen_off ? 'Screen off' : info.options?.privacy ? 'Privacy on' : undefined)}
         </div>
         <div className="m-list">{row('System shortcuts', <IconWindows size={18} />, () => setPage('shortcuts'), osName(os))}</div>
       </>
@@ -495,6 +495,7 @@ export function DeskBar({ worker }: { worker: string }) {
       <>
         {head('Security')}
         <div className="m-list">
+          {can('screen_off') && <Toggle label="Turn off its screen" note="Its monitors go to standby: nobody there sees the desktop or the pointer" on={!!info.options?.screen_off} set={(on) => option('screen_off', on)} />}
           {can('privacy') && <Toggle label="Privacy mode" note="The computer's own screen shows black" on={!!info.options?.privacy} set={(on) => option('privacy', on)} />}
           {can('lock_on_leave') && <Toggle label="Lock when I leave" note="The computer locks when this viewer disconnects" on={!!info.options?.lock_on_leave} set={(on) => option('lock_on_leave', on)} />}
         </div>
