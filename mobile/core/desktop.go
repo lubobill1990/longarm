@@ -80,7 +80,7 @@ func (d *Desktop) Close()                            { d.d.Close() }
 // ("ctrl,alt,shift,win"): the key bar's keys.
 func (d *Desktop) Press(key, mods string) error { return d.d.Press(key, mods) }
 
-// SetOption turns "privacy" or "lock_on_leave" on or off.
+// SetOption turns "privacy", "lock_on_leave" or "screen_off" on or off.
 func (d *Desktop) SetOption(name string, on bool) error { return d.d.SetOption(name, on) }
 
 // SwitchDisplay shows another display (Info's index).

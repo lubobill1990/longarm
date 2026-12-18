@@ -81,6 +81,14 @@ func appKitLoad() error {
 					v.toggleVirtual()
 				}
 			}},
+			// the Display menu's Turn Off Its Screen
+			{Cmd: sel("longarmScreenOff:"), Fn: func(objc.ID, objc.SEL, objc.ID) {
+				if v := theViewer; v != nil {
+					if c := v.o.Chrome; c != nil && c.SetOption != nil {
+						c.SetOption("screen_off", !v.darkOn)
+					}
+				}
+			}},
 			// NSWindowDelegate.
 			{Cmd: sel("windowWillClose:"), Fn: func(objc.ID, objc.SEL, objc.ID) {
 				if v := theViewer; v != nil {
@@ -143,6 +151,10 @@ type macViewer struct {
 	vdItem objc.ID // the Display menu's Virtual Display
 	vdCan  bool    // the worker can add one (DesktopStarted.can)
 	vdOn   bool    // it says one is on
+
+	darkItem objc.ID // the Display menu's Turn Off Its Screen
+	darkCan  bool    // the worker can (screen_off)
+	darkOn   bool    // its monitors are off
 }
 
 func runViewer(o ViewerOptions) error {
@@ -266,9 +278,12 @@ func (v *macViewer) menu() {
 	v.vdItem = send(item("Virtual Display", "longarmVirtualDisplay:", ""), "retain")
 	send(v.vdItem, "setTarget:", v.view)
 	send(v.vdItem, "setEnabled:", false) // until the worker says it can
+	v.darkItem = send(item("Turn Off Its Screen", "longarmScreenOff:", ""), "retain")
+	send(v.darkItem, "setTarget:", v.view)
+	send(v.darkItem, "setEnabled:", false)
 	bar := send(send(send(class("NSMenu"), "alloc"), "init"), "autorelease")
 	send(bar, "addItem:", submenu("Longarm", closeItem))
-	send(bar, "addItem:", submenu("Display", v.vdItem))
+	send(bar, "addItem:", submenu("Display", v.vdItem, v.darkItem))
 	send(v.app, "setMainMenu:", bar)
 }
 
@@ -290,6 +305,14 @@ func (v *macViewer) updateVirtualItem() {
 		title = fmt.Sprintf("Virtual Display (%d×%d, this screen's size)", w, h)
 	}
 	send(v.vdItem, "setTitle:", nsString(title))
+	if v.darkItem != 0 {
+		send(v.darkItem, "setEnabled:", v.darkCan && c != nil && c.SetOption != nil)
+		dark := 0
+		if v.darkOn {
+			dark = 1
+		}
+		send(v.darkItem, "setState:", dark)
+	}
 }
 
 // toggleVirtual turns the worker's virtual display on (this screen's size)
@@ -341,11 +364,15 @@ func (v *macViewer) handle(p VideoPacket) {
 	case p.Options != nil:
 		if on, ok := p.Options["virtual_display"]; ok {
 			v.vdOn = on
-			v.updateVirtualItem()
 		}
+		if on, ok := p.Options["screen_off"]; ok {
+			v.darkOn = on
+		}
+		v.updateVirtualItem()
 		return
 	case p.Config:
 		v.vdCan = slices.Contains(p.Can, "virtual_display")
+		v.darkCan = slices.Contains(p.Can, "screen_off")
 		v.updateVirtualItem()
 		if v.dec != nil {
 			v.dec.Close()

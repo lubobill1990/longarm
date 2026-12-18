@@ -34,6 +34,7 @@ type nativeOpts struct {
 	fps        int
 	privacy    bool   // start in privacy mode (the worker's own screen black)
 	lockLeave  bool   // lock the worker when the viewer goes
+	screenOff  bool   // the worker's monitors off (a virtual display alone)
 	noSound    bool   // the worker's sound stays there
 	microphone bool   // start with your microphone on the worker
 	virtual    string // --virtual-display WxH: add one and show it; off: turn the worker's off
@@ -45,10 +46,13 @@ type nativeOpts struct {
 func startOptions(o nativeOpts) *pb.DesktopOptions {
 	sound := o.screenshot == "" && !o.noSound
 	mic := o.screenshot == "" && o.microphone && !o.viewOnly
-	if !o.privacy && !o.lockLeave && !sound && !mic {
+	if !o.privacy && !o.lockLeave && !o.screenOff && !sound && !mic {
 		return nil
 	}
 	out := &pb.DesktopOptions{}
+	if o.screenOff && !o.viewOnly {
+		out.ScreenOff = &o.screenOff
+	}
 	if sound {
 		out.Sound = &sound
 	}
@@ -298,7 +302,7 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 					}
 					// The options in force (an answer to ours): nothing else.
 					p.Options = map[string]bool{}
-					for name, on := range map[string]*bool{"privacy": o.Privacy, "lock_on_leave": o.LockOnLeave, "sound": o.Sound, "microphone": o.Microphone, "virtual_display": o.VirtualDisplay} {
+					for name, on := range map[string]*bool{"privacy": o.Privacy, "lock_on_leave": o.LockOnLeave, "sound": o.Sound, "microphone": o.Microphone, "virtual_display": o.VirtualDisplay, "screen_off": o.ScreenOff} {
 						if on != nil {
 							p.Options[name] = *on
 						}
@@ -312,6 +316,9 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 							state = "on"
 						}
 						fmt.Fprintf(os.Stderr, "longarm: %s: privacy mode %s\n", worker, state)
+					}
+					if o.ScreenOff != nil && *o.ScreenOff {
+						fmt.Fprintf(os.Stderr, "longarm: %s: its monitors are off\n", worker)
 					}
 					break
 				}
@@ -347,7 +354,7 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 	}
 	if o.screenshot != "" {
 		keyframe := func() { send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Keyframe{Keyframe: true}}) }
-		err := screenshot(ctx, packets, recvErr, ack, keyframe, input, events, o.screenshot, vdMode != nil && vdMode.On)
+		err := screenshot(ctx, packets, recvErr, ack, keyframe, input, events, o.screenshot, vdMode != nil && vdMode.On, o.screenOff)
 		cancel()
 		if err != nil {
 			return err
@@ -396,6 +403,8 @@ func nativeDesktop(ctx context.Context, conn *client.Conn, worker string, o nati
 				opt.Sound = &on
 			case "microphone":
 				opt.Microphone = &on
+			case "screen_off":
+				opt.ScreenOff = &on
 			}
 			send(&pb.DesktopClientMessage{Msg: &pb.DesktopClientMessage_Options{Options: opt}})
 		},
@@ -466,9 +475,9 @@ func virtualOff(ctx context.Context, packets <-chan screen.VideoPacket, recvErr 
 
 // screenshot decodes the first full picture (after events, when given)
 // and saves it as a PNG.
-func screenshot(ctx context.Context, packets <-chan screen.VideoPacket, recvErr <-chan error, ack func(uint64), keyframe func(), input func(screen.InputEvent), events []screen.InputEvent, path string, waitVirtual bool) error {
+func screenshot(ctx context.Context, packets <-chan screen.VideoPacket, recvErr <-chan error, ack func(uint64), keyframe func(), input func(screen.InputEvent), events []screen.InputEvent, path string, waitVirtual, waitDark bool) error {
 	var cfg screen.VideoPacket
-	var vdOn, ready bool
+	var vdOn, darkOn, ready bool
 	var dec screen.VideoDecoder
 	defer func() {
 		if dec != nil {
@@ -511,20 +520,32 @@ func screenshot(ctx context.Context, packets <-chan screen.VideoPacket, recvErr 
 			return errors.New("the worker ended the stream before a picture came")
 		}
 		// --virtual-display: the picture is of it, so once the worker says it
-		// is on, from the next start (the capture switched to it)
-		if waitVirtual && p.Options["virtual_display"] {
+		// is on, from the next start (the capture switched to it). One the
+		// worker made by itself (no screen there) is on from the start.
+		if p.Options["virtual_display"] {
 			vdOn = true
+		}
+		// --screen-off: the picture once the monitors are off (the worker
+		// says so after it shows the virtual display), as drawn there
+		if waitDark && p.Options["screen_off"] && !darkOn {
+			darkOn = true
+			after = time.Now().Add(4 * time.Second)
+			time.AfterFunc(4100*time.Millisecond, keyframe)
+			ready = img != nil && (!waitVirtual || vdOn)
 		}
 		switch {
 		case p.Config:
-			if waitVirtual && vdOn && !ready {
+			if waitDark && !darkOn && !slices.Contains(p.Can, "screen_off") {
+				waitDark = false // it can't (no monitors of its own): the picture as it is
+			}
+			if vdOn && !ready && !waitDark {
 				// Windows draws the desktop on a new display a moment after
 				// it is up (black, then a fade in as its mode is set): the picture
 				// from 4 s on
 				after = time.Now().Add(4 * time.Second)
 				time.AfterFunc(4100*time.Millisecond, keyframe)
 			}
-			ready = !waitVirtual || vdOn
+			ready = (!waitVirtual || vdOn) && (!waitDark || darkOn)
 			cfg = p
 			img = make([]byte, p.Width*p.Height*4)
 			if dec != nil {

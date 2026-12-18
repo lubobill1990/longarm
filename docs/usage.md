@@ -1700,10 +1700,11 @@ screen and close; drag it to move the window. Actions slides out on the right of
 phone app's Actions (a click on the picture closes it): Disconnect, full
 screen, the next screen, Ctrl+Alt+Del; the picture quality; the screens
 and a virtual display of this screen's size; the Windows sessions;
-privacy mode (Windows workers: their own screen shows black while you
-work, the picture here does not) and lock the worker when you
-disconnect - both remembered per worker (`<config>/desktop.json`, also
-when set with `--privacy` / `--lock-on-leave`) and on again from the first
+turn off its screen (below), privacy mode (Windows workers: their own
+screen shows black while you work, the picture here does not - the
+pointer still moves over it there) and lock the worker when you
+disconnect - remembered per worker (`<config>/desktop.json`, also
+when set with `--screen-off` / `--privacy` / `--lock-on-leave`) and on again from the first
 picture of the next connect, unless a flag says otherwise (not for
 `--screenshot`, `--input` or `--view-only`); the worker's sound (Windows workers with speakers and
 viewers: it plays here unless `--no-sound` or the switch turns it off)
@@ -1782,6 +1783,20 @@ Boot on on its publisher's signature; it stays installed, disabled while
 not used, until Longarm is uninstalled. A Linux virtual display's session
 writes to `$TMPDIR/longarm-vdisplay-<uid>/session.log`.
 
+**Turn off its screen** (Windows workers with monitors of their own and
+the Longarm Desktop service): the worker's monitors go to standby while
+you work - nobody at the machine sees the desktop, or the pointer move,
+and the "being used remotely" black of privacy mode isn't needed. A
+virtual display of your screen's size (the phone: of the display shown)
+becomes its only display, with the windows and the taskbar; the monitors
+get no picture. When you turn it off or disconnect, the displays are put
+back as they were (the next desktop agent puts them back too if the last
+one ended first). On and off: the Windows viewer's Actions (Security),
+the Mac viewer's Display menu, Ctrl+Alt+O in the Linux viewer, the
+phone's Actions → Security; `--screen-off` from the start. Not offered
+for a worker without a screen of its own (it has only a virtual display
+while you are there anyway), nor yet for macOS and Linux workers.
+
 On Linux, H.264 uses Cisco's OpenH264, which Longarm does not ship (its
 patent licence covers Cisco's own download): a worker or viewer fetches
 it from Cisco on first use (checked against the SHA-256 of the release it
@@ -1797,6 +1812,7 @@ longarm desktop w1                          # Longarm's remote desktop where it 
 longarm desktop w1 --view-only              # watch only
 longarm desktop w1 --display 1              # the second display
 longarm desktop w1 --privacy --lock-on-leave  # its screen black meanwhile, locked when you go
+longarm desktop w1 --screen-off             # its monitors off meanwhile (standby), back when you go
 longarm desktop w1 --microphone            # your microphone there ("Longarm Microphone"; needs the Longarm audio driver)
 longarm desktop w1 --screenshot w1.png      # save a picture of its screen (no window)
 longarm desktop w1 --screenshot after.png --input "click:400,300;text:hello;key:0x1C"

@@ -121,7 +121,16 @@ func disable() error {
 	if dev == nil {
 		return nil
 	}
-	return changeState(set, dev, windows.DICS_DISABLE)
+	// Right after the displays were put back the class installer may refuse
+	// (ERROR_INVALID_DATA, seen on a Cloud PC) while Windows still applies
+	// the new layout: again a moment later.
+	for i := 0; ; i++ {
+		err = changeState(set, dev, windows.DICS_DISABLE)
+		if err == nil || i == 9 {
+			return err
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 func remove() error {

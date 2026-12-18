@@ -205,6 +205,12 @@ func RunAgent(ctx context.Context, log *slog.Logger) error {
 	// viewer's session menu; the one disconnected session on connect).
 	rdesk.SwitchSessions = true
 	rdesk.VirtualDisplays = true
+	// Displays the last agent made the virtual display's alone (the
+	// monitors off for a viewer, screen_off) are put back: it ended
+	// without (a crash, the console moving); nobody is watching now.
+	if err := vdisplay.Sole(false); err != nil {
+		log.Warn("desktop agent: displays back as they were", "err", err)
+	}
 	g := grpc.NewServer()
 	pb.RegisterRemoteDesktopServer(g, &agentServer{log: log})
 	go func() { <-ctx.Done(); g.Stop() }()

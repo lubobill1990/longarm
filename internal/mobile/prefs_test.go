@@ -73,4 +73,10 @@ func TestRememberDesktopOptions(t *testing.T) {
 	if o := c.savedDesktopOptions("h", "w1"); o.GetPrivacy() {
 		t.Fatalf("privacy still on: %v", o)
 	}
+	// the monitors off: kept the same way, only from a worker that can
+	c.rememberDesktopOptions("h", "w1", supportedPrivacy(&pb.DesktopOptions{ScreenOff: &on}, []string{"screen_off"}))
+	c.rememberDesktopOptions("h", "w1", supportedPrivacy(&pb.DesktopOptions{ScreenOff: &off}, []string{"privacy"}))
+	if o := c.savedDesktopOptions("h", "w1"); !o.GetScreenOff() || o.GetPrivacy() {
+		t.Fatalf("screen off not kept: %v", o)
+	}
 }

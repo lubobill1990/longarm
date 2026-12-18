@@ -281,7 +281,8 @@ type Chrome struct {
 	On       map[string]bool // privacy, lock_on_leave, sound, microphone
 	Displays []Display
 	Display  int // the one shown
-	// SetOption switches privacy, lock_on_leave, sound or microphone.
+	// SetOption switches privacy, lock_on_leave, sound, microphone or
+	// screen_off.
 	SetOption func(name string, on bool)
 	// SwitchDisplay shows another display.
 	SwitchDisplay func(index int)

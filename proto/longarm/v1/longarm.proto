@@ -1336,7 +1336,7 @@ message DesktopStarted {
   repeated DesktopDisplay displays = 6; // every display (switch_display)
   // what this worker can do: "privacy", "lock_on_leave", "sound",
   // "microphone", "clipboard", "secure_desktop" (UAC, lock screen),
-  // "sessions" (switch_session)
+  // "sessions" (switch_session), "virtual_display", "screen_off"
   repeated string can = 7;
   // The machine's Windows sessions (can "sessions": the Longarm Desktop
   // service's agent): the console's, which is shown, and the users' others
@@ -1423,6 +1423,11 @@ message DesktopOptions {
   // turns it on with a size; the worker reports it here; off when the
   // viewer leaves)
   optional bool virtual_display = 5;
+  // the worker's own monitors off (can "screen_off"): a virtual display
+  // is the only display while the viewer is here, so the monitors get no
+  // picture and go to standby - nobody there sees the desktop or the
+  // pointer move; back as they were when it goes
+  optional bool screen_off = 6;
 }
 
 // DesktopVirtualDisplay: a virtual display on the worker (can

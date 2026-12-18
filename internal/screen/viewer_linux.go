@@ -56,6 +56,8 @@ type x11Viewer struct {
 	sized      bool
 	vdCan      bool // the worker can add a virtual display (DesktopStarted.can)
 	vdOn       bool // it says one is on
+	darkCan    bool // the worker can turn its monitors off (screen_off)
+	darkOn     bool // they are off
 }
 
 func runViewer(o ViewerOptions) error {
@@ -204,6 +206,13 @@ func (v *x11Viewer) title() {
 			t += " - Ctrl+Alt+V: a virtual display"
 		}
 	}
+	if v.darkCan && v.o.Chrome != nil && v.o.Chrome.SetOption != nil {
+		if v.darkOn {
+			t += " - its screen off (Ctrl+Alt+O: on)"
+		} else {
+			t += " - Ctrl+Alt+O: its screen off"
+		}
+	}
 	v.setTitle(t)
 }
 
@@ -229,11 +238,15 @@ func (v *x11Viewer) packet(p VideoPacket) (uint64, error) {
 	case p.Options != nil:
 		if on, ok := p.Options["virtual_display"]; ok {
 			v.vdOn = on
-			v.title()
 		}
+		if on, ok := p.Options["screen_off"]; ok {
+			v.darkOn = on
+		}
+		v.title()
 		return 0, nil
 	case p.Config:
 		v.vdCan = slices.Contains(p.Can, "virtual_display")
+		v.darkCan = slices.Contains(p.Can, "screen_off")
 		v.title()
 		v.pw, v.ph, v.codec = p.Width, p.Height, p.Codec
 		v.img = make([]byte, p.Width*p.Height*4)
@@ -396,7 +409,7 @@ func (v *x11Viewer) toPicture(x, y int) (int, int) {
 }
 
 const (
-	scanCtrl, scanAlt, scanEnter, scanEnd, scanV = 0x1D, 0x38, 0x1C, 0x4F, 0x2F
+	scanCtrl, scanAlt, scanEnter, scanEnd, scanV, scanO = 0x1D, 0x38, 0x1C, 0x4F, 0x2F, 0x18
 )
 
 // event handles an X event; true: the window was closed.
@@ -488,6 +501,11 @@ func (v *x11Viewer) key(code xproto.Keycode, down bool) {
 		case scanV:
 			if v.vdCan {
 				v.toggleVirtual()
+				return
+			}
+		case scanO:
+			if c := v.o.Chrome; v.darkCan && c != nil && c.SetOption != nil {
+				c.SetOption("screen_off", !v.darkOn)
 				return
 			}
 		}

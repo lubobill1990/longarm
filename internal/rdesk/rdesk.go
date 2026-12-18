@@ -88,6 +88,11 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 	// viewer's now - if it may control it (not watching only): reported
 	// on, so it can be turned off, and off when this viewer goes.
 	controls := VirtualDisplays && vdisplay.Supported() && !start.GetViewOnly()
+	headless := controls && vdisplay.Headless()
+	// The monitors off (screen_off): a Windows machine's own monitors, with
+	// the virtual display to show instead (macOS and Linux:
+	// todo/remote-desktop.md).
+	s.canDark = controls && runtime.GOOS == "windows" && !headless
 	if controls {
 		s.adoptVirtualDisplay()
 	}
@@ -97,11 +102,15 @@ func Serve(st Stream, start *pb.DesktopStart, log *slog.Logger) error {
 	// with no desktop running) gets one of the viewer's size, which goes
 	// when the viewer does (as one turned on from the viewer). Before the
 	// input and the clipboard: they need it there.
-	if controls && !start.GetNoVirtualDisplay() && !s.virtualOn() && vdisplay.Headless() {
-		s.log.Info("remote desktop: no screen here: a virtual display of the viewer's", "width", start.GetScreenWidth(), "height", start.GetScreenHeight())
-		s.virtualDisplay(&pb.DesktopVirtualDisplay{On: true, Width: start.GetScreenWidth(), Height: start.GetScreenHeight()})
+	if headless && !start.GetNoVirtualDisplay() {
+		if !s.virtualOn() {
+			s.log.Info("remote desktop: no screen here: a virtual display of the viewer's", "width", start.GetScreenWidth(), "height", start.GetScreenHeight())
+			s.virtualDisplay(&pb.DesktopVirtualDisplay{On: true, Width: start.GetScreenWidth(), Height: start.GetScreenHeight()})
+		}
 		// the only display while this viewer is here: the console's windows
-		// and taskbar move to it (put back when it goes: vdisplay.Disable)
+		// and taskbar move to it (put back when it goes: vdisplay.Disable;
+		// a new desktop agent puts them back too - one taken over from the
+		// last viewer's agent is made the only one again)
 		if name := vdisplay.Attached(); name != "" && s.virtualOn() {
 			if err := vdisplay.Sole(true); err != nil {
 				s.log.Info("remote desktop: the virtual display alone", "err", err)
@@ -192,6 +201,9 @@ type session struct {
 	canMic      bool // the Longarm audio driver is here (screen.MicFeedAvailable)
 	vdisp       bool // a virtual display is on for this viewer
 	left        bool // leave ran (optMu): a virtual display coming up after it goes off
+	canDark     bool // screen_off: Windows, the virtual display, monitors of its own
+	dark        bool // screen_off on: the virtual display alone, the monitors without a picture
+	darkMade    bool // ... on a virtual display made for it (off with it)
 }
 
 // micPacket plays a packet of the viewer's microphone into the Longarm
@@ -257,6 +269,14 @@ func (s *session) startSound() error {
 // setOptions applies what the viewer switched (unset fields stay) and tells
 // it what is in force.
 func (s *session) setOptions(o *pb.DesktopOptions) {
+	if o.ScreenOff != nil && s.canDark {
+		// seconds (a virtual display to make): reported when done
+		on := *o.ScreenOff
+		go func() {
+			s.screenOff(on)
+			s.setOptions(&pb.DesktopOptions{})
+		}()
+	}
 	s.optMu.Lock()
 	if o.Privacy != nil && !s.start.GetViewOnly() {
 		switch {
@@ -293,10 +313,96 @@ func (s *session) setOptions(o *pb.DesktopOptions) {
 			s.micFeed = nil
 		}
 	}
-	privacy, lock, sound, mic, vd := s.curtain != nil, s.lockOnLeave, s.sound != nil, s.mic, s.vdisp
+	privacy, lock, sound, mic, vd, dark := s.curtain != nil, s.lockOnLeave, s.sound != nil, s.mic, s.vdisp, s.dark
 	s.optMu.Unlock()
 	s.send(&pb.DesktopServerMessage{Msg: &pb.DesktopServerMessage_State{State: &pb.DesktopState{
-		Options: &pb.DesktopOptions{Privacy: &privacy, LockOnLeave: &lock, Sound: &sound, Microphone: &mic, VirtualDisplay: &vd}}}})
+		Options: &pb.DesktopOptions{Privacy: &privacy, LockOnLeave: &lock, Sound: &sound, Microphone: &mic, VirtualDisplay: &vd, ScreenOff: &dark}}}})
+}
+
+// screenOff turns this machine's monitors off (on: the virtual display -
+// made at the viewer's size when none is on - the only display, so the
+// monitors get no picture and go to standby, and show it) or back on as
+// they were (the virtual display made for it goes).
+func (s *session) screenOff(on bool) {
+	vdOwner.mu.Lock()
+	defer vdOwner.mu.Unlock()
+	s.optMu.Lock()
+	dark, made, vd, left := s.dark, s.darkMade, s.vdisp, s.left
+	s.optMu.Unlock()
+	if on == dark || left {
+		return
+	}
+	note := func(err error) {
+		s.log.Info("remote desktop: screen off", "on", on, "err", err)
+		s.send(&pb.DesktopServerMessage{Msg: &pb.DesktopServerMessage_State{State: &pb.DesktopState{
+			Note: fmt.Sprintf("the screen there: %v", err)}}})
+	}
+	if !on {
+		if err := vdisplay.Sole(false); err != nil {
+			note(err)
+		}
+		s.optMu.Lock()
+		s.dark, s.darkMade = false, false
+		s.optMu.Unlock()
+		if made {
+			s.disableOwnedLocked()
+			s.optMu.Lock()
+			s.vdisp = false
+			s.optMu.Unlock()
+			s.display.Store(0)
+			signal(s.switchCh)
+		} else if name := vdisplay.Attached(); name != "" {
+			s.showDisplay(name) // the displays were numbered again
+		}
+		return
+	}
+	if !vd {
+		m := vdisplay.Mode{W: int(s.start.GetScreenWidth()), H: int(s.start.GetScreenHeight())}
+		if m.W <= 0 || m.H <= 0 {
+			// the viewer did not say (the phone): the size of the display shown
+			m = vdisplay.Mode{W: 1920, H: 1080}
+			if ds, _ := screen.Displays(); int(s.display.Load()) < len(ds) {
+				d := ds[s.display.Load()]
+				m = vdisplay.Mode{W: d.W, H: d.H}
+			}
+		}
+		wasAttached := vdisplay.Attached() != ""
+		if _, err := vdisplay.Enable(m); err != nil {
+			if !wasAttached && vdisplay.Attached() != "" { // it came up late after all
+				s.disableOwnedLocked()
+			}
+			note(err)
+			return
+		}
+		vdOwner.s = s
+		s.optMu.Lock()
+		s.vdisp, made = true, true
+		s.optMu.Unlock()
+	}
+	if err := vdisplay.Sole(true); err != nil {
+		if made {
+			s.disableOwnedLocked()
+			s.optMu.Lock()
+			s.vdisp = false
+			s.optMu.Unlock()
+		}
+		note(err)
+		return
+	}
+	s.optMu.Lock()
+	if s.left {
+		// the viewer went meanwhile: its leave saw the monitors on
+		s.optMu.Unlock()
+		vdisplay.Sole(false)
+		if made {
+			s.disableOwnedLocked()
+		}
+		return
+	}
+	s.dark, s.darkMade = true, made
+	s.optMu.Unlock()
+	s.log.Info("remote desktop: the monitors off", "display", vdisplay.Attached())
+	s.showDisplay(vdisplay.Attached())
 }
 
 // setQuality takes the preset the viewer asked for (unknown: the
@@ -400,9 +506,9 @@ func (s *session) virtualDisplay(v *pb.DesktopVirtualDisplay) {
 	vdOwner.mu.Lock()
 	defer vdOwner.mu.Unlock()
 	if !v.On {
-		s.disableOwnedLocked()
+		s.disableOwnedLocked() // the monitors back too, if off (screen_off)
 		s.optMu.Lock()
-		s.vdisp = false
+		s.vdisp, s.dark, s.darkMade = false, false, false
 		s.optMu.Unlock()
 		s.display.Store(0)
 		signal(s.switchCh)
@@ -477,9 +583,15 @@ func (s *session) leave() {
 	vdOwner.mu.Lock()
 	s.optMu.Lock()
 	s.left = true
-	vd := s.vdisp
-	s.vdisp = false
+	vd, dark := s.vdisp, s.dark
+	s.vdisp, s.dark = false, false
 	s.optMu.Unlock()
+	if dark {
+		// the monitors back on (the virtual display stays if it was on before)
+		if err := vdisplay.Sole(false); err != nil {
+			s.log.Info("remote desktop: the monitors back on", "err", err)
+		}
+	}
 	if vd && vdOwner.s == s {
 		if vdisplay.Persistent() {
 			vdOwner.s = nil // its programs live in it: the next viewer's
@@ -577,6 +689,9 @@ func (s *session) can() []string {
 	}
 	if VirtualDisplays && vdisplay.Supported() && !s.start.GetViewOnly() {
 		out = append(out, "virtual_display")
+	}
+	if s.canDark {
+		out = append(out, "screen_off")
 	}
 	if s.canSound {
 		out = append(out, "sound")

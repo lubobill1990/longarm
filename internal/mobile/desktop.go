@@ -130,6 +130,9 @@ func options(o *pb.DesktopOptions, into map[string]bool) {
 	if o.VirtualDisplay != nil {
 		into["virtual_display"] = o.GetVirtualDisplay()
 	}
+	if o.ScreenOff != nil {
+		into["screen_off"] = o.GetScreenOff()
+	}
 	if o.Sound != nil {
 		into["sound"] = o.GetSound()
 	}
@@ -305,6 +308,9 @@ func (c *Core) OpenDesktop(worker string, o DesktopOptions, ev DesktopEvents) (*
 						if in.LockOnLeave != nil {
 							d.opts.LockOnLeave = in.LockOnLeave
 						}
+						if in.ScreenOff != nil {
+							d.opts.ScreenOff = in.ScreenOff
+						}
 						d.mu.Unlock()
 						if canKnown {
 							c.rememberDesktopOptions(hub, worker, supportedPrivacy(in, workerCan))
@@ -454,7 +460,8 @@ func (c *Core) limitsChanged(p map[string]string) {
 }
 
 // SetOption turns a desktop option on or off: "privacy" (the worker's own
-// screen shows black), "lock_on_leave" (it locks when this viewer leaves).
+// screen shows black), "lock_on_leave" (it locks when this viewer leaves),
+// "screen_off" (its monitors off: a virtual display alone there).
 func (d *Desktop) SetOption(name string, on bool) error {
 	o := &pb.DesktopOptions{}
 	switch name {
@@ -462,6 +469,8 @@ func (d *Desktop) SetOption(name string, on bool) error {
 		o.Privacy = &on
 	case "lock_on_leave":
 		o.LockOnLeave = &on
+	case "screen_off":
+		o.ScreenOff = &on
 	default:
 		return fmt.Errorf("no option %q", name)
 	}
