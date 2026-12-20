@@ -282,7 +282,11 @@ jobs:
         run: |
           if [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_UPLOAD_KEY_ALIAS" ]; then
             echo "ok=1" >>"$GITHUB_OUTPUT"
-            [ -n "$PLAY_JSON" ] && echo "upload=1" >>"$GITHUB_OUTPUT"
+            if [ -n "$PLAY_JSON" ]; then
+              echo "upload=1" >>"$GITHUB_OUTPUT"
+            else
+              echo "::notice::no Google Play upload (secret PLAY_SERVICE_ACCOUNT_JSON): the bundle is the artifact longarm-android-play"
+            fi
           else
             echo "::notice::Google Play not configured (secrets ANDROID_UPLOAD_KEYSTORE, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS)"
           fi
