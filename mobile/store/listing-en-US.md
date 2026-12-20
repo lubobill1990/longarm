@@ -18,7 +18,7 @@ Longarm puts your own computers in your pocket. Sign in with your Microsoft, Goo
 WHAT YOU CAN DO
 • Open a terminal on any of your machines, or pick up a session that is already running there - with a key bar for Esc, Tab, Ctrl, Alt and the arrows.
 • Start Claude Code or GitHub Copilot CLI on a machine and keep an eye on it, answer it and steer it from wherever you are.
-• See and use a machine's desktop: touch or trackpad mode, pinch to zoom, the machine's sound, a picture quality that follows your connection. A machine without a screen gets a virtual display of your phone's size.
+• See and use a machine's desktop: touch or trackpad mode, pinch to zoom, the machine's sound, a picture quality that follows your connection. A machine without a screen of its own gets a virtual display.
 • Send photos and files from your phone to a machine.
 • Turn the computer's own monitors off while you work on it remotely, and lock it when you leave.
 

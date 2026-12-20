@@ -79,7 +79,11 @@ describe('PhoneBody', () => {
     mockPhone(() => ({ ...fresh, paired: true }), { '/mapi/phone/join': () => [503, { error: 'not signed in' }] })
     const go = vi.spyOn(native, 'open').mockImplementation(() => {})
     render(<PhoneBody />)
-    fireEvent.click(await screen.findByText('Join and start'))
+    // enabled once the suggested name is filled in (an effect after the
+    // first picture): a click before that does nothing
+    const join = (await screen.findByText('Join and start')) as HTMLButtonElement
+    await waitFor(() => expect(join.disabled).toBe(false))
+    fireEvent.click(join)
     await screen.findByText(/not signed in/)
     expect(go).not.toHaveBeenCalled()
   })
