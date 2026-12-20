@@ -523,15 +523,22 @@ func (h *Hub) signInStart(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("provider")
 	if name == "" {
 		ps := h.webProviders()
-		switch len(ps) {
-		case 0:
+		next := safeNext(r.URL.Query().Get("next"))
+		// The page, even for one provider, when it has more to say: the
+		// app review sign-in, or who deletes an account for someone who
+		// can't sign in any more.
+		deleting := next == accountDeletePath
+		switch {
+		case len(ps) == 0:
 			http.NotFound(w, r)
 			return
-		case 1:
+		case len(ps) == 1 && !h.reviewOn() && !deleting:
 			name = ps[0].ID
 		default:
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			chooserTmpl.Execute(w, map[string]any{"Providers": ps, "Next": safeNext(r.URL.Query().Get("next"))})
+			w.Header().Set("Content-Security-Policy", linkCSP)
+			chooserTmpl.Execute(w, map[string]any{"Providers": ps, "Next": next, "Review": h.reviewOn(),
+				"Delete": deleting, "Site": h.siteView()})
 			return
 		}
 	}
@@ -646,6 +653,9 @@ func (h *Hub) idpCallback(w http.ResponseWriter, r *http.Request) {
 var chooserTmpl = template.Must(template.New("chooser").Parse(`<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>longarm-hub sign-in</title>
 <style>body{font:15px system-ui,sans-serif;margin:2em;max-width:26em}a.b{display:block;margin:.6em 0;padding:.7em 1em;border:1px solid #bbb;border-radius:6px;text-decoration:none;color:inherit}a.b:hover{background:#f3f3f3}</style>
-</head><body><h1>longarm-hub</h1><p>Sign in with</p>
+</head><body><h1>longarm-hub</h1>{{if .Delete}}<p>Sign in again to delete your account.</p>{{end}}<p>Sign in with</p>
 {{range .Providers}}<a class="b" href="/auth/login?provider={{.ID}}&amp;next={{$.Next}}">{{.Label}}</a>{{end}}
-<p><a href="/">Or sign in with a password</a></p></body></html>`))
+{{if .Delete}}<p>Can't sign in any more? Ask {{.Site.Operator}}{{with .Site.Email}} (<a href="mailto:{{.}}">{{.}}</a>){{end}} to delete your account.</p>
+{{else}}<p><a href="/">Or sign in with a password</a></p>{{end}}
+{{if .Review}}<p><small><a href="/auth/review">App review sign-in</a></small></p>{{end}}
+<p><small><a href="/privacy">Privacy</a></small></p></body></html>`))

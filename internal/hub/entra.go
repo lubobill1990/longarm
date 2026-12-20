@@ -44,10 +44,16 @@ type AuthConfig struct {
 	Google    IdPConfig   `toml:"google"`
 	Apple     IdPConfig   `toml:"apple"`
 	GitHub    IdPConfig   `toml:"github"` // a GitHub OAuth app
+	// Review: a user name and password for app store reviewers, who can
+	// only link devices with it (review.go)
+	Review ReviewConfig `toml:"review"`
 }
 
 func (a *AuthConfig) applyDefaults() error {
 	if err := a.Entra.applyDefaults(); err != nil {
+		return err
+	}
+	if err := a.Review.applyDefaults(); err != nil {
 		return err
 	}
 	for name, c := range a.idps() {

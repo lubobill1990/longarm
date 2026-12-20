@@ -1994,6 +1994,52 @@ web sign-in only (the panel, and `/link` for devices and workers):
 - **No other path**: no token sign-in over gRPC (`EntraJoin` stays Entra's),
   no app-only identities.
 
+## App review sign-in
+
+`[auth.review]` (docs/usage.md "App review sign-in") is a user name and a
+password for app store reviewers, checked by the hub itself (argon2id,
+the panel's hash format; the user name compared in constant time) at
+`/auth/review`. It is weaker than every other sign-in - one factor, a
+password the operator hands out - so its powers are narrow:
+
+- **It only approves `/link` codes**, as the one configured Longarm user:
+  client devices (never an admin certificate, whatever `admins` says) and
+  owned workers. Pairings that are or include an admin worker are refused.
+  A disabled or removed user approves nothing.
+- **No panel**: the session's login is `review:<username>`, which no panel
+  account can be named; `/api/*` refuses it (403), `/status` shows the
+  login form, `/account/delete` refuses it. The session also carries a
+  MAC'd mark of its own (like the identity providers' mark, with another
+  label); both are needed. It lasts an hour.
+- **Guessing**: the form needs a token bound to a cookie of the page;
+  posts must be same-origin; attempts count against the login limiter per
+  address and per user name.
+- **Audited** as `review/<username>` (its sign-ins: `review/panel-login`,
+  with the address).
+
+The risk is what that user can do: whoever has the password links
+devices that act as the review user and workers it owns, and sees what
+that user sees from those devices. Use a review-only user with nothing
+shared with it, a long random password, and remove the block (and the
+user, `--purge`) after the review.
+
+## Deleting your account
+
+`/account/delete` is `longarm admin user remove <user> --purge` by the
+user: certificates of all their devices and workers revoked, the purge
+pushed to workers, the user, its panel account, sessions, sign-in mapping,
+port links and join codes deleted, audited as `self/<user>`
+(`users/remove`). It accepts only a session an identity provider's sign-in
+opened (the provider's MAC'd mark) and only within 10 minutes of that
+sign-in - a cookie MAC'd with the session records the time - so a browser
+left signed in can't be used to delete an account; the form token is
+bound to the session and the user, posts must be same-origin, and the
+user name must be typed. Password logins, the app review sign-in and
+admins (removed by another admin) are refused. Kept: the audit log, the
+records of revoked nodes, and the hub's copy of the jobs the user's own
+(now revoked) workers last reported - nothing deletes those by itself
+(todo/security.md).
+
 ## End-to-end trust (the hub is not trusted with access)
 
 **Security-mode rollout (#173, v1).** The hub records each user's

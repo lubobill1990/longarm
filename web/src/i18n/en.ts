@@ -218,6 +218,7 @@ export const en = {
   'foot.ownHub': 'Run your own hub',
   'foot.status': 'Status',
   'foot.licenses': 'Licenses',
+  'foot.privacy': 'Privacy',
 
   // sign-in page
   'login.signInWith': 'Sign in with {provider}',

@@ -570,12 +570,27 @@ type linkApprover struct {
 	user     string        // Longarm user
 	admin    bool          // non-Entra hubs: a panel administrator
 	id       entraIdentity // Entra sign-ins
+	review   bool          // the app review sign-in ([auth.review])
 	sessHash string
+}
+
+// who names the approver in audit records: "<provider>/<e-mail or
+// subject>" for an identity provider's sign-in, "review/<user name>" for
+// the app review sign-in, else "web/<panel account>".
+func (a *linkApprover) who() string {
+	switch {
+	case a.review:
+		return "review/" + strings.TrimPrefix(a.login, reviewLoginPrefix)
+	case a.id.oid != "":
+		return a.id.who()
+	}
+	return "web/" + a.login
 }
 
 var (
 	errLinkNoSession = errors.New("sign in first")
 	errLinkEntra     = errors.New("linking a device needs a sign-in with an account (Microsoft, Google, Apple, GitHub), not a password login")
+	errReviewAdmin   = errors.New("the app review sign-in can't link an admin worker")
 )
 
 // linkApproverOf is the signed-in user behind r: with Entra sign-in on the
@@ -589,6 +604,12 @@ func (h *Hub) linkApproverOf(r *http.Request) (*linkApprover, error) {
 	}
 	a := &linkApprover{sessHash: sessionHash(c.Value)}
 	if a.login, err = h.store.WebSession(a.sessHash, time.Now()); err != nil {
+		return nil, errLinkNoSession
+	}
+	if reviewLogin(a.login) { // the app review sign-in: its user, if still configured
+		if ra := h.reviewApprover(r, a.login, a.sessHash); ra != nil {
+			return ra, nil
+		}
 		return nil, errLinkNoSession
 	}
 	if h.panelDisabled(a.login) {
@@ -622,8 +643,15 @@ func (h *Hub) linkApproverOf(r *http.Request) (*linkApprover, error) {
 
 // approveLink enrolls l for a: as a's device or as a's own worker.
 func (h *Hub) approveLink(a *linkApprover, l *pairLink) (*pb.JoinResponse, error) {
-	who, user, admin := "web/"+a.login, a.user, a.admin
-	if h.idpOn() {
+	who, user, admin := a.who(), a.user, a.admin
+	if a.review {
+		// Not a sign-in of the user's own: no provider's rules to apply
+		// again, never an admin certificate, never an admin worker.
+		if l.kind == linkAdmin || l.admin {
+			return nil, status.Error(codes.PermissionDenied, errReviewAdmin.Error())
+		}
+		admin = false
+	} else if h.idpOn() {
 		// A sign-in's rules, applied now: allowed list, disabled users, admins.
 		u, adm, err := h.entraSignIn(a.id, "link")
 		if err != nil {
@@ -800,6 +828,7 @@ const linkCSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'sel
 type linkView struct {
 	User, UPN, Error, Done, Token string
 	SignIn                        string // a sign-in link to offer
+	Review                        bool   // and the app review sign-in's ([auth.review])
 	L                             *linkDetails
 }
 
@@ -823,6 +852,7 @@ func (h *Hub) renderLink(w http.ResponseWriter, code int, v linkView) {
 	w.Header().Set("Content-Security-Policy", linkCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
+	v.Review = v.SignIn != "" && h.reviewOn()
 	linkTmpl.Execute(w, v)
 }
 
@@ -909,6 +939,11 @@ func (h *Hub) linkLookup(w http.ResponseWriter, r *http.Request) {
 		h.renderLink(w, http.StatusNotFound, v)
 		return
 	}
+	if a.review && (d.Kind == linkAdmin || d.AdminWorker) {
+		v.Error = "The app review sign-in can't link an admin worker."
+		h.renderLink(w, http.StatusForbidden, v)
+		return
+	}
 	if d.Name == "" {
 		d.Name = "(default, from the host name)"
 	}
@@ -932,6 +967,9 @@ func (h *Hub) linkLookup(w http.ResponseWriter, r *http.Request) {
 
 // linkAdmin: would a client approved by a get an admin certificate?
 func (h *Hub) linkAdmin(a *linkApprover) bool {
+	if a.review {
+		return false
+	}
 	if h.idpOn() {
 		admin, _ := h.idpPolicy(a.id)
 		return admin
@@ -976,10 +1014,7 @@ func (h *Hub) linkDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Unlock()
 	h.auditExpired(expired)
-	who := "web/" + a.login
-	if a.id.oid != "" { // an identity provider's sign-in: "<provider>/<e-mail or subject>"
-		who = a.id.who()
-	}
+	who := a.who()
 	fields := l.fields()
 	fields["user"] = a.user
 	fields["remote"] = h.clientIP(r)
@@ -1063,7 +1098,7 @@ input[name=code]{font-size:1.4em;letter-spacing:.1em;width:9em;text-transform:up
 </head><body><h1>Link a device</h1>
 {{if .User}}<p>Signed in as <b>{{.User}}</b>{{if .UPN}} ({{.UPN}}){{end}}.</p>{{end}}
 {{if .Error}}<p class="err">{{.Error}}</p>{{end}}
-{{if .SignIn}}<p><a href="{{.SignIn}}">Sign in</a></p>{{end}}
+{{if .SignIn}}<p><a href="{{.SignIn}}">Sign in</a></p>{{if .Review}}<p><small><a href="/auth/review">App review sign-in</a></small></p>{{end}}{{end}}
 {{if .Done}}<p><b>{{.Done}}</b></p><p>You can close this page.</p>
 {{else if .L}}{{with .L}}<p>A device asks to be linked to your account. Check that it is the one in front of you:</p>
 {{if .AdminWorker}}<p class="warn"><b>This includes an ADMINISTRATOR worker</b>, <code>{{.AdminWorkerName}}</code>: it runs commands as <b>SYSTEM</b> (a local administrator) on <code>{{.Hostname}}</code> - it can install software and change anything on that machine. Only you will be able to use it; it can't be shared and jobs are never placed on it automatically.</p>{{end}}

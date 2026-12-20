@@ -215,6 +215,7 @@ const m: Messages = {
   'foot.ownHub': '직접 허브 운영하기',
   'foot.status': '상태',
   'foot.licenses': '라이선스',
+  'foot.privacy': '개인정보 처리방침',
 
   // 로그인 페이지
   'login.signInWith': '{provider}(으)로 로그인',

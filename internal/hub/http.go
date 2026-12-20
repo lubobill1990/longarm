@@ -198,6 +198,9 @@ func (h *Hub) httpHandler() http.Handler {
 	h.workerRoutes(api)
 	h.entraRoutes(mux)
 	h.linkRoutes(mux)
+	h.reviewRoutes(mux)
+	h.accountRoutes(mux)
+	mux.HandleFunc("GET /privacy", h.privacyPage)
 	h.portLinkRoutes(api)
 	return h.countHTTP(securityHeaders(mux)) // traffichistory.go
 }
@@ -389,10 +392,16 @@ func (h *Hub) logout(w http.ResponseWriter, r *http.Request) {
 		Secure: !h.cfg.Web.InsecureCookie, SameSite: http.SameSiteStrictMode})
 	if h.idpOn() {
 		h.setEntraMark(w, "", -1)
+		h.setSignInTime(w, "", -1)
+	}
+	if h.reviewOn() {
+		h.setReviewMark(w, "", -1)
 	}
 }
 
-func (h *Hub) sessionUser(r *http.Request) string {
+// sessionLogin is the login of r's session: a panel account, or an app
+// review sign-in's (reviewLoginPrefix).
+func (h *Hub) sessionLogin(r *http.Request) string {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
 		return ""
@@ -404,9 +413,23 @@ func (h *Hub) sessionUser(r *http.Request) string {
 	return u
 }
 
+// sessionUser is the panel account of r's session. An app review
+// sign-in has none: it only approves /link codes.
+func (h *Hub) sessionUser(r *http.Request) string {
+	if u := h.sessionLogin(r); !reviewLogin(u) {
+		return u
+	}
+	return ""
+}
+
 func (h *Hub) requireUser(fn func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		user := h.sessionUser(r)
+		login := h.sessionLogin(r)
+		if reviewLogin(login) {
+			httpError(w, http.StatusForbidden, "the app review sign-in can only link devices (/link)")
+			return
+		}
+		user := login
 		if user == "" {
 			httpError(w, http.StatusUnauthorized, "login required")
 			return

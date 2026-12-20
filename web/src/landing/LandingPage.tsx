@@ -1002,6 +1002,7 @@ function Footer({ version, feedback, repo }: { version?: string; feedback: strin
       )}
       <a href="/status">{t('foot.status')}</a>
       <a href="/licenses.txt">{t('foot.licenses')}</a>
+      <a href="/privacy">{t('foot.privacy')}</a>
       <LanguagePicker className="lp-lang" />
     </footer>
   )

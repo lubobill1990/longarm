@@ -3096,6 +3096,57 @@ A change to `admins` / `allowed` applies at the next sign-in and at every
 panel and `/link` (their devices keep working until their certificates
 expire; `longarm admin user disable` ends them at once).
 
+### App review sign-in
+
+App stores' reviewers need to try the phone app with a user name and a
+password - no second factor, no account of their own at a provider.
+`[auth.review]` gives them that, and nothing more: the sign-in at
+`/auth/review` can only approve `/link` codes, as one Longarm user, for
+client devices and owned workers. It never gets an admin certificate or
+links an admin worker, opens no panel and no `/api` (docs/security.md
+"App review sign-in").
+
+```toml
+[auth.review]
+user = "appreview"                 # the Longarm user its devices belong to (created at start when missing)
+username = "reviewer@example.com"  # what the reviewer types
+password_hash = "$argon2id$v=19$..." # longarm-hub hash-password
+```
+
+```sh
+longarm-hub hash-password                  # asks twice; or: ... --password-stdin < file
+```
+
+Use a long random password (at least 12 characters; it is the only
+factor). The hub's sign-in page (`/auth/login`, also with one provider)
+and the `/link` sign-in then show a small "App review sign-in" link.
+Attempts are rate limited per address and per user name; sign-ins are
+audited as `review/<username>` and last an hour. Remove the block once the
+review is done; `longarm admin user remove appreview --purge` removes its
+devices.
+
+### Privacy policy and deleting an account
+
+`/privacy` is the hub's privacy policy (no sign-in, no script): what the
+hub and the apps collect, telemetry, the phone's "This phone", retention.
+`/account/delete` lets a signed-in person delete their own account - what
+`longarm admin user remove <user> --purge` does: every device and worker
+of theirs is revoked, workers delete their jobs, data and OS accounts,
+their account, sign-in mapping and sessions go. It needs a sign-in with a
+provider (not a password login, not the app review sign-in) made within
+the last 10 minutes, and the user name typed again; an admin's account is
+removed by another admin. The audit log is kept. Both pages name the
+hub's operator:
+
+```toml
+[site]
+operator = "Example Ltd"           # default: "the operator of this hub"
+contact_email = "privacy@example.com"   # optional; shown for questions and for people who can't sign in
+```
+
+The front page's footer links to `/privacy`; the phone app's machine list
+to both pages (in the browser).
+
 ### End-to-end trust on workers
 
 A worker can refuse every certificate the hub's CA mints on its own and

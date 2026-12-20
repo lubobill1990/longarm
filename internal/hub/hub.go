@@ -491,6 +491,7 @@ func (h *Hub) Serve(ctx context.Context) error {
 	if h.traffic == nil {
 		h.traffic = newTrafficStats()
 	}
+	h.ensureReviewUser()
 	g := grpc.NewServer(
 		grpc.Creds(h.conns.Wrap(credentials.NewTLS(h.apiTLS()))),
 		grpc.StatsHandler(h.traffic),

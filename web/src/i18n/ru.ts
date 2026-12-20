@@ -215,6 +215,7 @@ const m: Messages = {
   'foot.ownHub': 'Свой хаб',
   'foot.status': 'Статус',
   'foot.licenses': 'Лицензии',
+  'foot.privacy': 'Конфиденциальность',
 
   // страница входа
   'login.signInWith': 'Войти через {provider}',

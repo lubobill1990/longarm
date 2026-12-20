@@ -5,6 +5,7 @@
 //	longarm-hub serve [--config hub.toml]
 //	longarm-hub ca import <dir> [--force] | ca init | ca show
 //	longarm-hub user add <name> [--password-stdin] [--reset] | user ls | user rm <name>
+//	longarm-hub hash-password [--password-stdin]              ([auth.review] password_hash)
 //	longarm-hub join-code [--role worker|client|admin] [--ttl 10m] [--label k=v] [--profile P] [--name N]
 //	longarm-hub release add <dir> --version V [--channel C] | sign <dir> --version V --key K | keygen | ls
 //	longarm-hub release verify <file> --version V [--name N]   (signature check, used by deploy/hub/longarm-hub-deploy)
@@ -92,7 +93,7 @@ func newRoot() *cobra.Command {
 	}
 	root.PersistentFlags().StringVar(&configPath, "config", os.Getenv("LONGARM_HUB_CONFIG"), "hub.toml (env LONGARM_HUB_CONFIG)")
 	root.PersistentFlags().StringVar(&dataDir, "data-dir", "", "data directory (overrides hub.toml data_dir; env LONGARM_HUB_DATA_DIR)")
-	root.AddCommand(serveCmd(), caCmd(), userCmd(), joinCodeCmd(), adoptCmd(), releaseCmd(), issueCmd(), healthcheckCmd(), bootstrapCmd(), containerCmd(), auditCmd(), notices.Cmd())
+	root.AddCommand(serveCmd(), caCmd(), userCmd(), hashPasswordCmd(), joinCodeCmd(), adoptCmd(), releaseCmd(), issueCmd(), healthcheckCmd(), bootstrapCmd(), containerCmd(), auditCmd(), notices.Cmd())
 	return root
 }
 
@@ -306,6 +307,30 @@ func userCmd() *cobra.Command {
 		},
 	}
 	c.AddCommand(add, ls, rm)
+	return c
+}
+
+// hashPasswordCmd makes [auth.review]'s password_hash: the password never
+// goes into hub.toml, its hash does.
+func hashPasswordCmd() *cobra.Command {
+	var pwStdin bool
+	c := &cobra.Command{
+		Use:   "hash-password",
+		Short: "Print the hash of a password (for [auth.review] password_hash); reads it from the terminal or stdin",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			pw, err := readPassword(pwStdin)
+			if err != nil {
+				return err
+			}
+			if len(pw) < 12 {
+				return errors.New("the password must have at least 12 characters (it is the only factor: use a long random one)")
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), hub.HashPassword(pw))
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&pwStdin, "password-stdin", false, "read the password from stdin")
 	return c
 }
 

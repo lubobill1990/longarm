@@ -138,3 +138,16 @@ oauth_secret_file = "/etc/longarm-hub/tailscale-oauth.secret"   # root:longarm-h
 # [auth.github]                    # a GitHub OAuth app
 # client_id = "Ov23li..."
 # client_secret_file = "/etc/longarm-hub/github-client-secret"
+
+# App store reviewers (docs/usage.md "App review sign-in"): a user name and password
+# that can only approve /link codes as one user (no admin, no panel). Off without user.
+# [auth.review]
+# user = "appreview"               # created at start when missing
+# username = "reviewer@example.com"
+# password_hash = "$argon2id$..."  # longarm-hub hash-password
+
+# Who runs this hub, for /privacy and /account/delete (docs/usage.md "Privacy policy
+# and deleting an account").
+# [site]
+# operator = "Example Ltd"         # default: "the operator of this hub"
+# contact_email = "privacy@example.com"
