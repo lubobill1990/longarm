@@ -303,7 +303,11 @@ func (h *Hub) identitySession(w http.ResponseWriter, ip string, id entraIdentity
 		return "", http.StatusInternalServerError, err
 	}
 	h.setSession(w, tok)
+	if h.reviewOn() {
+		h.setReviewMark(w, "", -1) // an app review sign-in's, if any
+	}
 	h.setEntraMark(w, sessionHash(tok), int(h.cfg.Web.SessionTTL.Seconds()))
+	h.setSignInTime(w, sessionHash(tok), int(h.cfg.Web.SessionTTL.Seconds())) // account deletion wants a fresh one
 	role := map[bool]string{true: "admin", false: "user"}[admin]
 	provider := cmpOr(id.provider, "entra")
 	h.log.Info("panel login ("+provider+")", "user", user, "upn", id.upn, "role", role, "mode", mode, "remote", ip)

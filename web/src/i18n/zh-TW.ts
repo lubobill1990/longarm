@@ -215,6 +215,7 @@ const m: Messages = {
   'foot.ownHub': '架設自己的 hub',
   'foot.status': '狀態',
   'foot.licenses': '授權條款',
+  'foot.privacy': '隱私權',
 
   // 登入頁
   'login.signInWith': '使用 {provider} 登入',

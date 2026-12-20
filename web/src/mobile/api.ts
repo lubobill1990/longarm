@@ -139,6 +139,17 @@ export function hasNativeDesktop(): boolean {
   return sessionStorage.getItem('longarm.desktop') === '1'
 }
 
+/**
+ * A page of the hub's website (https on the host the phone signs in to;
+ * the address's port is the gRPC one, not the site's); "" without a hub.
+ */
+export function hubPage(hub: string | undefined, path: string): string {
+  const addr = (hub ?? '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '')
+  if (!addr) return ''
+  const v6 = /^(\[[^\]]+\])(:\d+)?$/.exec(addr)
+  return `https://${v6 ? v6[1] : addr.replace(/:\d+$/, '')}${path}`
+}
+
 /** A file's name as the phone sends it: what it had, a time added (nothing there is overwritten), safe for every OS. */
 export function sentName(name: string, now = new Date()): string {
   const safe = (name || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(-80)

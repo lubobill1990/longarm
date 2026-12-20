@@ -8,7 +8,7 @@ import { fmtLastSeen, poolMachines } from '../lib/machines'
 import { TerminalView, type Traffic } from '../sessions/TerminalView'
 import { followTheme, loadTheme, parseTheme, type ThemePref } from '../tray/theme'
 import { Skeleton } from '../tray/ui'
-import { hasNativeDesktop, mobileApi, nativeURL, sentName, type MobileHub, type MobileStatus, type SignInState } from './api'
+import { hasNativeDesktop, hubPage, mobileApi, nativeURL, sentName, type MobileHub, type MobileStatus, type SignInState } from './api'
 import { KeyBar, type KeyBarApi } from './KeyBar'
 import { MachineCard } from './MachineCard'
 import { DeskBar } from './DeskBar'
@@ -522,6 +522,19 @@ function Machines({ status, onSignedOut, onSwitched, theme }: { status: MobileSt
             >
               Sign out
             </button>
+            {/* the hub's pages, in the browser: the account is the hub's, not the app's */}
+            {hubPage(status.hub, '/privacy') && (
+              <>
+                {' · '}
+                <a className="m-link small" href={hubPage(status.hub, '/privacy')} target="_blank" rel="noopener noreferrer">
+                  Privacy
+                </a>
+                {' · '}
+                <a className="m-link small" href={hubPage(status.hub, '/account/delete')} target="_blank" rel="noopener noreferrer">
+                  Delete account
+                </a>
+              </>
+            )}
           </p>
         )}
       </div>

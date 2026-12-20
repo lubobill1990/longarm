@@ -215,6 +215,7 @@ const m: Messages = {
   'foot.ownHub': 'Ejecuta tu propio hub',
   'foot.status': 'Estado',
   'foot.licenses': 'Licencias',
+  'foot.privacy': 'Privacidad',
 
   // página de acceso
   'login.signInWith': 'Iniciar sesión con {provider}',

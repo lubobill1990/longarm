@@ -405,6 +405,12 @@ func (h *Hub) auditActorUser(who string) string {
 				return name
 			}
 		}
+	case "self": // a user deleting its own account (account.go)
+		return name
+	case "review": // the app review sign-in acts for its configured user
+		if rc := h.cfg.Auth.Review; rc.enabled() && name == rc.Username {
+			return rc.User
+		}
 	}
 	return ""
 }

@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Longarm: privacy policy</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;margin:2em auto;padding:0 1em;max-width:44em;color:#111}h1{font-size:1.6em}h2{font-size:1.15em;margin-top:1.6em}code{font-family:ui-monospace,monospace;font-size:.92em}li{margin:.25em 0}.muted{color:#555}</style>
+</head><body>
+<h1>Privacy policy</h1>
+<p class="muted">Last updated: 20 December 2026</p>
+
+<p>Longarm runs commands, terminals, file transfers and remote desktops on your own computers and phones from your other devices. This page says what this Longarm hub and the Longarm apps for iOS and Android collect, why, and what you can do about it. This hub is run by {{.Site.Operator}}{{if .Site.Named}} ("we"){{end}}.</p>
+
+<h2>What is collected, and why</h2>
+<ul>
+<li><b>Your account.</b> When you sign in with Microsoft, Google, Apple or GitHub, the hub receives the account's e-mail address (or sign-in name) and the provider's ID for the account. It keeps them with your Longarm user name, so that the same account signs in as the same user next time. Your password for that account never reaches the hub. If the operator gave you a password for the hub itself, it keeps a hash of the password and your one-time-code secret, never the password.</li>
+<li><b>Your devices and workers.</b> For each device or computer you link: its name, host name, operating system, processor type, Longarm version, the network addresses it offers for direct connections, when it was last seen, its certificates, its labels and whom you shared it with. The hub needs these to connect your devices to each other.</li>
+<li><b>Jobs.</b> The hub keeps the state of your jobs as your workers report it. Unless a worker turns this off, that includes the command line, working directory and environment variables you gave the job - never secret values, input or output.</li>
+<li><b>The audit log.</b> A record of actions - sign-ins, linking and removing devices, starting jobs, sharing, port links - with who did them, when, and the IP address a sign-in or link came from. It is there for security.</li>
+<li><b>Port links</b> you set up (which port of which machine is connected to which), and <b>traffic counters</b>: bytes per hour per user and machine.</li>
+<li><b>The hub's own log</b>, for running it: it includes IP addresses and sign-in names.</li>
+<li><b>Sign-in sessions</b>: a cookie in your browser; the hub keeps only a hash of it.</li>
+<li><b>Diagnostic bundles</b>, only when someone sends one (<code>longarm diag --upload</code>): logs and state with names replaced by pseudonyms and secrets removed.</li>
+</ul>
+
+<h2>What stays between your own devices</h2>
+<p>Terminal sessions, files you copy, the remote desktop's screen and input, and traffic through port links go between your devices over encrypted connections that check certificates on both sides (QUIC or TLS). They go directly, or through the hub's relay, which forwards encrypted packets it can't read and doesn't store. When you look at a job's log in the web panel, the hub passes it on from the worker without keeping it.</p>
+
+<h2>Telemetry</h2>
+<p>Only if the hub's operator turns it on, devices and workers send diagnostics and crash reports through the hub to Microsoft Azure Application Insights, to find and fix problems. They are pseudonymous: names become keyed hashes, and IP addresses, e-mail addresses, paths in home directories, command lines, secrets and file contents are removed before anything leaves the machine. They are kept for 90 days by default. Each machine's owner can turn it off, and the hub can't turn it back on: <code>[telemetry] enabled = false</code> in <code>longarmd.toml</code> on a worker, <code>longarm telemetry off</code> on a device.</p>
+
+<h2>The Android app's "This phone"</h2>
+<p>On Android 12 and later, "This phone" makes your phone one of your workers. It pairs with the phone's own wireless debugging (you type the pairing code) and runs Longarm's worker as the phone's shell user. That lets you run commands, see and control the phone's screen and install apps on it from your other devices. The worker belongs to your account: only you can use it, unless you share it yourself. You can stop it, or remove it from the hub and delete its data, in the app; Android forgets the pairing when you remove "Longarm" from Wireless debugging's paired devices.</p>
+
+<h2>The apps</h2>
+<p>The iOS and Android apps have no ads and no third-party analytics or tracking SDKs. They keep the hub's address and the device's certificate on the device.</p>
+
+<h2>Sharing</h2>
+<p>Your data is not sold, and not used for advertising. It is shared only with service providers that host the hub (Microsoft Azure), who process it for {{.Site.Operator}} and for no purpose of their own, and when the law requires it. The provider you sign in with (Microsoft, Google, Apple, GitHub) sees that you signed in to this hub. Hub administrators see what the hub needs to run - accounts, machines, the audit log - but not your terminals, files or screens.</p>
+
+<h2>Security</h2>
+<p>Every connection is encrypted (TLS). Devices, workers and the hub prove who they are to each other with certificates, both ways. Passwords are stored as hashes; secrets you pass to jobs are never stored by the hub.</p>
+
+<h2>How long it is kept</h2>
+<ul>
+<li>Your account and linked machines: until you delete your account or the operator removes it.</li>
+<li>The audit log, the hub's log and the records of removed machines: the hub doesn't delete them by itself; {{.Site.Operator}} keeps them as long as needed for security.</li>
+<li>Jobs: until the worker removes them (by default 7 days after they end); what a removed worker last reported stays with its record.</li>
+<li>Traffic counters and telemetry: 90 days by default. Sign-in sessions: 12 hours by default. Diagnostic bundles: as the operator's storage keeps them (30 days in Longarm's Azure deployment).</li>
+</ul>
+
+<h2>Deleting your account</h2>
+<p>Sign in and go to <a href="/account/delete">/account/delete</a>. It unlinks all your devices and workers, has workers delete your jobs, files and accounts, and deletes your account. The audit log of past actions stays, as above. If you can't sign in any more, ask {{.Site.Operator}}{{with .Site.Email}} at <a href="mailto:{{.}}">{{.}}</a>{{end}}.</p>
+
+<h2>Children</h2>
+<p>Longarm is a tool for developers and is not directed at children. We don't knowingly collect data from children under 13 (or the age your country sets).</p>
+
+<h2>Changes and contact</h2>
+<p>When this policy changes, this page changes and its date above with it. Questions: {{.Site.Operator}}{{with .Site.Email}}, <a href="mailto:{{.}}">{{.}}</a>{{end}}.</p>
+</body></html>

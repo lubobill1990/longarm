@@ -106,3 +106,25 @@ OpInstall) is open to every local user and bypasses the channel only the
 owner or an admin may set; the build is signed, but the no-downgrade rule
 then pins the machine there. Limit explicit versions to the channel or to
 owners/admins.
+
+## Account deletion keeps records about the deleted user
+
+`/account/delete` (internal/hub/account.go) and `longarm admin user
+remove --purge` revoke and purge, but the hub keeps: the audit log (who,
+addresses, upn of sign-ins; never pruned: store.Audit has no retention),
+the node records of the user's revoked devices and workers (name, host
+name, endpoints; store.DeleteNode has no caller), and the jobs cache rows
+of the user's own workers (store `jobs`: argv, cwd, non-secret env unless
+the worker set `hub_job_details = false`) - revoked workers never report
+again, so nothing drops them. The privacy page (internal/hub/privacy.html)
+says so. Wanted: on removal, delete the jobs rows of the user's revoked
+workers and of jobs it submitted; pseudonymise its name / upn / addresses
+in the audit (keep the actions); an audit retention setting; dropping
+long-revoked node records. Start with Hub.RemoveUser (tenancy.go).
+
+## App review sign-in: one shared password
+
+`[auth.review]` (internal/hub/review.go) is a single user name and
+password with no second factor and no expiry of its own. Possible next
+steps: an expiry date in the block (refuse after it), a one-time
+password per reviewer, an alert to the operator on its sign-ins.

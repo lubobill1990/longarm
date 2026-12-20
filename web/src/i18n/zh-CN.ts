@@ -215,6 +215,7 @@ const m: Messages = {
   'foot.ownHub': '自建 hub',
   'foot.status': '状态',
   'foot.licenses': '许可证',
+  'foot.privacy': '隐私',
 
   // 登录页
   'login.signInWith': '使用 {provider} 登录',

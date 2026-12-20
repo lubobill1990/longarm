@@ -216,6 +216,7 @@ const m: Messages = {
   'foot.ownHub': '自分のハブを運用する',
   'foot.status': 'ステータス',
   'foot.licenses': 'ライセンス',
+  'foot.privacy': 'プライバシー',
 
   // サインインページ
   'login.signInWith': '{provider} でサインイン',

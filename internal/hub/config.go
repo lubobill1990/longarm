@@ -123,6 +123,7 @@ type Config struct {
 	Diagnostics DiagConfig    `toml:"diagnostics"`
 	Traffic     TrafficConfig `toml:"traffic"` // traffichistory.go
 	Auth        AuthConfig    `toml:"auth"`    // entra.go
+	Site        SiteConfig    `toml:"site"`    // privacy.go
 	Links       LinksConfig   `toml:"links"`
 	// Updates: how long an update of a worker may take before the hub
 	// says it didn't finish (updatestate.go).
@@ -500,6 +501,9 @@ func (c *Config) applyDefaults() error {
 		return err
 	}
 	if err := c.Auth.applyDefaults(); err != nil {
+		return err
+	}
+	if err := c.Site.applyDefaults(); err != nil {
 		return err
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
