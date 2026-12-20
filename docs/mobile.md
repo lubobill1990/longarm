@@ -249,6 +249,35 @@ The version is the last tag's x.y.z, the build number the run number.
 Without them the job says so and does nothing. The app record in App Store
 Connect is created by hand once (the API can't).
 
+## Google Play
+
+`mobile.yml`'s `play` job (pushes to main, manual runs) builds the same
+app as the `android` job - with longarmd for This phone - as a signed App
+Bundle: the version is the last tag's x.y.z, the version code the run
+number (as TestFlight's). It is signed with the **upload key**; Google
+Play keeps the app signing key (Play App Signing, a key Google made) and
+signs what it delivers with it. An APK for outside Play comes from Play
+Console (App bundle explorer → the release → Signed, universal APK),
+signed with that same key, so the two install over each other.
+
+- secrets `ANDROID_UPLOAD_KEYSTORE` (the upload key's PKCS#12 file, base64),
+  `ANDROID_UPLOAD_KEYSTORE_PASSWORD` (its store and key password) and
+  `ANDROID_UPLOAD_KEY_ALIAS`: without them the job says so and does
+  nothing. The key is kept offline by the maintainer; a lost or leaked one
+  is replaced in Play Console (App signing → Request upload key reset).
+- secret `PLAY_SERVICE_ACCOUNT_JSON`: a Google Cloud service account's key
+  that Play Console's "Users and permissions" lets release this app; with
+  it the bundle goes to the **internal testing** track
+  (r0adkll/upload-google-play). Without it the bundle is only the run's
+  artifact `longarm-android-play`: the first upload of an app is by hand
+  anyway (the API can't create one).
+
+Every `.so` in the bundle is checked for 16 KB page alignment (Play
+refuses updates without it for targetSdk 35+ from 2027-02-01). The
+release then moves on in Play Console: internal → production (an
+organization account needs no closed test first), whose review uses the
+hub's reviewer sign-in ([auth.review], docs/usage.md) and the demo worker.
+
 ## Notes
 
 - `mobile/` is its own Go module (`longarm/mobile`): gomobile needs

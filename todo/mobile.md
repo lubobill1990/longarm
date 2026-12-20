@@ -30,11 +30,13 @@ key to the user's machines), the key in the Keychain / Keystore instead of
 the app's files, and notifications (a session ended, an agent waits for
 input) through the hub (APNs / FCM). docs/mobile.md phase 3.
 
-## Android releases
+## Google Play: x86_64 and the upload's npm code
 
-TestFlight ships the iOS app from main; Android has no signed release
-build or store listing yet: the APK is a debug build (mobile.yml's
-android job).
+The Play bundle (mobile.yml play, docs/mobile.md "Google Play") has
+longarmd for arm64 only: on an x86_64 device (a Chromebook, an emulator)
+This phone has no worker to run. And like testflight, the play job runs
+`npm ci` / `npx cap sync` with the upload key and Play's service account
+in its environment (see the next item).
 
 ## TestFlight's npm code next to the App Store keys
 
