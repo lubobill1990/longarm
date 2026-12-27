@@ -105,6 +105,12 @@ type Server struct {
 	Shutdown func()
 	// LogMaxBytes caps out.log of new jobs and sessions (0 = unlimited).
 	LogMaxBytes int64
+	// Admission says why this worker takes no new work right now ("" =
+	// it does): a local, admin or toolchain drain, or `longarmd limits
+	// --max-jobs`. The scheduler avoids such a worker; this makes the
+	// worker refuse what reaches it anyway (pinned jobs, exec, a client
+	// selecting while the hub is down). nil = always admits.
+	Admission func() string
 	// MaxTails / MaxTailsPerUser cap the open Files.Tail streams of the
 	// worker / of one user (each holds a user helper process with per-user
 	// isolation): 0 = DefaultMaxTails / DefaultMaxTailsPerUser, < 0 = none.
@@ -516,6 +522,9 @@ func (j *jobsServer) submit(ctx context.Context, owner string, spec jobs.Spec, s
 		// link variables the first submit got)
 		spec.Env = retryLinkEnv(spec.Env, existing.Spec.Env)
 	} else {
+		if err := j.s.admit(); err != nil { // a retried submit above still finds its job
+			return supervisor.Job{}, err
+		}
 		spec.Env = j.s.linkEnv(owner, spec.Env) // a new job: the owner's port links
 		if j.s.enforce() {
 			q := j.s.quota(owner)
@@ -538,6 +547,18 @@ func (j *jobsServer) submit(ctx context.Context, owner string, spec jobs.Spec, s
 		sp.RemoveAgentHome(spec.AgentHome) // not this job's (a retry found it existing), or no job
 	}
 	return job, err
+}
+
+// admit refuses new work while the worker is drained or full (Admission),
+// as a capacity refusal: ResourceExhausted, `longarm` exit 75.
+func (s *Server) admit() error {
+	if s.Admission == nil {
+		return nil
+	}
+	if why := s.Admission(); why != "" {
+		return status.Errorf(codes.ResourceExhausted, "worker %s takes no new work: %s", s.Name, why)
+	}
+	return nil
 }
 
 func errString(err error) string {

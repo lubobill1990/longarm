@@ -217,6 +217,28 @@ func (a *hubAgent) setUpdateAvailable(ua *pb.UpdateAvailable) {
 	}
 }
 
+// admission is server.Server.Admission: why the worker takes no new work
+// ("" = it does). running counts the active jobs.
+func (a *hubAgent) admission(running func() int) string {
+	a.mu.Lock()
+	local, admin, tool, limits := a.localDrain, a.adminDrain, a.toolDrain, a.limits
+	a.mu.Unlock()
+	switch {
+	case local.On:
+		return "drained locally (" + nonEmpty(local.Reason, "longarmd drain") + ")"
+	case admin:
+		return "drained by an admin"
+	case tool.On:
+		return "draining for a toolchain update (" + tool.Reason + ")"
+	}
+	if limits != nil && limits.MaxJobs > 0 {
+		if n := running(); n >= int(limits.MaxJobs) {
+			return fmt.Sprintf("%d active jobs, longarmd limits --max-jobs %d", n, limits.MaxJobs)
+		}
+	}
+	return ""
+}
+
 func nonEmpty(s, d string) string {
 	if s == "" {
 		return d

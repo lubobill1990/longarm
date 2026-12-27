@@ -4,6 +4,13 @@
 
 ### Changed
 
+- **A drained or full worker refuses new work that reaches it directly**,
+  not only what the hub places: `longarm run <worker>` and `longarm exec
+  <worker>` on a worker drained locally, by an admin or for a toolchain
+  update, or at its `longarmd limits --max-jobs`, exit 75 with the reason.
+  Running jobs and sessions are unaffected, and a retried `run --id` of an
+  existing job still returns it (#265).
+
 - **Privacy mode and lock on leave are remembered per worker** by
   `longarm desktop` (`<config>/desktop.json`) and the phone app (its
   `mobile-prefs.json`, per hub and worker), and the next session starts
