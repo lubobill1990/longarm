@@ -23,13 +23,13 @@ jobs:
         shell: pwsh
         working-directory: drivers/windows/audio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Visual Studio's driver component
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           "Visual Studio: $vs"
           Get-ChildItem "$vs\MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets" -Directory | Select-Object -ExpandProperty FullName
-      - uses: microsoft/setup-msbuild@v2
+      - uses: microsoft/setup-msbuild@v3
       - name: WDK (NuGet)
         run: nuget restore packages.config -PackagesDirectory packages
       - name: Build
@@ -44,7 +44,7 @@ jobs:
           "$($iv.FullName) $($inf.FullName)"
           & $iv.FullName /w /v $inf.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: longarm-audio-driver-x64-unsigned
           path: drivers/windows/audio/x64/Release/package/
